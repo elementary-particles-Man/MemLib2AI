@@ -1,0 +1,128 @@
+{
+  "task_id": "COSM-PIG-P0-AB-001",
+  "status": "PARTIAL",
+  "actual_local_path": "/mnt/thpdoc/Develop/TUFF-BRG-ECO/PageIndex2GPT",
+  "baseline_head": "db15dc3f7cd4351acac48dd95fd6437b0f2f9584",
+  "actual_branch": "codex/COSM-PIG-P0-AB-001",
+  "commit_sha": "fe4942c68cdf396715fafb2bba105c83930342ae",
+  "changed_files": [
+    ".gitignore",
+    "Cargo.lock",
+    "Cargo.toml",
+    "README.md",
+    "docs/architecture.md",
+    "docs/operations.md",
+    "src/bin/pig.rs",
+    "src/bits.rs",
+    "src/compression.rs",
+    "src/lib.rs",
+    "src/parser.rs",
+    "src/resolution.rs",
+    "src/source.rs",
+    "ans.json"
+  ],
+  "commands_run": [
+    {"command": "git rev-parse --show-toplevel; git remote -v; git status --short --branch; git log -1", "status": "PASS", "result": "baseline HEAD matched db15dc3f7cd4351acac48dd95fd6437b0f2f9584; clean main before branch"},
+    {"command": "/mnt/thpdoc/dev_support/update_reference_inventory.sh", "status": "PASS", "result": "reference inventory updated before external reference handling"},
+    {"command": "python3 PageIndex2GPT/tests/test_phase0.py", "status": "PASS", "result": "Phase 0 import/dedup/normalize/pack/SHA/zip"},
+    {"command": "python3 PageIndex2GPT/tests/test_phase1.py", "status": "PASS", "result": "Phase 1 parser marker exclusion and byte ranges"},
+    {"command": "python3 PageIndex2GPT/tests/test_phase2.py", "status": "PASS", "result": "198-node tree/mapping/ranges/literal roundtrip"},
+    {"command": "python3 PageIndex2GPT/tests/test_phase3_response.py", "status": "PASS", "result": "Phase 3 response regression scorer"},
+    {"command": "/home/flux/GPTMem/.venv-pageindex/bin/python PageIndex2GPT/tests/test_official_pageindex.py", "status": "PASS", "result": "official md_to_tree fixture"},
+    {"command": "cargo test --all-targets", "status": "PASS", "result": "9 Rust unit tests passed"},
+    {"command": "cargo fmt --all -- --check", "status": "PASS", "result": "clean"},
+    {"command": "cargo clippy --all-targets --all-features -- -D warnings", "status": "PASS", "result": "clean"},
+    {"command": "git diff --check", "status": "PASS", "result": "clean"},
+    {"command": "cargo run --release --bin pig -- inspect --root /home/flux/GPTMem --source-sha 01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913", "status": "PASS", "result": "source SHA, 318248 bytes, 198 messages and all parser anchors verified"},
+    {"command": "cargo run --release --bin pig -- read --root /home/flux/GPTMem --source-sha 01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913 --resolution R0", "status": "PASS", "result": "R0 source root response"},
+    {"command": "cargo run --release --bin pig -- children --root /home/flux/GPTMem --source-sha 01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913 --limit 1", "status": "PASS", "result": "198 children, no semantic Top-K, next_cursor=1"},
+    {"command": "cargo run --release --bin pig -- read --root /home/flux/GPTMem --source-sha 01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913 --resolution R3 --ordinal 1 --budget-bytes 32", "status": "PASS", "result": "BUDGET_EXCEEDED with relative next_cursor=32 and source-map_verified=true"},
+    {"command": "cargo run --release --bin pig -- read --root /home/flux/GPTMem --source-sha 01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913 --resolution RAW --bit-start 1 --bit-end 17", "status": "PASS", "result": "16 valid non-byte-aligned bits restored"},
+    {"command": "cargo run --release --bin pig -- compress --root /home/flux/GPTMem --source-sha 01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913", "status": "PASS", "result": "126 frames; full restore byte_exact=true; restored SHA matched source"},
+    {"command": "cargo run --release --bin pig -- benchmark --root /home/flux/GPTMem --source-sha 01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913", "status": "PASS", "result": "raw/direct, fixed-ID, stage1, stage2 and range measurements emitted"},
+    {"command": "cargo run --release --bin pig -- inspect --root /home/flux/GPTMem --source-sha 0000000000000000000000000000000000000000000000000000000000000000", "status": "PASS", "result": "negative check returned NOT_HELD with exit 2"}
+  ],
+  "stage_status": {
+    "A0": "PASS",
+    "A1": "PASS",
+    "B1": "PASS",
+    "B2": "PASS",
+    "B3": "PASS",
+    "B4": "PASS",
+    "R": "PASS",
+    "P0_C_PH_Ghost_roundtrip": "NOT_RUN"
+  },
+  "implementation_details": {
+    "rust_core": ["SourceStore", "SourceIdentity", "streaming SHA-256", "byte/bit range I/O", "generation IDs", "half-open anchors"],
+    "parser": ["one-pass byte-offset parser", "BOM", "CRLF", "Unicode loss-tolerant labels", "variable-length fences", "generic/unknown bytes", "existing Source Map verification"],
+    "resolution": ["R0", "R1", "R2", "R3", "RAW", "read", "children", "budget", "relative cursor", "NO_MATCH/UNPARSED/INVALID_RANGE/NOT_HELD/CORRUPT boundaries"],
+    "compression": ["frequency candidates", "arbitrary bit patterns", "variable Huffman reference code", "literal escape path", "valid bit length and bit order", "independent zstd frames", "frame index", "selected-frame partial restore", "artifact JSON round-trip", "frame corruption rejection"]
+  },
+  "test_results": {
+    "existing_python_regression": "PASS: phase0, phase1, phase2, phase3, official fixture via isolated venv",
+    "rust_unit": "PASS: 9 tests",
+    "rust_format": "PASS",
+    "rust_clippy": "PASS with -D warnings",
+    "source_map_integration": "PASS: existing 198 messages and all anchor fields matched",
+    "negative_checks": "PASS: missing source returned NOT_HELD; corrupted frame rejected by unit test",
+    "initial_environment_notes": ["pytest command was unavailable; standard-library tests were run directly", "system Python lacked pageindex; isolated existing venv passed official fixture"]
+  },
+  "compression_measurements": {
+    "dataset": "existing private source 01bf27fa...f913",
+    "raw_bytes": 318248,
+    "valid_bits": 2545984,
+    "dictionary_bytes": 1314,
+    "code_table_bytes": 1957,
+    "stage1_encoded_bytes": 308411,
+    "stage1_total_bytes": 312026,
+    "stage2_payload_bytes": 301582,
+    "stage2_total_bytes": 326944,
+    "position_index_bytes": 21747,
+    "total_held_bytes": 326944,
+    "raw_zstd_bytes": 116018,
+    "fixed_id_zstd_bytes": 116507,
+    "raw_zstd_ms": 2,
+    "fixed_id_zstd_ms": 2,
+    "dictionary_generation_ms": 2115,
+    "stage1_encode_ms": 25,
+    "stage2_compress_ms": 11,
+    "full_restore_ms": 169,
+    "peak_rss_kb": 221628,
+    "frames": 126,
+    "full_restore_sha256": "01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913",
+    "full_restore_verified": true,
+    "interpretation": "stage2 total includes header, zstd payload and position index; it is larger than direct raw Zstd for this dataset, so no compression superiority is claimed"
+  },
+  "range_io_measurements": [
+    {"requested_start_bit": 0, "requested_end_bit": 4096, "frames_read": 1, "physical_read_bytes": 2356, "expanded_bytes": 2403, "restored_bytes": 512, "elapsed_us": 1299},
+    {"requested_start_bit": 1271968, "requested_end_bit": 1276064, "frames_read": 1, "physical_read_bytes": 2413, "expanded_bytes": 2575, "restored_bytes": 512, "elapsed_us": 1307},
+    {"requested_start_bit": 2541888, "requested_end_bit": 2545984, "frames_read": 2, "physical_read_bytes": 2738, "expanded_bytes": 2867, "restored_bytes": 512, "elapsed_us": 1440}
+  ],
+  "ph_interface": {
+    "status": "PASS",
+    "commands": ["pig inspect --source-sha SHA256", "pig children --source-sha SHA256 --limit N", "pig read --resolution R0|R1|R2|R3|RAW", "pig compress --artifact PATH", "pig benchmark --source-sha SHA256"],
+    "contract": "JSON includes generation, resolution, source/range, budget cursor, missing and integrity; R1-R3 provide only source-linked structure or exact slices"
+  },
+  "existing_regression_results": {
+    "phase0": "PASS",
+    "phase1": "PASS",
+    "phase2_198_node": "PASS",
+    "phase3_response": "PASS",
+    "official_pageindex_fixture": "PASS via /home/flux/GPTMem/.venv-pageindex/bin/python"
+  },
+  "unimplemented": [
+    "P0-C PH担当との実Ghost往復は未実施。並行工程のため、この作業で完了扱いにしていない",
+    "共通辞書の最終確定・大規模増分学習・辞書世代再配置",
+    "正式永続 ABI の固定、圧縮表現のままの検索/集合演算",
+    "ASM/SIMD、COSM-GPGPU、COSM-OS Native物理最適化",
+    "Tagger/COSM-DB/THP-TCPとの完全統合"
+  ],
+  "blockers": [],
+  "private_evidence_refs": [
+    "/home/flux/GPTMem/catalog/sources.jsonl",
+    "/home/flux/GPTMem/sources/01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913/original.md",
+    "/home/flux/GPTMem/normalized/*-01bf27fa29b9/source-map.json",
+    "commit:fe4942c"
+  ],
+  "publication_status": "LOCAL_COMMITTED_NOT_PUSHED; main and origin/main were not modified"
+}
