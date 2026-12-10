@@ -8,3 +8,4 @@ pageindex-output/
 *.zip
 .env
 secrets/
+/target/

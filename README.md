@@ -29,3 +29,35 @@ GPTMEM_ROOT="$HOME/GPTMem" PageIndex2GPT/scripts/query.py --source-sha SHA256 --
 ## Phase 3 E2E
 
 `verify-phase3-response.py`は、実AI応答が既存の確定成果を保持し、未確認事項を断定せず、`q`だけの成功で長文障害を合格にしないことを自動採点します。実行結果と応答本文はprivateな`$HOME/GPTMem/audits`に保存し、Gitへ入れません。長文WebSocket受信・処理完了・SIGINTは親BRGの実行環境で別々に検証します。
+
+## Rust P0-A/P0-B reference core
+
+Rust の共通核は `pageindex2gpt-core` です。既存の `GPTMEM_ROOT`、`catalog/sources.jsonl`、`sources/<sha256>/original.*`、`normalized/*/source-map.json` を読み取り、原本を変更せずに SHA-256、byte/bit anchor、構造取得、第一段可変 bit 辞書符号、独立 zstd Frame、部分復元を実行します。Rust 経路は既存 Python 経路を置換せず、同じ原本に対する検証可能な参照実装です。
+
+```sh
+cargo test --all-targets
+cargo fmt --all -- --check
+cargo clippy --all-targets --all-features -- -D warnings
+
+cargo run --release --bin pig -- inspect \
+  --root "$GPTMEM_ROOT" --source-sha SHA256
+cargo run --release --bin pig -- children \
+  --root "$GPTMEM_ROOT" --source-sha SHA256 --limit 50
+```
+
+PH への取得契約は `pig read` と `pig children` です。`R0` は原本 root、`R1` は構造・anchor、`R2` は選択 Turn の marker を含む原本範囲、`R3` は選択 Turn の body 範囲、`RAW` は明示 byte/bit 範囲です。R1〜R3 は生成要約を作らず、全て原本 anchor に到達します。`--budget-bytes` を超える場合は意味的切捨てをせず `BUDGET_EXCEEDED` と相対 `next_cursor` を返します。
+
+```sh
+cargo run --release --bin pig -- read \
+  --root "$GPTMEM_ROOT" --source-sha SHA256 \
+  --resolution R3 --ordinal 1 --budget-bytes 4096
+cargo run --release --bin pig -- read \
+  --root "$GPTMEM_ROOT" --source-sha SHA256 \
+  --resolution RAW --bit-start 1 --bit-end 17
+cargo run --release --bin pig -- compress \
+  --root "$GPTMEM_ROOT" --source-sha SHA256 --artifact .scratch/pig-artifact.json
+cargo run --release --bin pig -- benchmark \
+  --root "$GPTMEM_ROOT" --source-sha SHA256
+```
+
+`benchmark` は同一原本について、原本直接 Zstd、固定 byte-ID + Zstd、第一段単独、第一段 + Zstd Frame の payload/辞書/符号表/index/実保持容量、生成・符号化・圧縮・全復元時間、range の実読取/展開量、peak RSS を出力します。数値目標や正式永続 ABI はこの参照実装の測定前には固定しません。

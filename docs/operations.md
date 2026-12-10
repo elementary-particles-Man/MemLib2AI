@@ -28,3 +28,7 @@ python3 PageIndex2GPT/scripts/verify-phase3-response.py \
 これは「応答が過去成果を保持したか」の判定であり、BRGの長文実受信・処理完了・停止試験とは分離しています。後段INGESTが外部AI設定不足で失敗した場合はPhase 3完了にしません。
 
 親repoはpublic、子repoはprivateです。権限のある環境では`git clone --recurse-submodules`を使い、GitHub認証がない第三者はprivate submoduleを取得できません。
+
+Rust の P0 参照実装は同じ `GPTMEM_ROOT` を読む。`pig inspect` は原本 SHA-256 と既存 Source Map に対して一回走査 parser の全 anchor を照合し、`pig children`/`pig read` は PH が利用する取得契約を JSON で返す。`pig compress` は原本を残したまま二段表現をメモリ上で生成し、`--artifact` を指定した場合だけ指定先へ検証済み JSON artifact を書く。実会話原文を含む artifact は Git 管理対象にしない。
+
+取得結果の status は `OK`、`BUDGET_EXCEEDED`、`NO_MATCH`、`NOT_HELD`、`UNPARSED`、`CORRUPT`、`INVALID_RANGE` を区別する。`BUDGET_EXCEEDED` の cursor は要求範囲内の相対 offset で、レスポンスの byte/bit range は原本上の絶対半開区間である。

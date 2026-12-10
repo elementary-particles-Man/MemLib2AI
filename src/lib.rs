@@ -1,0 +1,19 @@
+//! PageIndex2GPT deterministic Rust reference core.
+//!
+//! The crate deliberately keeps the original byte source authoritative.  Parsing,
+//! resolution views and compressed representations are derived generations and
+//! never replace the source.
+
+pub mod bits;
+pub mod compression;
+pub mod parser;
+pub mod resolution;
+pub mod source;
+
+pub use bits::{BitBuffer, BitOrder, BitRange};
+pub use compression::{CompressionConfig, CompressionError, CompressionStore};
+pub use parser::{parse_source, MessageAnchor, ParsedSource, ParserError};
+pub use resolution::{MemoryStore, ReadRequest, ReadResponse, Resolution, Status};
+pub use source::{ByteRange, SourceDocument, SourceIdentity, SourceStore};
+
+pub const IMPLEMENTATION_VERSION: &str = "cosm-pig-p0-ab-001-rust-reference-v1";

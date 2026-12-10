@@ -1,0 +1,27 @@
+[package]
+name = "pageindex2gpt-core"
+version = "0.1.0"
+edition = "2021"
+description = "Deterministic Rust memory, resolution and lossless two-stage compression reference core"
+license = "MIT"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+zstd = "0.13"
+
+[lib]
+name = "pageindex2gpt_core"
+path = "src/lib.rs"
+
+[[bin]]
+name = "pig"
+path = "src/bin/pig.rs"
+
+[profile.release]
+debug = 1
+
+# This repository is a standalone work lane nested under a larger development
+# directory.  Keep the parent workspace out of the crate's build boundary.
+[workspace]
