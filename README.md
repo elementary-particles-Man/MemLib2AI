@@ -58,6 +58,10 @@ cargo run --release --bin pig -- compress \
   --root "$GPTMEM_ROOT" --source-sha SHA256 --artifact .scratch/pig-artifact.json
 cargo run --release --bin pig -- benchmark \
   --root "$GPTMEM_ROOT" --source-sha SHA256
+cargo run --release --bin pig -- experiment \
+  --root "$GPTMEM_ROOT" --source-sha SHA256
 ```
 
 `benchmark` は同一原本について、原本直接 Zstd、固定 byte-ID + Zstd、第一段単独、第一段 + Zstd Frame の payload/辞書/符号表/index/実保持容量、生成・符号化・圧縮・全復元時間、range の実読取/展開量、peak RSS を出力します。数値目標や正式永続 ABI はこの参照実装の測定前には固定しません。
+
+`experiment` は既存形式を変更せず、Rust の bounded reference path として、daachorse 重複 byte 候補、非 byte 整列 bit 候補、DP と最長一致、Huffman + Zstd、rANS、fst/sbits 索引、Frame 単位完全一致検索、Frame hash 差分、RGB24/bit-plane/u32/u64 配置を比較します。DP は先頭 131072 bit の実験範囲に制限し、出力中の `MEASURED`、`MEASURED_SAMPLE`、`NOT_RUN`、`NOT_CONNECTED` を統合結果と混同しません。PHOTON tokenizer と TANS はこの環境では未接続・未実施です。

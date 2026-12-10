@@ -51,12 +51,13 @@ impl Cli {
 }
 
 fn usage() -> String {
-    "usage: pig <inspect|children|read|compress|benchmark> --source-sha SHA [--root GPTMEM_ROOT]\n\
+    "usage: pig <inspect|children|read|compress|benchmark|experiment> --source-sha SHA [--root GPTMEM_ROOT]\n\
 inspect: verify source identity, Source Map shape and one-pass parser anchors\n\
 children: list structural children; --node-id selects a parent\n\
 read: --resolution R0|R1|R2|R3|RAW; R2/R3 use --ordinal or --node-id; RAW needs --byte-start/--byte-end or --bit-start/--bit-end\n\
 compress: build reference artifact; --artifact PATH is optional\n\
-benchmark: compare raw zstd, fixed-byte-ID zstd, stage1 and stage1+zstd with range I/O".to_string()
+benchmark: compare raw zstd, fixed-byte-ID zstd, stage1 and stage1+zstd with range I/O\n\
+experiment: run bounded EX01/EX02/EX03/PIXEL Rust comparison paths; outputs measured and NOT_RUN boundaries".to_string()
 }
 
 fn root(cli: &Cli) -> PathBuf {
@@ -253,6 +254,18 @@ fn benchmark(cli: &Cli) -> Result<(), String> {
     print_json(&measurements)
 }
 
+fn experiment(cli: &Cli) -> Result<(), String> {
+    let (hash, bits, identity) = read_all_bits(cli)?;
+    let report =
+        pageindex2gpt_core::experiments::run(identity, &bits, &CompressionConfig::default())
+            .map_err(|error| error.to_string())?;
+    print_json(&serde_json::json!({
+        "status": report.get("status").and_then(serde_json::Value::as_str).unwrap_or("UNKNOWN"),
+        "source_sha256": hash,
+        "experiment": report
+    }))
+}
+
 fn run(cli: Cli) -> Result<(), String> {
     match cli.command.as_str() {
         "inspect" => inspect(&cli),
@@ -260,6 +273,7 @@ fn run(cli: Cli) -> Result<(), String> {
         "read" => read(&cli),
         "compress" => compress(&cli, false),
         "benchmark" => benchmark(&cli),
+        "experiment" => experiment(&cli),
         _ => Err(usage()),
     }
 }

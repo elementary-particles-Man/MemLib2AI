@@ -6,6 +6,7 @@
 
 pub mod bits;
 pub mod compression;
+pub mod experiments;
 pub mod parser;
 pub mod resolution;
 pub mod source;

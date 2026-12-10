@@ -173,6 +173,15 @@ pub struct RangeMeasurement {
     pub elapsed_us: u128,
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct CompressedSearchResult {
+    pub needle_bits: u64,
+    pub matches_bit_starts: Vec<u64>,
+    pub frames_scanned: u32,
+    pub physical_bytes_read: u64,
+    pub expanded_bytes: u64,
+}
+
 #[derive(Debug)]
 pub enum CompressionError {
     Bit(BitError),
@@ -805,6 +814,84 @@ impl CompressionStore {
                 .collect::<Vec<_>>(),
         )
         .map_or(0, |bytes| bytes.len() as u64)
+    }
+
+    /// Search a short exact bit pattern while decoding one selected frame at a
+    /// time.  This is a reference measurement path: it avoids materializing a
+    /// second full source buffer, but it still expands every frame because no
+    /// compressed-domain search index is installed yet.
+    pub fn search_bits(
+        &self,
+        needle: &BitBuffer,
+    ) -> Result<CompressedSearchResult, CompressionError> {
+        self.validate_index()?;
+        if needle.bit_len == 0 || needle.bit_len > 64 {
+            return Err(CompressionError::Invalid(
+                "compressed search requires a 1..=64 bit needle".to_string(),
+            ));
+        }
+        let needle_value = needle.read_bits(0, needle.bit_len as u8)?;
+        let mask = if needle.bit_len == 64 {
+            u64::MAX
+        } else {
+            (1u64 << needle.bit_len) - 1
+        };
+        let mut rolling = 0u64;
+        let mut seen = 0u64;
+        let mut result = CompressedSearchResult {
+            needle_bits: needle.bit_len,
+            matches_bit_starts: Vec::new(),
+            frames_scanned: 0,
+            physical_bytes_read: 0,
+            expanded_bytes: 0,
+        };
+        for frame in &self.frames {
+            let encoded_bytes = self.decode_frame_payload(frame)?;
+            let encoded =
+                BitBuffer::from_bytes(encoded_bytes, frame.index.encoded_bit_len, BitOrder::Msb0)?;
+            let tokens = decode_frame_tokens(&self.header, &encoded, frame.index.token_count)?;
+            let expanded = expand_tokens(&self.header, &tokens)?;
+            if expanded.bit_len != frame.index.input_bit_end - frame.index.input_bit_start {
+                return Err(CompressionError::Invalid(
+                    "frame input coverage mismatch".to_string(),
+                ));
+            }
+            for position in 0..expanded.bit_len {
+                rolling = ((rolling << 1) | expanded.get_bit(position)? as u64) & mask;
+                seen += 1;
+                if seen >= needle.bit_len && rolling == needle_value {
+                    result.matches_bit_starts.push(seen - needle.bit_len);
+                }
+            }
+            result.frames_scanned += 1;
+            result.physical_bytes_read += frame.index.physical_len;
+            result.expanded_bytes += expanded.byte_len() as u64;
+        }
+        Ok(result)
+    }
+
+    /// Deterministic Merkle-style root over frame payload hashes.  It is an
+    /// index/evidence primitive only; it does not introduce a new authority or
+    /// persistence layer.
+    pub fn frame_merkle_root(&self) -> Result<String, CompressionError> {
+        let mut level = self
+            .frames
+            .iter()
+            .map(|frame| sha256_hex(&frame.payload))
+            .collect::<Vec<_>>();
+        if level.is_empty() {
+            return Ok(sha256_hex(&[]));
+        }
+        while level.len() > 1 {
+            let mut next = Vec::with_capacity(level.len().div_ceil(2));
+            for pair in level.chunks(2) {
+                let mut bytes = pair[0].as_bytes().to_vec();
+                bytes.extend_from_slice(pair.get(1).unwrap_or(&pair[0]).as_bytes());
+                next.push(sha256_hex(&bytes));
+            }
+            level = next;
+        }
+        Ok(level.remove(0))
     }
 }
 
