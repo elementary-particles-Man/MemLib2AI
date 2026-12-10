@@ -636,7 +636,7 @@ impl CompressionStore {
         ))
     }
 
-    pub fn validate(&self) -> Result<(), CompressionError> {
+    fn validate_index(&self) -> Result<(), CompressionError> {
         if self.header.format != "pig-stage1-reference-v1" {
             return Err(CompressionError::Invalid(
                 "unsupported stage1 format".to_string(),
@@ -663,15 +663,6 @@ impl CompressionStore {
             {
                 return Err(CompressionError::Invalid(
                     "non-contiguous frame index".to_string(),
-                ));
-            }
-            let decoded = zstd::stream::decode_all(Cursor::new(&frame.payload))?;
-            if sha256_hex(&frame.payload) != frame.payload_sha256
-                || sha256_hex(&decoded) != frame.encoded_sha256
-                || ((decoded.len() as u64) * 8 < index.encoded_bit_len)
-            {
-                return Err(CompressionError::Invalid(
-                    "frame integrity hash or length mismatch".to_string(),
                 ));
             }
             previous_token_end = index.token_start + index.token_count;
@@ -701,12 +692,33 @@ impl CompressionStore {
         Ok(())
     }
 
+    fn decode_frame_payload(&self, frame: &CompressionFrame) -> Result<Vec<u8>, CompressionError> {
+        let decoded = zstd::stream::decode_all(Cursor::new(&frame.payload))?;
+        if sha256_hex(&frame.payload) != frame.payload_sha256
+            || sha256_hex(&decoded) != frame.encoded_sha256
+            || ((decoded.len() as u64) * 8 < frame.index.encoded_bit_len)
+        {
+            return Err(CompressionError::Invalid(
+                "frame integrity hash or length mismatch".to_string(),
+            ));
+        }
+        Ok(decoded)
+    }
+
+    pub fn validate(&self) -> Result<(), CompressionError> {
+        self.validate_index()?;
+        for frame in &self.frames {
+            self.decode_frame_payload(frame)?;
+        }
+        Ok(())
+    }
+
     pub fn restore_all(&self) -> Result<RangeRestore, CompressionError> {
         self.restore_range(BitRange::new(0, self.source_identity.valid_bit_len)?)
     }
 
     pub fn restore_range(&self, range: BitRange) -> Result<RangeRestore, CompressionError> {
-        self.validate()?;
+        self.validate_index()?;
         if range.end > self.source_identity.valid_bit_len {
             return Err(CompressionError::Invalid(
                 "restore range exceeds source".to_string(),
@@ -729,7 +741,7 @@ impl CompressionStore {
             if index.input_bit_end <= range.start || index.input_bit_start >= range.end {
                 continue;
             }
-            let encoded_bytes = zstd::stream::decode_all(Cursor::new(&frame.payload))?;
+            let encoded_bytes = self.decode_frame_payload(frame)?;
             let encoded =
                 BitBuffer::from_bytes(encoded_bytes, index.encoded_bit_len, BitOrder::Msb0)?;
             let tokens = decode_frame_tokens(&self.header, &encoded, index.token_count)?;
@@ -991,10 +1003,14 @@ mod tests {
         assert_eq!(store.restore_all().unwrap().bits, empty);
         let data = (0..=255u8).collect::<Vec<_>>();
         let bits = BitBuffer::from_bytes(data, 2048, BitOrder::Msb0).unwrap();
-        let store =
-            CompressionStore::compress(identity(&bits), &bits, &CompressionConfig::default())
-                .unwrap();
+        let config = CompressionConfig {
+            frame_token_limit: 16,
+            ..CompressionConfig::default()
+        };
+        let store = CompressionStore::compress(identity(&bits), &bits, &config).unwrap();
         assert_eq!(store.restore_all().unwrap().bits, bits);
+        let partial = store.restore_range(BitRange::new(0, 64).unwrap()).unwrap();
+        assert!(partial.frames_read < store.frames.len() as u32);
     }
 
     #[test]
