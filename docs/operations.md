@@ -32,3 +32,22 @@ python3 PageIndex2GPT/scripts/verify-phase3-response.py \
 Rust の P0 参照実装は同じ `GPTMEM_ROOT` を読む。`pig inspect` は原本 SHA-256 と既存 Source Map に対して一回走査 parser の全 anchor を照合し、`pig children`/`pig read` は PH が利用する取得契約を JSON で返す。`pig compress` は原本を残したまま二段表現をメモリ上で生成し、`--artifact` を指定した場合だけ指定先へ検証済み JSON artifact を書く。実会話原文を含む artifact は Git 管理対象にしない。
 
 取得結果の status は `OK`、`BUDGET_EXCEEDED`、`NO_MATCH`、`NOT_HELD`、`UNPARSED`、`CORRUPT`、`INVALID_RANGE` を区別する。`BUDGET_EXCEEDED` の cursor は要求範囲内の相対 offset で、レスポンスの byte/bit range は原本上の絶対半開区間である。
+
+## PH / MCPFS read-only 接続
+
+Rust `pig` は `mcp-server` サブコマンドで JSON-RPC stdio の read-only MCP Server として起動できます。公開Toolは `pig_children` と `pig_read` だけで、各成功応答に原本世代・整合性・結果SHA-256を含む `receipt` を付けます。原本全量をTool引数へ渡さず、要求された解像度または範囲だけを取得します。
+
+直接接続の例:
+
+```sh
+target/release/pig mcp-server --root "$GPTMEM_ROOT"
+```
+
+mcpfsのstdio mount例（mcpfsの実行ファイルは既存workspaceのものを指定）:
+
+```sh
+mcpfs-fusefs mount stdio:// /tmp/pig-mcpfs -- \
+  target/release/pig mcp-server --root "$GPTMEM_ROOT"
+```
+
+mount後は `/tmp/pig-mcpfs/tools/pig_children` と `/tmp/pig-mcpfs/tools/pig_read` がJSON入力を受け付けます。PH/HARNESS側ではTool名と引数を認可してから実行し、mcpfs経由結果を直接CLI結果および独立Verifierと照合してください。PIGは推論・Tokenizer処理・任意コマンド実行を行いません。

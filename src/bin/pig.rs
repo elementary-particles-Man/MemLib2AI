@@ -3,10 +3,12 @@ use pageindex2gpt_core::resolution::{MemoryStore, ReadRequest, Resolution};
 use pageindex2gpt_core::source::{sha256_hex, ByteRange};
 use pageindex2gpt_core::{BitBuffer, BitRange};
 use serde::Serialize;
+use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::env;
 use std::fs;
-use std::path::PathBuf;
+use std::io::{self, BufRead, Write};
+use std::path::{Path, PathBuf};
 
 #[derive(Default)]
 struct Cli {
@@ -55,6 +57,7 @@ fn usage() -> String {
 inspect: verify source identity, Source Map shape and one-pass parser anchors\n\
 children: list structural children; --node-id selects a parent\n\
 read: --resolution R0|R1|R2|R3|RAW; R2/R3 use --ordinal or --node-id; RAW needs --byte-start/--byte-end or --bit-start/--bit-end\n\
+mcp-server: read-only JSON-RPC stdio server exposing pig_children and pig_read\n\
 compress: build reference artifact; --artifact PATH is optional\n\
 benchmark: compare raw zstd, fixed-byte-ID zstd, stage1 and stage1+zstd with range I/O\n\
 experiment: run bounded EX01/EX02/EX03/PIXEL Rust comparison paths; outputs measured and NOT_RUN boundaries".to_string()
@@ -126,6 +129,10 @@ fn inspect(cli: &Cli) -> Result<(), String> {
 }
 
 fn children(cli: &Cli) -> Result<(), String> {
+    print_json(&children_value(cli)?)
+}
+
+fn children_value(cli: &Cli) -> Result<Value, String> {
     let hash = source_sha(cli)?;
     let store = MemoryStore::open(root(cli));
     let parent = cli.value("node-id");
@@ -136,7 +143,7 @@ fn children(cli: &Cli) -> Result<(), String> {
     let limit = number::<usize>(cli, "limit")?.unwrap_or(all.len());
     let end = (cursor + limit).min(all.len());
     let next_cursor = (end < all.len()).then_some(end);
-    let output = serde_json::json!({
+    Ok(json!({
         "status": "OK",
         "source_sha256": hash,
         "resolution": "R1",
@@ -145,11 +152,14 @@ fn children(cli: &Cli) -> Result<(), String> {
         "children": &all[cursor.min(all.len())..end],
         "missing": [],
         "integrity": {"source_sha256": hash, "total_children": all.len(), "semantic_top_k": false}
-    });
-    print_json(&output)
+    }))
 }
 
 fn read(cli: &Cli) -> Result<(), String> {
+    print_json(&read_value(cli)?)
+}
+
+fn read_value(cli: &Cli) -> Result<Value, String> {
     let hash = source_sha(cli)?;
     let selected_resolution = resolution(cli.required("resolution")?)?;
     let mut request = ReadRequest::new(selected_resolution);
@@ -167,7 +177,7 @@ fn read(cli: &Cli) -> Result<(), String> {
     let response = store
         .read(hash, request)
         .map_err(|error| error.to_string())?;
-    print_json(&response)
+    serde_json::to_value(response).map_err(|error| error.to_string())
 }
 
 fn read_all_bits(
@@ -183,6 +193,274 @@ fn read_all_bits(
         )
         .map_err(|error| error.to_string())?;
     Ok((hash, bits, identity))
+}
+
+fn mcp_tool_schema() -> Value {
+    json!({
+        "tools": [
+            {
+                "name": "pig_children",
+                "description": "Read structural children from the registered PIG source map. Read-only.",
+                "inputSchema": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["source_sha256"],
+                    "properties": {
+                        "source_sha256": {"type": "string"},
+                        "node_id": {"type": ["string", "null"]},
+                        "cursor": {"type": "integer", "minimum": 0},
+                        "limit": {"type": "integer", "minimum": 0}
+                    }
+                },
+                "annotations": {"readOnlyHint": true}
+            },
+            {
+                "name": "pig_read",
+                "description": "Read an exact PIG resolution or source range. Read-only and receipt-bearing.",
+                "inputSchema": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["source_sha256", "resolution"],
+                    "properties": {
+                        "source_sha256": {"type": "string"},
+                        "resolution": {"type": "string", "enum": ["R0", "R1", "R2", "R3", "RAW"]},
+                        "node_id": {"type": ["string", "null"]},
+                        "ordinal": {"type": "integer", "minimum": 0},
+                        "cursor": {"type": "integer", "minimum": 0},
+                        "budget_bytes": {"type": "integer", "minimum": 0},
+                        "byte_start": {"type": "integer", "minimum": 0},
+                        "byte_end": {"type": "integer", "minimum": 0},
+                        "bit_start": {"type": "integer", "minimum": 0},
+                        "bit_end": {"type": "integer", "minimum": 0}
+                    }
+                },
+                "annotations": {"readOnlyHint": true}
+            }
+        ]
+    })
+}
+
+fn mcp_value_string(value: &Value, key: &str) -> Result<String, String> {
+    match value {
+        Value::String(value) => Ok(value.clone()),
+        Value::Number(value) if value.as_u64().is_some() => Ok(value.to_string()),
+        _ => Err(format!("mcp argument {key} must be a string or integer")),
+    }
+}
+
+fn mcp_allowed_key(command: &str, key: &str) -> bool {
+    match command {
+        "children" => matches!(key, "source_sha256" | "node_id" | "cursor" | "limit"),
+        "read" => matches!(
+            key,
+            "source_sha256"
+                | "resolution"
+                | "node_id"
+                | "ordinal"
+                | "cursor"
+                | "budget_bytes"
+                | "byte_start"
+                | "byte_end"
+                | "bit_start"
+                | "bit_end"
+        ),
+        _ => false,
+    }
+}
+
+fn mcp_cli(root_path: &Path, command: &str, arguments: &Value) -> Result<Cli, String> {
+    let object = arguments
+        .as_object()
+        .ok_or_else(|| "mcp tool arguments must be an object".to_string())?;
+    if let Some(key) = object.keys().find(|key| !mcp_allowed_key(command, key)) {
+        return Err(format!("unsupported mcp argument {key} for {command}"));
+    }
+    let mut values = HashMap::new();
+    values.insert("root".to_string(), root_path.to_string_lossy().into_owned());
+    for (key, value) in object {
+        if value.is_null() {
+            continue;
+        }
+        let cli_key = match key.as_str() {
+            "source_sha256" => "source-sha".to_string(),
+            "budget_bytes" => "budget-bytes".to_string(),
+            "byte_start" => "byte-start".to_string(),
+            "byte_end" => "byte-end".to_string(),
+            "bit_start" => "bit-start".to_string(),
+            "bit_end" => "bit-end".to_string(),
+            _ => key.replace('_', "-"),
+        };
+        values.insert(cli_key, mcp_value_string(value, key)?);
+    }
+    Ok(Cli {
+        command: command.to_string(),
+        values,
+        flags: HashSet::new(),
+    })
+}
+
+fn mcp_receipt(cli: &Cli, tool_name: &str, result: &Value) -> Value {
+    let source_sha = result
+        .get("source_sha256")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let source_generation = if source_sha.is_empty() {
+        None
+    } else {
+        MemoryStore::open(root(cli))
+            .source(source_sha)
+            .ok()
+            .and_then(|source| source.identity().ok())
+            .map(|identity| identity.generation_id())
+    };
+    let result_digest = serde_json::to_vec(result)
+        .map(|bytes| sha256_hex(&bytes))
+        .unwrap_or_else(|_| "serialization-error".to_string());
+    json!({
+        "tool": tool_name,
+        "source_sha256": source_sha,
+        "source_generation": source_generation,
+        "integrity": result.get("integrity").cloned().unwrap_or(Value::Null),
+        "result_sha256": result_digest
+    })
+}
+
+fn mcp_call_tool(root_path: &Path, name: &str, arguments: &Value) -> Result<Value, String> {
+    match name {
+        "pig_children" => {
+            let cli = mcp_cli(root_path, "children", arguments)?;
+            let result = children_value(&cli)?;
+            let receipt = mcp_receipt(&cli, name, &result);
+            let mut result = result;
+            result["receipt"] = receipt;
+            Ok(result)
+        }
+        "pig_read" => {
+            let cli = mcp_cli(root_path, "read", arguments)?;
+            let result = read_value(&cli)?;
+            let receipt = mcp_receipt(&cli, name, &result);
+            let mut result = result;
+            result["receipt"] = receipt;
+            Ok(result)
+        }
+        _ => Err(format!("unknown PIG tool: {name}")),
+    }
+}
+
+fn mcp_response(id: &Value, result: Value) -> Value {
+    json!({"jsonrpc": "2.0", "id": id, "result": result})
+}
+
+fn mcp_error(id: &Value, code: i64, message: impl Into<String>) -> Value {
+    json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message.into()}})
+}
+
+fn mcp_tool_result(id: &Value, cli: &Cli, name: &str, arguments: &Value) -> Value {
+    match mcp_call_tool(&root(cli), name, arguments) {
+        Ok(structured) => {
+            let text = serde_json::to_string(&structured)
+                .unwrap_or_else(|error| format!("{{\"status\":\"ERROR\",\"error\":{error:?}}}"));
+            mcp_response(
+                id,
+                json!({
+                    "content": [{"type": "text", "text": text}],
+                    "structuredContent": structured,
+                    "isError": false
+                }),
+            )
+        }
+        Err(error) => mcp_response(
+            id,
+            json!({
+                "content": [{"type": "text", "text": error}],
+                "structuredContent": {"status": "ERROR"},
+                "isError": true
+            }),
+        ),
+    }
+}
+
+fn mcp_server(cli: &Cli) -> Result<(), String> {
+    let root_path = root(cli);
+    let stdin = io::stdin();
+    let mut stdout = io::BufWriter::new(io::stdout());
+    for line in stdin.lock().lines() {
+        let line = line.map_err(|error| error.to_string())?;
+        if line.trim().is_empty() {
+            continue;
+        }
+        let request: Value = match serde_json::from_str(&line) {
+            Ok(request) => request,
+            Err(error) => {
+                let response = mcp_error(&Value::Null, -32700, error.to_string());
+                serde_json::to_writer(&mut stdout, &response).map_err(|e| e.to_string())?;
+                stdout.write_all(b"\n").map_err(|e| e.to_string())?;
+                stdout.flush().map_err(|e| e.to_string())?;
+                continue;
+            }
+        };
+        let Some(method) = request.get("method").and_then(Value::as_str) else {
+            if let Some(id) = request.get("id") {
+                let response = mcp_error(id, -32600, "method is required");
+                serde_json::to_writer(&mut stdout, &response).map_err(|e| e.to_string())?;
+                stdout.write_all(b"\n").map_err(|e| e.to_string())?;
+                stdout.flush().map_err(|e| e.to_string())?;
+            }
+            continue;
+        };
+        let Some(id) = request.get("id") else {
+            continue;
+        };
+        let response = match method {
+            "server/discover" => mcp_response(
+                id,
+                json!({
+                    "resultType": "complete",
+                    "supportedVersions": ["2026-07-28", "2025-11-25"],
+                    "capabilities": {"tools": {}},
+                    "ttlMs": 0,
+                    "cacheScope": "private"
+                }),
+            ),
+            "initialize" => mcp_response(
+                id,
+                json!({
+                    "protocolVersion": "2025-11-25",
+                    "capabilities": {"tools": {}},
+                    "serverInfo": {"name": "pageindex2gpt-pig", "version": pageindex2gpt_core::IMPLEMENTATION_VERSION}
+                }),
+            ),
+            "tools/list" => mcp_response(id, mcp_tool_schema()),
+            "tools/call" => {
+                let params = request.get("params").cloned().unwrap_or_else(|| json!({}));
+                let name = params.get("name").and_then(Value::as_str);
+                let arguments = params
+                    .get("arguments")
+                    .cloned()
+                    .unwrap_or_else(|| json!({}));
+                match name {
+                    Some(name) => {
+                        let server_cli = Cli {
+                            command: "mcp-server".to_string(),
+                            values: HashMap::from([(
+                                String::from("root"),
+                                root_path.to_string_lossy().into_owned(),
+                            )]),
+                            flags: HashSet::new(),
+                        };
+                        mcp_tool_result(id, &server_cli, name, &arguments)
+                    }
+                    None => mcp_error(id, -32602, "tools/call requires params.name"),
+                }
+            }
+            "ping" => mcp_response(id, json!({})),
+            _ => mcp_error(id, -32601, format!("unsupported MCP method: {method}")),
+        };
+        serde_json::to_writer(&mut stdout, &response).map_err(|error| error.to_string())?;
+        stdout.write_all(b"\n").map_err(|error| error.to_string())?;
+        stdout.flush().map_err(|error| error.to_string())?;
+    }
+    Ok(())
 }
 
 fn compress(cli: &Cli, benchmark: bool) -> Result<(), String> {
@@ -273,6 +551,7 @@ fn run(cli: Cli) -> Result<(), String> {
         "inspect" => inspect(&cli),
         "children" => children(&cli),
         "read" => read(&cli),
+        "mcp-server" => mcp_server(&cli),
         "compress" => compress(&cli, false),
         "benchmark" => benchmark(&cli),
         "experiment" => experiment(&cli),
