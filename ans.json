@@ -1,88 +1,271 @@
 {
-  "task_id": "COSM-PIG-P0-EX-004",
+  "task_id": "COSM-PIG-PH-CONNECT-001",
   "status": "PARTIAL",
   "actual_local_path": "/mnt/thpdoc/Develop/TUFF-BRG-ECO/PageIndex2GPT",
-  "baseline_head": "db15dc3f7cd4351acac48dd95fd6437b0f2f9584",
-  "actual_head": "b2d7efa35351a751cc79542fdf3bb0f021a3585b",
+  "baseline_head": "3dfdcc165a414821cbec9d77d1b72a69793dacc3",
+  "actual_head": "41822b567f8be84430f6db014feabac12efa53a2",
   "actual_branch": "codex/COSM-PIG-P0-EX-004",
-  "previous_report_preserved": {"git_ref": "a4314620c5f9832138169fbd2ad4ca208a74c4b6:ans.json", "task_id": "COSM-PIG-P0-EX-003", "status": "PARTIAL"},
-  "previous_result_verification": {"source_sha256": "01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913", "old_raw_zstd_bytes": 116018, "old_stage2_total_bytes": 326944, "old_full_restore_verified": true, "result": "VERIFIED_FROM_PREVIOUS_REPORT_AND_REMEASUREMENT"},
-  "stage_status": {"EX01-R1": "PASS", "EX01-R2": "PASS", "EX02-R1": "PARTIAL", "EX03-R1": "PARTIAL", "PH-SUPPLY-R1": "PARTIAL", "EX04-R1": "NOT_RUN", "COMMON-R1": "NOT_INTEGRATED", "PIXEL-R1": "PARTIAL", "overall": "PARTIAL"},
-  "implemented_changes": {
-    "commit": "b2d7efa35351a751cc79542fdf3bb0f021a3585b",
-    "files": ["src/compression.rs", "src/experiments.rs", "src/bin/pig.rs"],
-    "details": ["ActualCostDpを既定実圧縮経路へ統合しCanonical Huffman実符号長をDPコスト化", "辞書・符号表・分割を最大6反復し最良完全可逆状態を保全", "原本全体候補統計48/256/1024/4096/16384/65536を追加", "4096bit/Frame deterministic Bloomと旧artifact fallbackを追加", "Huffman codebook/rANS modelを実シリアライズbyteで計上", "packed Bit-Plane reversible layoutを追加"],
-    "rust_coder": {"requested": true, "repo_patch_returned": false, "result": "first call returned no patch; follow-up review was HTTP 503; no worker output used as evidence"}
-  },
-  "first_stage_root_cause": {"observed": "旧経路はfrequency*bit_len-32で辞書選択、最長一致分割、EX003 DPは30289*6bit固定幅", "correction": "実符号長DPと辞書/符号表/分割の反復評価を統合", "remaining": "候補順位自体は旧frequency*bit_len-32を保全し、利得・更新費込み選抜は未完了"},
-  "dictionary_candidate_statistics": {
-    "scan_bits": 2545984, "max_pattern_bits": 32, "eligible_candidates": 2093900, "elapsed_us": 2929289,
-    "limits": [
-      {"entries": 48, "frequency": 8915190, "gross_source_bits": 35270885},
-      {"entries": 256, "frequency": 16880939, "gross_source_bits": 98373254},
-      {"entries": 1024, "frequency": 23619393, "gross_source_bits": 171503308},
-      {"entries": 4096, "frequency": 31042471, "gross_source_bits": 295471382},
-      {"entries": 16384, "frequency": 42397566, "gross_source_bits": 503996630},
-      {"entries": 65536, "frequency": 53988586, "gross_source_bits": 740604651}
-    ],
-    "non_byte_aligned": "PASS in arbitrary-bit unit and sample DP tests"
-  },
-  "dictionary_gain_measurements": {
-    "old_ex003": {"dictionary_bytes": 1314, "code_table_bytes": 1957, "stage1_encoded_bytes": 308411, "stage1_total_bytes": 312026, "stage2_payload_bytes": 301582, "stage2_total_bytes": 326944},
-    "new_actual_cost_dp": {"dictionary_bytes": 958, "code_table_bytes": 1398, "stage1_encoded_bytes": 277907, "stage1_total_bytes": 280607, "stage2_payload_bytes": 273224, "stage2_total_bytes_without_search_index": 297494, "search_index_bytes": 64000, "stage2_total_bytes": 361494},
-    "delta": {"stage1_total_bytes": -31419, "stage2_payload_bytes": -28358},
-    "interpretation": "第一段とZstd payloadは改善したが、索引込み総保持量は旧総量とraw Zstdを上回る"
-  },
-  "actual_cost_dp_validation": {"sample_bits": 131072, "candidate_count": 48, "token_count": 30289, "fixed_code_cost_bits": 181734, "huffman_bits": 123480, "actual_codebook_bytes": 290, "small_exhaustive_match": true, "predicted_actual_bits_match": true, "non_byte_aligned_roundtrip": true, "full_source_sha256": "01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913"},
-  "optimization_iteration_history": [
-    {"iteration": 0, "dictionary_entries": 62, "token_count": 490871, "encoded_bits": 2448387, "dictionary_bytes": 1586, "code_table_bytes": 2472, "total_estimated_bytes": 310107, "repeated_state": false},
-    {"iteration": 1, "dictionary_entries": 46, "token_count": 495664, "encoded_bits": 2335191, "dictionary_bytes": 1164, "code_table_bytes": 1682, "total_estimated_bytes": 294745, "repeated_state": false},
-    {"iteration": 2, "dictionary_entries": 43, "token_count": 501679, "encoded_bits": 2299201, "dictionary_bytes": 1088, "code_table_bytes": 1601, "total_estimated_bytes": 290090, "repeated_state": false},
-    {"iteration": 3, "dictionary_entries": 41, "token_count": 503211, "encoded_bits": 2286023, "dictionary_bytes": 1033, "code_table_bytes": 1494, "total_estimated_bytes": 288280, "repeated_state": false},
-    {"iteration": 4, "dictionary_entries": 41, "token_count": 507443, "encoded_bits": 2259176, "dictionary_bytes": 1033, "code_table_bytes": 1565, "total_estimated_bytes": 284995, "repeated_state": false},
-    {"iteration": 5, "dictionary_entries": 38, "token_count": 509722, "encoded_bits": 2222843, "dictionary_bytes": 958, "code_table_bytes": 1398, "total_estimated_bytes": 280212, "repeated_state": false}
-  ],
-  "full_source_codec_benchmarks": {
+  "previous_result_verification": {
+    "previous_task": "COSM-PIG-P0-EX-004",
+    "previous_report_ref": "3dfdcc165a414821cbec9d77d1b72a69793dacc3:ans.json",
+    "previous_status": "PARTIAL",
+    "source_sha256": "01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913",
     "raw_bytes": 318248,
-    "raw_zstd": {"payload_bytes": 116018, "status": "MEASURED"},
-    "raw_trained_dictionary_zstd": {"payload_bytes": 115736, "dictionary_bytes": 8192, "total_retained_bytes": 123928, "roundtrip": true},
-    "greedy_longest_plus_zstd": {"stage1_total_bytes": 312026, "stage2_total_bytes": 391456, "full_restore_verified": true},
-    "actual_cost_dp_plus_zstd": {"stage1_total_bytes": 280607, "stage2_payload_bytes": 273224, "stage2_total_bytes": 361494, "full_restore_verified": true},
-    "byte_aligned_dictionary_id_zstd": {"payload_bytes": 116507, "status": "MEASURED"}
+    "raw_zstd_payload_bytes": 116018,
+    "two_stage_total_bytes": 326944,
+    "full_restore_sha256_verified": true,
+    "result": "VERIFIED_FROM_EXISTING_COMMITTED_REPORT"
   },
-  "held_out_codec_benchmarks": {"status": "NOT_RUN", "reason": "approved separate public held-out fixture is not configured"},
-  "serialized_model_bytes": {"rANS_sample_model": 744, "huffman_sample_codebook": 290, "all_are_actual_serialized_bytes": true},
-  "dictionary_sharing_measurements": {"shared_dictionary_amortization": "NOT_RUN", "changed_source_shared_frame_hashes": 124, "merkle_root_changes_on_source_change": true},
-  "total_storage_breakdown": {"frames": 125, "dictionary_bytes": 958, "code_table_bytes": 1398, "stage1_encoded_bytes": 277907, "stage1_total_bytes": 280607, "stage2_payload_bytes": 273224, "position_index_bytes": 21570, "search_index_bytes": 64000, "stage2_total_bytes": 361494, "raw_zstd_bytes": 116018, "dictionary_generation_ms": 8453, "stage1_encode_ms": 10, "stage2_compress_ms": 76, "full_restore_ms": 112, "peak_rss_kb": 338424, "full_restore_sha256": "01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913", "full_restore_verified": true},
-  "partial_restore_benchmarks": [
-    {"start_bit": 0, "end_bit": 4096, "frames_read": 1, "physical_read_bytes": 2215, "expanded_bytes": 2361, "restored_bytes": 512, "elapsed_us": 825},
-    {"start_bit": 1271968, "end_bit": 1276064, "frames_read": 1, "physical_read_bytes": 2190, "expanded_bytes": 2592, "restored_bytes": 512, "elapsed_us": 861},
-    {"start_bit": 2541888, "end_bit": 2545984, "frames_read": 1, "physical_read_bytes": 1000, "expanded_bytes": 1180, "restored_bytes": 512, "elapsed_us": 394}
+  "stage_status": {
+    "C0_existing_assets": "PASS",
+    "C1_pig_supply_contract": "PASS",
+    "C2_mcpfs_real_mount": "PASS",
+    "C3_photon_runtime_inference": "PARTIAL",
+    "C4_ghost_autonomous_tool_task": "NOT_RUN",
+    "C5_missing_requirements_reported": "PASS",
+    "overall": "PARTIAL"
+  },
+  "implemented_changes": {
+    "commit": "41822b5",
+    "files": ["src/bin/pig.rs", "docs/operations.md"],
+    "details": [
+      "既存children/read経路を共有するread-only MCP JSON-RPC stdio serverを追加",
+      "server/discover、initialize、tools/list、tools/call、pingとnotifications/initializedを実測対応",
+      "pig_children/pig_readのSchema、readOnlyHint、原本世代、整合性、receiptを公開",
+      "未知Tool引数、未知Tool名、範囲外bit範囲を拒否またはINVALID_RANGEとして返却",
+      "mcpfs stdio mountの実行契約とPH/HARNESS接続手順を文書化"
+    ],
+    "rust_worker": {
+      "requested": true,
+      "review_attempts": 2,
+      "usable_review_evidence": false,
+      "result": "Rust-worker response was unrelated to the current source and did not provide a trustworthy review; no worker output was used for acceptance"
+    }
+  },
+  "ph_harness_location": {
+    "path": "/mnt/thpdoc/dev_support/THP-TCP/experiments/local-llm-photon-20261210/proton-harness",
+    "revision": "251536e6fb79e4aaa3874711796f3c53e9617190",
+    "worktree": "DIRTY_BEFORE_WORK_PRESERVED",
+    "runtime_role": "existing FSM, ModelRegistry, Tool Gate, ProgressLedger, AuditLog"
+  },
+  "photon_binary": "/mnt/thpdoc/Develop/COSM-GPGPU/.scratch/ri-002-photon/photon-core",
+  "photon_revision": {
+    "repository": "/mnt/thpdoc/dev_support/PHOTON-Rebuilt-main-20261210",
+    "local_head": "461efc21ab463b4076e134748c369a9ecdafc5b2",
+    "requested_experimental_revision": "91f11038448b3ac8b8e5de22442bdb78f9d6144a",
+    "requested_revision_present": true,
+    "repository_modified": false
+  },
+  "actual_model_and_bundle": {
+    "inference_bundle": "/mnt/thpdoc/Develop/COSM-GPGPU/.scratch/ri-002-photon/Temper-1-1.5B-Q8_0.photon",
+    "inference_bundle_status": "VALIDATED_AND_USED",
+    "secondary_bundle": "/mnt/thpdoc/Develop/COSM-GPGPU/.scratch/ri-002-photon/Inkling2-mini-unlock-PHOTON.photon",
+    "secondary_bundle_status": "REJECTED_BY_PHOTON_INSPECT_UNEXPECTED_FILE_SIZE",
+    "tokenizer": "GGUF tokenizer metadata was loaded by the existing PHOTON chat path; no PIG Token ID cache was created"
+  },
+  "actual_device": {
+    "status": "MEASURED",
+    "gpu": "AMD Radeon RX 7600 XT (RADV NAVI33) via Vulkan",
+    "cpu": "AMD Ryzen 7 5700X",
+    "worker_mode": "gpu",
+    "device_probe": "photon-core devices returned Vulkan GPU and CPU JSON"
+  },
+  "photon_readiness": {
+    "status": "PASS",
+    "serve_internal_ready": true,
+    "photon_py_chat": "PASS when existing local gguf-py was supplied through PYTHONPATH",
+    "actual_inference_response": "PASS",
+    "evidence": "Temper worker emitted a completed response and the Ghost controller observed ready=true; response hashes are in private command evidence"
+  },
+  "mcpfs_binary": {
+    "path": "/mnt/thpdoc/dev_support/mcpfs/target/release/mcpfs-fusefs",
+    "revision": "48b359f59fb58b7d679594d42dadaa205fd2e62c",
+    "release_binary_existing": true
+  },
+  "actual_mount_status": {
+    "status": "PASS",
+    "transport": "stdio://",
+    "mount_result": "real FUSE mount exposed /tools/pig_children and /tools/pig_read",
+    "initialization_fix": "PIG server/discover now includes resultType, ttlMs and cacheScope required by mcpfs rmcp 3.6",
+    "mount_paths": "temporary /tmp paths only; no mount was left active"
+  },
+  "pig_cli_contract": {
+    "direct_server": "target/release/pig mcp-server --root GPTMEM_ROOT",
+    "children_tool": {
+      "name": "pig_children",
+      "required": ["source_sha256"],
+      "optional": ["node_id", "cursor", "limit"],
+      "read_only": true
+    },
+    "read_tool": {
+      "name": "pig_read",
+      "required": ["source_sha256", "resolution"],
+      "optional": ["node_id", "ordinal", "cursor", "budget_bytes", "byte_start", "byte_end", "bit_start", "bit_end"],
+      "read_only": true
+    },
+    "response_contract": "JSON-RPC result with content, structuredContent, isError; successful structuredContent includes source_generation and receipt"
+  },
+  "pig_mcp_schema": {
+    "tools": ["pig_children", "pig_read"],
+    "resolutions": ["R0", "R1", "R2", "R3", "RAW"],
+    "additional_properties": false,
+    "authorization_boundary": "only two read-only tools are exposed; PIG does not execute arbitrary commands"
+  },
+  "direct_cli_verification": {
+    "status": "PASS",
+    "source_sha256": "01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913",
+    "children_status": "OK",
+    "children_total": 198,
+    "first_child_title": "Turn 1 (user)",
+    "raw_bit_range": "[1,17)",
+    "raw_payload_hex": "4641",
+    "raw_payload_utf8": "FA",
+    "source_generation": "original:01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913:2545984",
+    "invalid_range_status": "INVALID_RANGE",
+    "unknown_argument_status": "isError=true"
+  },
+  "mcpfs_verification": {
+    "status": "PASS",
+    "children_status": "OK",
+    "children_total": 198,
+    "first_child_title": "Turn 1 (user)",
+    "read_status": "OK",
+    "read_payload_hex": "4641",
+    "read_receipt_tool": "pig_read",
+    "direct_vs_mcpfs": "PASS for status, child title, exact RAW payload and receipt tool"
+  },
+  "ghost_tool_requests": {
+    "status": "NOT_RUN",
+    "temper_first_controller": {"photon_ready": true, "tool_request_count": 0, "final_present": false},
+    "format_observation": {"status": "MEASURED", "model_emitted_unknown_tool_name": "range", "not_forwarded_to_gate": true},
+    "recovery_controller": {"photon_ready": true, "output_parseable": false, "tool_request_count": 0, "final_present": false},
+    "reason": "The real PHOTON response did not produce a valid pig_children/pig_read JSON request, so no Ghost request is claimed"
+  },
+  "tool_gate_decisions": {
+    "status": "PASS_FOR_MANUAL_INTEGRATION_CHECK",
+    "manual_harness_request": "pig_read",
+    "decision": "allow",
+    "actual_mcpfs_tool_execution": true,
+    "tool_status": "OK",
+    "harness_final_state": "done",
+    "audit_chain_verify": true,
+    "ghost_decision": "NOT_OBSERVED"
+  },
+  "receipt_evidence": {
+    "status": "PASS",
+    "source_generation_present": true,
+    "source_map_verified": true,
+    "children_result_sha256": "0ba44321327aa44a23b1c581cfb28f2dd3061d9b5ae9b631e87887a1fd4680be",
+    "read_payload_sha256": "9789dae9e8de2d0c79d305fafc45092e3b0b1becaa23ee481aa2bed5c64d4981",
+    "read_result_sha256": "75763e5daa1893c0e4b61cdb2fb3c110fc8813a7ae2ebb26567b3d84ab79ea87"
+  },
+  "ghost_task_result": {
+    "status": "NOT_RUN",
+    "real_photon_inference": true,
+    "mcpfs_pig_access": true,
+    "ghost_requested_tool": false,
+    "task_answer": "NOT_CLAIMED",
+    "prohibition_check": "no fixed response or pre-injected answer was reported as Ghost success"
+  },
+  "independent_verifier_result": {
+    "direct_cli_vs_mcpfs": "PASS",
+    "source_anchor_and_payload": "PASS",
+    "ghost_answer_verification": "NOT_RUN",
+    "verifier_independence": "normal-code comparison; not model self-evaluation"
+  },
+  "token_id_input_support": {
+    "status": "NOT_RUN",
+    "initial_connection_input": "UTF-8 normal string through existing PHOTON serve-internal",
+    "direct_token_id_input": "NOT_CONNECTED",
+    "cache_fingerprint": "NOT_CREATED"
+  },
+  "missing_technical_requirements": [
+    "PHOTON/HARNESSの既存実行経路に、PIG Tool SchemaをGhostへ提示し、Tool要求を正規JSONとして返す実契約が未接続",
+    "PHOTONの実推論応答からHarness request_toolへ渡す既存adapterが未提供",
+    "Inkling2-mini bundleは実体検査でunexpected PHOTON file sizeとなり、代替モデル検証に使用不可",
+    "Tokenizer direct Token ID inputとPHOTON側受入APIは未接続"
   ],
-  "compressed_search_benchmarks": {"needle_bits": 64, "matches": 1, "frames_total": 125, "frames_scanned": 125, "physical_read_bytes": 273224, "expanded_bytes": 318295, "elapsed_us": 100137, "search_index_bytes": 64000, "exact_vs_independent_scan": true, "full_source_materialization": false, "expansion_reduction": false, "negative_result": "small fixture reduces candidates; full source Frame granularity saturates Bloom"},
-  "photon_actual_location": {"binary": "/mnt/thpdoc/Develop/COSM-GPGPU/.scratch/ri-002-photon/photon-core", "models": ["/mnt/thpdoc/Develop/COSM-GPGPU/.scratch/ri-002-photon/Temper-1-1.5B-Q8_0.photon", "/mnt/thpdoc/Develop/COSM-GPGPU/.scratch/ri-002-photon/Inkling2-mini-unlock-PHOTON.photon"], "binary_help_observed": true},
-  "mcpfs_actual_location": {"upstream": "/mnt/thpdoc/dev_support/mcpfs", "revision": "48b359f59fb58b7d679594d42dadaa205fd2e62c", "command_on_path": false, "mount": "NOT_CONNECTED"},
-  "ph_supply_status": {"read_children_contract": "PASS", "resolution_receipt_generation_anchor": "PASS", "actual_photon_ghost_roundtrip": "NOT_RUN", "status": "CONTRACT_AVAILABLE_BUT_PHOTON_INPUT_BRIDGE_UNCONNECTED", "examples": ["target/release/pig children --root /home/flux/GPTMem --source-sha SHA256 --limit 1", "target/release/pig read --root /home/flux/GPTMem --source-sha SHA256 --resolution RAW --bit-start 1 --bit-end 17"]},
-  "tokenizer_equivalence": {"status": "NOT_RUN", "actual_tokenizer": "NOT_FOUND_IN_ALLOWED_WORKSPACE", "model_fingerprint": "NOT_RUN", "token_id_mapping": "NOT_CREATED", "reason": "PHOTON assets exist, but tokenizer/normalization/chat-template/direct Token ID contract was unavailable"},
-  "actual_photon_connection": {"status": "NOT_CONNECTED", "ghost_roundtrip": "NOT_RUN", "inference": "NOT_ATTEMPTED", "credentials_or_keys": "NOT_SEARCHED"},
-  "thp_tcp_common_core": {"status": "NOT_INTEGRATED", "local_head": "251536e6fb79e4aaa3874711796f3c53e9617190", "requested_revision_present": true, "dirty_worktree_preserved": true, "common_concepts_identified": ["dictionary generation", "frequency accounting", "bit/byte separation", "exact identity"], "wire_format_changed": false},
-  "pixel_layout_measurements": {"status": "MEASURED_CPU_REFERENCE", "sample_bytes": 24576, "layouts": [{"layout": "raw-byte", "zstd_bytes": 10678, "roundtrip": true}, {"layout": "RGB24-interleaved-reinterpretation", "zstd_bytes": 10678, "roundtrip": true}, {"layout": "bit-plane-unpacked-reference", "transformed_bytes": 196608, "zstd_bytes": 28842, "roundtrip": true}, {"layout": "bit-plane-packed", "transformed_bytes": 24576, "zstd_bytes": 19496, "roundtrip": true}, {"layout": "u32-little", "zstd_bytes": 14702, "roundtrip": true}, {"layout": "u64-little", "zstd_bytes": 14014, "roundtrip": true}], "gpu_connection": "NOT_CONNECTED"},
-  "dependency_provenance": {"adopted_registry_versions": [{"name": "daachorse", "version": "5.1.0", "license": "MIT OR Apache-2.0"}, {"name": "fst", "version": "0.4.7", "license": "Unlicense/MIT"}, {"name": "constriction", "version": "0.5.0", "license": "MIT OR Apache-2.0 OR BSL-1.0"}, {"name": "sbits", "version": "0.2.7", "license": "MIT OR Apache-2.0"}], "requested_git_revisions": "not adopted as dependency revisions", "zstd": "0.13.6 / zstd 1.6.0 family"},
-  "test_commands_and_results": [
+  "requests_to_admin": [
+    "PH担当から、既存PHOTON GhostのTool-call出力契約または既存adapterの所在を提供してください",
+    "PIG担当は今回成立したmcpfs read-only mount契約を維持し、PH側adapter接続後にC4だけを再検証します",
+    "破損または不整合でない代替PHOTON bundleが必要な場合はPH担当の既存資産を指定してください"
+  ],
+  "thp_tcp_common_core": {
+    "status": "NOT_INTEGRATED",
+    "revision_checked": "251536e6fb79e4aaa3874711796f3c53e9617190",
+    "dirty_worktree_preserved": true,
+    "no_other_repo_changes": true,
+    "common_core_changes": "none; this WORK only connected PIG information supply"
+  },
+  "dependency_provenance": {
+    "mcpfs_revision": "48b359f59fb58b7d679594d42dadaa205fd2e62c",
+    "photon_requested_revision": "91f11038448b3ac8b8e5de22442bdb78f9d6144a",
+    "photon_local_head": "461efc21ab463b4076e134748c369a9ecdafc5b2",
+    "existing_gguf_py": "/mnt/thpdoc/dev_support/llama.cpp-compatible-527b67126edabbaec810786ef4ffa98046f6e7b0/gguf-py",
+    "license_change_or_dependency_install": "none"
+  },
+  "regression_results": {
+    "cargo_fmt_check": "PASS",
+    "cargo_clippy_d_warnings": "PASS",
+    "cargo_test_all_targets": "PASS_13_TESTS",
+    "release_build": "PASS",
+    "git_diff_check": "PASS",
+    "harness_unittest": "PASS_11_TESTS",
+    "phase0": "PASS",
+    "phase1": "PASS",
+    "phase2_198_node": "PASS_FROM_PARENT_WORKDIR",
+    "phase3_response": "PASS_FROM_PARENT_WORKDIR",
+    "official_pageindex_fixture": "NOT_RUN_PAGEINDEX_DEPENDENCY_MISSING",
+    "source_sha256_and_anchor": "PASS",
+    "non_aligned_bit_read": "PASS",
+    "mcpfs_mount_and_tool_read": "PASS",
+    "manual_harness_gate_tool_read": "PASS",
+    "ghost_e2e": "NOT_RUN_NO_VALID_TOOL_REQUEST"
+  },
+  "commands_run": [
     {"command": "cargo fmt --all -- --check", "status": "PASS"},
     {"command": "cargo clippy --all-targets --all-features -- -D warnings", "status": "PASS"},
-    {"command": "cargo test --all-targets", "status": "PASS", "result": "13 tests passed"},
-    {"command": "git diff --check", "status": "PASS"},
-    {"command": "Phase0/Phase1/Phase2/Phase3 and official PageIndex fixture from parent directory", "status": "PASS"},
-    {"command": "target/release/pig inspect/children/read", "status": "PASS", "result": "198 Source Map anchors; read/children and non-aligned RAW range"},
-    {"command": "target/release/pig benchmark", "status": "PASS", "result": "full restore SHA exact"},
-    {"command": "target/release/pig experiment", "status": "PASS", "result": "measured and NOT_RUN boundaries emitted"}
+    {"command": "cargo test --all-targets", "status": "PASS", "evidence": "13 tests passed"},
+    {"command": "cargo build --release --bin pig", "status": "PASS"},
+    {"command": "PYTHONPATH=. python3 -m unittest discover -s tests -p 'test_*.py'", "status": "PASS", "evidence": "11 tests passed"},
+    {"command": "python3 tests/test_phase0.py; python3 tests/test_phase1.py", "status": "PASS"},
+    {"command": "GPTMEM_ROOT=/home/flux/GPTMem python3 PageIndex2GPT/tests/test_phase2.py", "status": "PASS", "workdir": "/mnt/thpdoc/Develop/TUFF-BRG-ECO"},
+    {"command": "python3 PageIndex2GPT/tests/test_phase3_response.py", "status": "PASS", "workdir": "/mnt/thpdoc/Develop/TUFF-BRG-ECO"},
+    {"command": "python3 PageIndex2GPT/tests/test_official_pageindex.py", "status": "NOT_RUN", "reason": "ModuleNotFoundError: pageindex"},
+    {"command": "mcpfs-fusefs mount stdio:// ... -- target/release/pig mcp-server --root /home/flux/GPTMem", "status": "PASS"},
+    {"command": "photon.py chat Temper-1-1.5B-Q8_0.photon --device gpu", "status": "PASS", "evidence": "real worker readiness and completed inference"},
+    {"command": "Inkling2 bundle inspect/resolve", "status": "FAIL", "reason": "unexpected PHOTON file size"}
   ],
-  "regression_results": {"phase0": "PASS", "phase1": "PASS", "phase2_198_node": "PASS", "phase3_response": "PASS", "official_pageindex_fixture": "PASS", "source_sha256": "PASS", "non_aligned_bit_restore": "PASS", "frame_crossing_partial_restore": "PASS", "corruption_detection": "PASS", "old_artifact_fallback": "PASS", "resolution_read_children": "PASS"},
-  "remaining_issues": ["PHOTON/Ghost実往復とTokenizer完全一致は未接続", "実原本の圧縮状態検索はBloom飽和により展開削減なし", "利得・符号表・更新費込み辞書選抜は未完了", "held-out/tANS/FSE/FM-index/FSST/OnPair/split-streams未実行", "THP-TCP共通演算核とCOSM-GPGPU/ASM接続は未実装", "索引込み総保持量はraw Zstdを上回る"],
-  "blockers": [{"id": "PHOTON_INPUT_CONTRACT", "status": "BLOCKED_ACCESS", "detail": "Tokenizer、正規化、chat template、Token ID input APIが特定不能"}, {"id": "MCPFS_MOUNT", "status": "NOT_CONNECTED", "detail": "upstreamは存在するがcommand/PIG bridge/mount未接続"}],
-  "private_evidence_refs": ["git:a4314620c5f9832138169fbd2ad4ca208a74c4b6:ans.json", "command:target/release/pig benchmark --root /home/flux/GPTMem --source-sha 01bf27fa...f913", "command:target/release/pig experiment --root /home/flux/GPTMem --source-sha 01bf27fa...f913", "local-only:/home/flux/GPTMem Source Map and source identity; not copied to Git"],
-  "unimplemented": ["actual PHOTON Token ID direct input", "Tokenizer equivalence/cache invalidation", "THP-TCP code-level common core", "FM-index/FSST/OnPair/OnPair16", "tANS/FSE/split streams", "approved held-out benchmark", "GPU/ASM production path"],
-  "commit_shas": ["b2d7efa35351a751cc79542fdf3bb0f021a3585b", "dfee6fa364a225662ccda6a65838227fd6e11889"],
-  "publication_status": "LOCAL_COMMITTED_NOT_PUSHED; main and origin/main unchanged; private source/model bytes not added to Git"
+  "remaining_issues": [
+    "実PHOTON GhostがPIG Toolを要求しTaskを完了するC4は未成立",
+    "PHOTONのTool Schema提示・Tool-call JSON・Harness request_tool接続が未実装",
+    "Tokenizer direct Token ID入力は未接続",
+    "公式PageIndex fixtureは依存未配置で未実行",
+    "THP-TCP共通演算核はこの接続WORKでは未統合"
+  ],
+  "blockers": [
+    {"id": "PHOTON_GHOST_TOOL_CONTRACT", "status": "BLOCKED_ACCESS", "detail": "既存PHOTON実行経路は推論応答を返すが、PIG Tool Schemaから正規Tool要求を生成してHarnessへ渡す既存契約を確認できない"},
+    {"id": "INKLING_BUNDLE_INTEGRITY", "status": "FAIL", "detail": "Inkling2-mini-unlock-PHOTON.photon is rejected by the existing PHOTON container verifier"}
+  ],
+  "private_evidence_refs": [
+    "git:3dfdcc165a414821cbec9d77d1b72a69793dacc3:ans.json",
+    "command:mcpfs real mount final verification",
+    "command:manual Harness Gate pig_read final verification",
+    "local-only:/home/flux/GPTMem Source Map and original source; not copied to Git",
+    "local-only:/tmp/pig-ghost-audit-6l3wfd6v/audit.jsonl and related temporary audit evidence"
+  ],
+  "unimplemented": [
+    "actual PHOTON Ghost autonomous pig_children/pig_read request",
+    "PHOTON-to-HARNESS Tool-call adapter",
+    "direct Token ID input and tokenizer equivalence cache",
+    "official PageIndex fixture in this environment",
+    "THP-TCP code-level common core integration"
+  ],
+  "commit_shas": [
+    "41822b5",
+    "3dfdcc165a414821cbec9d77d1b72a69793dacc3",
+    "dfee6fa364a225662ccda6a65838227fd6e11889",
+    "b2d7efa35351a751cc79542fdf3bb0f021a3585b"
+  ],
+  "publication_status": "LOCAL_COMMITTED_NOT_PUSHED; main and origin/main unchanged; PIG source/model bytes and real conversation content were not added to Git"
 }
