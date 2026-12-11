@@ -1,7 +1,7 @@
 use crate::bits::{BitBuffer, BitError, BitOrder, BitRange};
 use crate::source::{sha256_hex, SourceIdentity};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::io::Cursor;
 use std::time::Instant;
@@ -9,8 +9,18 @@ use std::time::Instant;
 const LITERAL_ZERO: u16 = 0;
 const LITERAL_ONE: u16 = 1;
 const DICTIONARY_TOKEN_BASE: u16 = 2;
+type RankedCandidate = (i128, u64, BitPattern);
+type TokenSpan = (u16, u64, u64);
+
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub enum PartitionStrategy {
+    GreedyLongest,
+    #[default]
+    ActualCostDp,
+}
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(default)]
 pub struct CompressionConfig {
     pub max_dictionary_entries: usize,
     pub max_pattern_bits: u8,
@@ -18,6 +28,8 @@ pub struct CompressionConfig {
     pub max_scan_bits: u64,
     pub frame_token_limit: usize,
     pub zstd_level: i32,
+    pub partition_strategy: PartitionStrategy,
+    pub max_optimization_iterations: usize,
 }
 
 impl Default for CompressionConfig {
@@ -26,9 +38,11 @@ impl Default for CompressionConfig {
             max_dictionary_entries: 64,
             max_pattern_bits: 32,
             min_frequency: 2,
-            max_scan_bits: 2_000_000,
+            max_scan_bits: u64::MAX,
             frame_token_limit: 4096,
             zstd_level: 3,
+            partition_strategy: PartitionStrategy::ActualCostDp,
+            max_optimization_iterations: 6,
         }
     }
 }
@@ -92,6 +106,8 @@ pub struct CompressionFrame {
     pub payload: Vec<u8>,
     pub encoded_sha256: String,
     pub payload_sha256: String,
+    #[serde(default)]
+    pub search_bloom: Vec<u64>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -118,11 +134,35 @@ struct StageOneResult {
     tokens: Vec<EncodedToken>,
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct CompressionTimings {
     pub dictionary_generation_ms: u128,
     pub stage1_encode_ms: u128,
     pub stage2_compress_ms: u128,
+    pub optimization_history: Vec<OptimizationIteration>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct OptimizationIteration {
+    pub iteration: usize,
+    pub dictionary_entries: usize,
+    pub token_count: u64,
+    pub encoded_bits: u64,
+    pub dictionary_bytes: u64,
+    pub code_table_bytes: u64,
+    pub total_estimated_bytes: u64,
+    pub repeated_state: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct DictionaryCandidateStats {
+    pub requested_entries: usize,
+    pub scan_bits: u64,
+    pub max_pattern_bits: u8,
+    pub eligible_candidates: usize,
+    pub selected_entries: usize,
+    pub selected_frequency: u64,
+    pub selected_gross_source_bits: u64,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -144,6 +184,7 @@ pub struct CompressionMeasurements {
     pub stage2_payload_bytes: u64,
     pub stage2_total_bytes: u64,
     pub position_index_bytes: u64,
+    pub search_index_bytes: u64,
     pub total_held_bytes: u64,
     pub raw_zstd_bytes: u64,
     pub fixed_id_zstd_bytes: u64,
@@ -155,6 +196,8 @@ pub struct CompressionMeasurements {
     pub dictionary_generation_ms: u128,
     pub stage1_encode_ms: u128,
     pub stage2_compress_ms: u128,
+    pub partition_strategy: PartitionStrategy,
+    pub optimization_history: Vec<OptimizationIteration>,
     pub full_restore_ms: u128,
     pub full_restore_sha256: String,
     pub full_restore_verified: bool,
@@ -244,10 +287,73 @@ fn candidate_score(frequency: u64, bit_len: u8) -> i128 {
     frequency as i128 * bit_len as i128 - 32
 }
 
-fn select_dictionary(
+const SEARCH_BLOOM_LENGTHS: [u8; 8] = [8, 16, 24, 32, 40, 48, 56, 64];
+
+fn search_bloom_hash(bit_len: u8, value: u64) -> (u64, u64) {
+    let mut state = value ^ ((bit_len as u64) << 56) ^ 0x9e37_79b9_7f4a_7c15;
+    state = (state ^ (state >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    state = (state ^ (state >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    let first = state ^ (state >> 31);
+    let second_state = state.rotate_left(29) ^ 0x517c_c1b7_2722_0a95;
+    let second = second_state ^ (second_state >> 31);
+    (first, second)
+}
+
+fn set_search_bloom(bloom: &mut [u64], bit_len: u8, value: u64) {
+    let (first, second) = search_bloom_hash(bit_len, value);
+    let bit_count = (bloom.len() * 64) as u64;
+    let first = first % bit_count;
+    let second = second % bit_count;
+    bloom[first as usize / 64] |= 1u64 << (first % 64);
+    bloom[second as usize / 64] |= 1u64 << (second % 64);
+}
+
+fn search_bloom_might_contain(bloom: &[u64], bit_len: u8, value: u64) -> bool {
+    if bloom.is_empty() {
+        return false;
+    }
+    let (first, second) = search_bloom_hash(bit_len, value);
+    let bit_count = (bloom.len() * 64) as u64;
+    let first = first % bit_count;
+    let second = second % bit_count;
+    (bloom[first as usize / 64] & (1u64 << (first % 64))) != 0
+        && (bloom[second as usize / 64] & (1u64 << (second % 64))) != 0
+}
+
+fn build_search_bloom(
+    bits: &BitBuffer,
+    input_bit_start: u64,
+    input_bit_end: u64,
+) -> Result<Vec<u64>, CompressionError> {
+    let mut bloom = vec![0u64; 64];
+    for bit_len in SEARCH_BLOOM_LENGTHS {
+        if bits.bit_len < bit_len as u64 || input_bit_start >= bits.bit_len {
+            continue;
+        }
+        let last_start = input_bit_end.min(bits.bit_len - bit_len as u64 + 1);
+        if input_bit_start >= last_start {
+            continue;
+        }
+        let mask = if bit_len == 64 {
+            u64::MAX
+        } else {
+            (1u64 << bit_len) - 1
+        };
+        let mut window = bits.read_bits(input_bit_start, bit_len)?;
+        for start in input_bit_start..last_start {
+            if start > input_bit_start {
+                window = ((window << 1) & mask) | bits.get_bit(start + bit_len as u64 - 1)? as u64;
+            }
+            set_search_bloom(&mut bloom, bit_len, window);
+        }
+    }
+    Ok(bloom)
+}
+
+fn ranked_dictionary_candidates(
     bits: &BitBuffer,
     config: &CompressionConfig,
-) -> Result<Vec<BitPattern>, CompressionError> {
+) -> Result<(u64, Vec<RankedCandidate>), CompressionError> {
     let scan_bits = bits.bit_len.min(config.max_scan_bits);
     let max_pattern = config.max_pattern_bits.min(64) as u64;
     let mut counts: HashMap<(u8, u64), u64> = HashMap::new();
@@ -286,17 +392,53 @@ fn select_dictionary(
             .then_with(|| right.2.bit_len.cmp(&left.2.bit_len))
             .then_with(|| left.2.value.cmp(&right.2.value))
     });
-    Ok(ranked
-        .into_iter()
-        .take(config.max_dictionary_entries)
-        .map(|(_, _, pattern)| pattern)
+    Ok((scan_bits, ranked))
+}
+
+fn select_dictionary(
+    bits: &BitBuffer,
+    config: &CompressionConfig,
+) -> Result<Vec<BitPattern>, CompressionError> {
+    let (_, mut ranked) = ranked_dictionary_candidates(bits, config)?;
+    ranked.truncate(config.max_dictionary_entries);
+    Ok(ranked.into_iter().map(|(_, _, pattern)| pattern).collect())
+}
+
+pub fn dictionary_candidate_stats(
+    bits: &BitBuffer,
+    config: &CompressionConfig,
+    requested_entries: &[usize],
+) -> Result<Vec<DictionaryCandidateStats>, CompressionError> {
+    let (scan_bits, ranked) = ranked_dictionary_candidates(bits, config)?;
+    let eligible_candidates = ranked.len();
+    Ok(requested_entries
+        .iter()
+        .map(|requested| {
+            let selected = ranked.len().min(*requested);
+            let selected_slice = &ranked[..selected];
+            DictionaryCandidateStats {
+                requested_entries: *requested,
+                scan_bits,
+                max_pattern_bits: config.max_pattern_bits,
+                eligible_candidates,
+                selected_entries: selected,
+                selected_frequency: selected_slice
+                    .iter()
+                    .map(|(_, frequency, _)| *frequency)
+                    .sum(),
+                selected_gross_source_bits: selected_slice
+                    .iter()
+                    .map(|(_, frequency, pattern)| *frequency * pattern.bit_len as u64)
+                    .sum(),
+            }
+        })
         .collect())
 }
 
 fn tokenize(
     bits: &BitBuffer,
     dictionary: &[BitPattern],
-) -> Result<Vec<(u16, u64, u64)>, CompressionError> {
+) -> Result<Vec<TokenSpan>, CompressionError> {
     let mut sorted = dictionary.iter().enumerate().collect::<Vec<_>>();
     sorted.sort_by(|left, right| {
         right
@@ -334,13 +476,177 @@ fn tokenize(
     Ok(tokens)
 }
 
+#[derive(Clone, Copy)]
+struct DpPredecessor {
+    start: u64,
+    token: u16,
+    candidate: Option<usize>,
+}
+
+fn fixed_code_width(symbol_count: usize) -> u64 {
+    ((symbol_count + 2).max(2) as f64).log2().ceil() as u64
+}
+
+fn code_length_costs(dictionary_len: usize, code_table: Option<&[CodeEntry]>) -> HashMap<u16, u64> {
+    let fixed = fixed_code_width(dictionary_len);
+    let mut costs = (0..dictionary_len + DICTIONARY_TOKEN_BASE as usize)
+        .map(|token| (token as u16, fixed))
+        .collect::<HashMap<_, _>>();
+    if let Some(table) = code_table {
+        for entry in table {
+            costs.insert(entry.token, entry.code.len() as u64);
+        }
+    }
+    costs
+}
+
+fn prefer_dp_predecessor(
+    new_candidate: Option<usize>,
+    old_candidate: Option<usize>,
+    dictionary: &[BitPattern],
+) -> bool {
+    match (new_candidate, old_candidate) {
+        (Some(new_index), Some(old_index)) => dictionary[new_index]
+            .bit_len
+            .cmp(&dictionary[old_index].bit_len)
+            .then_with(|| old_index.cmp(&new_index))
+            .is_gt(),
+        (Some(_), None) => true,
+        (None, Some(_)) | (None, None) => false,
+    }
+}
+
+fn tokenize_actual_cost_dp(
+    bits: &BitBuffer,
+    dictionary: &[BitPattern],
+    code_table: Option<&[CodeEntry]>,
+) -> Result<Vec<TokenSpan>, CompressionError> {
+    let costs = code_length_costs(dictionary.len(), code_table);
+    let mut lookup = HashMap::<(u8, u64), usize>::with_capacity(dictionary.len());
+    let mut max_pattern_bits = 1u8;
+    for (index, pattern) in dictionary.iter().enumerate() {
+        lookup.insert((pattern.bit_len, pattern.value), index);
+        max_pattern_bits = max_pattern_bits.max(pattern.bit_len);
+    }
+    let mut best = vec![u64::MAX; bits.bit_len as usize + 1];
+    let mut previous = vec![None::<DpPredecessor>; bits.bit_len as usize + 1];
+    best[0] = 0;
+    for position in 0..bits.bit_len {
+        let current = best[position as usize];
+        if current == u64::MAX {
+            continue;
+        }
+        let literal = bits.get_bit(position)? as u16;
+        let literal_cost = current + costs[&literal];
+        let literal_end = position + 1;
+        let literal_replace = literal_cost < best[literal_end as usize]
+            || (literal_cost == best[literal_end as usize]
+                && prefer_dp_predecessor(
+                    None,
+                    previous[literal_end as usize].and_then(|pred| pred.candidate),
+                    dictionary,
+                ));
+        if literal_replace {
+            best[literal_end as usize] = literal_cost;
+            previous[literal_end as usize] = Some(DpPredecessor {
+                start: position,
+                token: literal,
+                candidate: None,
+            });
+        }
+
+        let mut value = 0u64;
+        for length in 1..=max_pattern_bits {
+            let end = position + length as u64;
+            if end > bits.bit_len {
+                break;
+            }
+            value = (value << 1) | bits.get_bit(end - 1)? as u64;
+            if length < 2 {
+                continue;
+            }
+            let Some(&candidate_index) = lookup.get(&(length, value)) else {
+                continue;
+            };
+            let token = candidate_index as u16 + DICTIONARY_TOKEN_BASE;
+            let candidate_cost = current + costs[&token];
+            let replace = candidate_cost < best[end as usize]
+                || (candidate_cost == best[end as usize]
+                    && prefer_dp_predecessor(
+                        Some(candidate_index),
+                        previous[end as usize].and_then(|pred| pred.candidate),
+                        dictionary,
+                    ));
+            if replace {
+                best[end as usize] = candidate_cost;
+                previous[end as usize] = Some(DpPredecessor {
+                    start: position,
+                    token,
+                    candidate: Some(candidate_index),
+                });
+            }
+        }
+    }
+    if best[bits.bit_len as usize] == u64::MAX {
+        return Err(CompressionError::Invalid(
+            "actual-cost DP did not reach source end".to_string(),
+        ));
+    }
+    let mut tokens = Vec::new();
+    let mut end = bits.bit_len;
+    while end > 0 {
+        let predecessor = previous[end as usize].ok_or_else(|| {
+            CompressionError::Invalid("actual-cost DP predecessor missing".to_string())
+        })?;
+        tokens.push((predecessor.token, predecessor.start, end));
+        end = predecessor.start;
+    }
+    tokens.reverse();
+    Ok(tokens)
+}
+
+fn remap_used_dictionary(
+    tokens: &[TokenSpan],
+    dictionary: &[BitPattern],
+) -> Result<(Vec<BitPattern>, Vec<TokenSpan>), CompressionError> {
+    let mut remap = vec![None; dictionary.len()];
+    let mut compact = Vec::new();
+    for (token, _, _) in tokens {
+        if *token < DICTIONARY_TOKEN_BASE {
+            continue;
+        }
+        let old_index = (*token - DICTIONARY_TOKEN_BASE) as usize;
+        let pattern = dictionary.get(old_index).ok_or_else(|| {
+            CompressionError::Invalid("DP token refers to missing dictionary entry".to_string())
+        })?;
+        if remap[old_index].is_none() {
+            let new_index = compact.len() as u16;
+            remap[old_index] = Some(new_index);
+            compact.push(pattern.clone());
+        }
+    }
+    let mut normalized = Vec::with_capacity(tokens.len());
+    for (token, start, end) in tokens {
+        if *token < DICTIONARY_TOKEN_BASE {
+            normalized.push((*token, *start, *end));
+        } else {
+            let old_index = (*token - DICTIONARY_TOKEN_BASE) as usize;
+            let new_index = remap[old_index].ok_or_else(|| {
+                CompressionError::Invalid("dictionary remap entry missing".to_string())
+            })?;
+            normalized.push((new_index + DICTIONARY_TOKEN_BASE, *start, *end));
+        }
+    }
+    Ok((compact, normalized))
+}
+
 #[derive(Clone)]
 enum HuffmanNode {
     Leaf(u16),
     Branch(Box<HuffmanNode>, Box<HuffmanNode>),
 }
 
-fn build_codes(tokens: &[(u16, u64, u64)]) -> Vec<CodeEntry> {
+fn build_codes(tokens: &[TokenSpan]) -> Vec<CodeEntry> {
     let mut frequencies = HashMap::<u16, u64>::new();
     for (token, _, _) in tokens {
         *frequencies.entry(*token).or_default() += 1;
@@ -401,7 +707,7 @@ fn find_code(table: &[CodeEntry], token: u16) -> Result<&CodeEntry, CompressionE
 }
 
 fn encode_tokens(
-    tokens: &[(u16, u64, u64)],
+    tokens: &[TokenSpan],
     table: &[CodeEntry],
 ) -> Result<(BitBuffer, Vec<EncodedToken>), CompressionError> {
     let mut encoded = BitBuffer::empty(BitOrder::Msb0);
@@ -429,7 +735,7 @@ fn generation_id<T: Serialize>(prefix: &str, value: &T) -> Result<String, Compre
     ))
 }
 
-fn stage_one(
+fn stage_one_greedy(
     bits: &BitBuffer,
     config: &CompressionConfig,
 ) -> Result<(StageOneResult, u128, u128), CompressionError> {
@@ -506,6 +812,115 @@ fn stage_one(
         dictionary_generation_ms,
         stage1_encode_ms,
     ))
+}
+
+fn stage_one_actual_cost_dp(
+    bits: &BitBuffer,
+    config: &CompressionConfig,
+) -> Result<(StageOneResult, u128, u128, Vec<OptimizationIteration>), CompressionError> {
+    validate_config(config)?;
+    let dictionary_started = Instant::now();
+    let mut dictionary = select_dictionary(bits, config)?;
+    let mut code_table: Option<Vec<CodeEntry>> = None;
+    let mut seen_states = HashSet::new();
+    let mut history = Vec::new();
+    let mut best_total_bytes = u64::MAX;
+    let mut best_encoded_bits = u64::MAX;
+    let mut best_dictionary = Vec::new();
+    let mut best_tokens = Vec::new();
+    let mut best_code_table = Vec::new();
+    let iterations = config.max_optimization_iterations.max(1);
+
+    for iteration in 0..iterations {
+        let provisional = tokenize_actual_cost_dp(bits, &dictionary, code_table.as_deref())?;
+        let (normalized_dictionary, tokens) = remap_used_dictionary(&provisional, &dictionary)?;
+        dictionary = normalized_dictionary;
+        let candidate_code_table = build_codes(&tokens);
+        let (encoded_bits, _) = encode_tokens(&tokens, &candidate_code_table)?;
+        let dictionary_bytes = serde_json::to_vec(&dictionary)?.len() as u64;
+        let code_table_bytes = serde_json::to_vec(&candidate_code_table)?.len() as u64;
+        let encoded_bytes = encoded_bits.byte_len() as u64;
+        let total_estimated_bytes = dictionary_bytes + code_table_bytes + encoded_bytes;
+        let state_id = sha256_hex(&serde_json::to_vec(&(
+            &dictionary,
+            &candidate_code_table,
+            &tokens,
+        ))?);
+        let repeated_state = !seen_states.insert(state_id);
+        history.push(OptimizationIteration {
+            iteration,
+            dictionary_entries: dictionary.len(),
+            token_count: tokens.len() as u64,
+            encoded_bits: encoded_bits.bit_len,
+            dictionary_bytes,
+            code_table_bytes,
+            total_estimated_bytes,
+            repeated_state,
+        });
+        if total_estimated_bytes < best_total_bytes
+            || (total_estimated_bytes == best_total_bytes
+                && encoded_bits.bit_len < best_encoded_bits)
+        {
+            best_total_bytes = total_estimated_bytes;
+            best_encoded_bits = encoded_bits.bit_len;
+            best_dictionary = dictionary.clone();
+            best_tokens = tokens.clone();
+            best_code_table = candidate_code_table.clone();
+        }
+        code_table = Some(candidate_code_table);
+        if repeated_state {
+            break;
+        }
+    }
+
+    let dictionary_generation_ms = dictionary_started.elapsed().as_millis();
+    let stage1_encode_started = Instant::now();
+    let dictionary_generation = generation_id("dictionary", &best_dictionary)?;
+    let code_table_generation = generation_id("code-table", &best_code_table)?;
+    let (encoded_bits, encoded_tokens) = encode_tokens(&best_tokens, &best_code_table)?;
+    let stage1_encode_ms = stage1_encode_started.elapsed().as_millis();
+    Ok((
+        StageOneResult {
+            header: StageOneHeader {
+                format: "pig-stage1-reference-v1".to_string(),
+                original_bit_len: bits.bit_len,
+                original_bit_order: bits.order,
+                dictionary: best_dictionary,
+                code_table: best_code_table,
+                token_count: best_tokens.len() as u64,
+                dictionary_generation,
+                code_table_generation,
+            },
+            encoded_bits,
+            tokens: encoded_tokens,
+        },
+        dictionary_generation_ms,
+        stage1_encode_ms,
+        history,
+    ))
+}
+
+fn stage_one(
+    bits: &BitBuffer,
+    config: &CompressionConfig,
+) -> Result<(StageOneResult, u128, u128, Vec<OptimizationIteration>), CompressionError> {
+    match config.partition_strategy {
+        PartitionStrategy::GreedyLongest => {
+            let (stage, dictionary_generation_ms, stage1_encode_ms) =
+                stage_one_greedy(bits, config)?;
+            Ok((
+                stage,
+                dictionary_generation_ms,
+                stage1_encode_ms,
+                Vec::new(),
+            ))
+        }
+        PartitionStrategy::ActualCostDp => {
+            let (stage, dictionary_generation_ms, stage1_encode_ms, history) =
+                stage_one_actual_cost_dp(bits, config)?;
+            Ok((stage, dictionary_generation_ms, stage1_encode_ms, history))
+        }
+    }
 }
 
 fn decode_frame_tokens(
@@ -589,7 +1004,8 @@ impl CompressionStore {
                 "source identity and bit buffer differ in length or bit order".to_string(),
             ));
         }
-        let (stage, dictionary_generation_ms, stage1_encode_ms) = stage_one(bits, config)?;
+        let (stage, dictionary_generation_ms, stage1_encode_ms, optimization_history) =
+            stage_one(bits, config)?;
         let mut frames = Vec::new();
         let mut physical_offset = 0u64;
         let stage2_started = Instant::now();
@@ -617,6 +1033,7 @@ impl CompressionStore {
                 payload_sha256: sha256_hex(&payload),
                 encoded_sha256: sha256_hex(&raw_encoded),
                 payload,
+                search_bloom: build_search_bloom(bits, first.input_start, last.input_end)?,
             });
         }
         let stage2_compress_ms = stage2_started.elapsed().as_millis();
@@ -641,6 +1058,7 @@ impl CompressionStore {
                 dictionary_generation_ms,
                 stage1_encode_ms,
                 stage2_compress_ms,
+                optimization_history,
             },
         ))
     }
@@ -816,10 +1234,16 @@ impl CompressionStore {
         .map_or(0, |bytes| bytes.len() as u64)
     }
 
-    /// Search a short exact bit pattern while decoding one selected frame at a
-    /// time.  This is a reference measurement path: it avoids materializing a
-    /// second full source buffer, but it still expands every frame because no
-    /// compressed-domain search index is installed yet.
+    pub fn search_index_bytes(&self) -> u64 {
+        self.frames
+            .iter()
+            .map(|frame| (frame.search_bloom.len() * std::mem::size_of::<u64>()) as u64)
+            .sum()
+    }
+
+    /// Search a short exact bit pattern while decoding only frames selected by
+    /// the deterministic Bloom prefilter. Unsupported needle lengths and old
+    /// artifacts without the index retain the complete-scan fallback.
     pub fn search_bits(
         &self,
         needle: &BitBuffer,
@@ -836,6 +1260,35 @@ impl CompressionStore {
         } else {
             (1u64 << needle.bit_len) - 1
         };
+        let bloom_usable = SEARCH_BLOOM_LENGTHS.contains(&(needle.bit_len as u8))
+            && self
+                .frames
+                .iter()
+                .any(|frame| frame.search_bloom.iter().any(|word| *word != 0));
+        let mut selected = vec![!bloom_usable; self.frames.len()];
+        if bloom_usable {
+            for (index, frame) in self.frames.iter().enumerate() {
+                if !search_bloom_might_contain(
+                    &frame.search_bloom,
+                    needle.bit_len as u8,
+                    needle_value,
+                ) {
+                    continue;
+                }
+                selected[index] = true;
+                let required_end = frame
+                    .index
+                    .input_bit_end
+                    .saturating_add(needle.bit_len.saturating_sub(1));
+                let mut extension = index + 1;
+                while extension < self.frames.len()
+                    && self.frames[extension].index.input_bit_start < required_end
+                {
+                    selected[extension] = true;
+                    extension += 1;
+                }
+            }
+        }
         let mut rolling = 0u64;
         let mut seen = 0u64;
         let mut result = CompressedSearchResult {
@@ -845,7 +1298,12 @@ impl CompressionStore {
             physical_bytes_read: 0,
             expanded_bytes: 0,
         };
-        for frame in &self.frames {
+        for (frame_index, frame) in self.frames.iter().enumerate() {
+            if !selected[frame_index] {
+                rolling = 0;
+                seen = 0;
+                continue;
+            }
             let encoded_bytes = self.decode_frame_payload(frame)?;
             let encoded =
                 BitBuffer::from_bytes(encoded_bytes, frame.index.encoded_bit_len, BitOrder::Msb0)?;
@@ -860,7 +1318,9 @@ impl CompressionStore {
                 rolling = ((rolling << 1) | expanded.get_bit(position)? as u64) & mask;
                 seen += 1;
                 if seen >= needle.bit_len && rolling == needle_value {
-                    result.matches_bit_starts.push(seen - needle.bit_len);
+                    result
+                        .matches_bit_starts
+                        .push(frame.index.input_bit_start + position + 1 - needle.bit_len);
                 }
             }
             result.frames_scanned += 1;
@@ -1004,8 +1464,10 @@ pub fn measure(
         .iter()
         .map(|frame| frame.payload.len() as u64)
         .sum::<u64>();
-    let stage2_total_bytes =
-        header_bytes.len() as u64 + stage2_payload_bytes + position_index_bytes;
+    let stage2_total_bytes = header_bytes.len() as u64
+        + stage2_payload_bytes
+        + position_index_bytes
+        + store.search_index_bytes();
     let total_held_bytes = stage2_total_bytes;
     Ok(CompressionMeasurements {
         raw_bytes,
@@ -1017,6 +1479,7 @@ pub fn measure(
         stage2_payload_bytes,
         stage2_total_bytes,
         position_index_bytes,
+        search_index_bytes: store.search_index_bytes(),
         total_held_bytes,
         raw_zstd_bytes: raw_zstd.len() as u64,
         fixed_id_zstd_bytes: fixed.len() as u64,
@@ -1028,6 +1491,8 @@ pub fn measure(
         dictionary_generation_ms: timings.dictionary_generation_ms,
         stage1_encode_ms: timings.stage1_encode_ms,
         stage2_compress_ms: timings.stage2_compress_ms,
+        partition_strategy: config.partition_strategy.clone(),
+        optimization_history: timings.optimization_history,
         full_restore_ms,
         full_restore_sha256,
         full_restore_verified,
@@ -1108,5 +1573,40 @@ mod tests {
                 .unwrap();
         store.frames[0].payload[0] ^= 1;
         assert!(store.restore_all().is_err());
+    }
+
+    #[test]
+    fn bloom_search_matches_independent_scan_and_old_artifacts_fallback() {
+        let mut bytes = vec![0xde_u8, 0xad_u8];
+        bytes.extend(
+            (0..32)
+                .flat_map(|_| [0xaa_u8, 0x55_u8, 0xaa_u8, 0x55_u8])
+                .collect::<Vec<_>>(),
+        );
+        let bits =
+            BitBuffer::from_bytes(bytes.clone(), (bytes.len() * 8) as u64, BitOrder::Msb0).unwrap();
+        let config = CompressionConfig {
+            frame_token_limit: 2,
+            ..CompressionConfig::default()
+        };
+        let store = CompressionStore::compress(identity(&bits), &bits, &config).unwrap();
+        let needle = BitBuffer::from_bytes(vec![0xde, 0xad], 16, BitOrder::Msb0).unwrap();
+        let expected = (0..=bits.bit_len - needle.bit_len)
+            .filter(|start| bits.read_bits(*start, 16).unwrap() == needle.read_bits(0, 16).unwrap())
+            .collect::<Vec<_>>();
+        let indexed = store.search_bits(&needle).unwrap();
+        assert_eq!(indexed.matches_bit_starts, expected);
+        assert!(indexed.frames_scanned < store.frames.len() as u32);
+
+        let mut old_json: serde_json::Value =
+            serde_json::from_slice(&store.to_json_bytes().unwrap()).unwrap();
+        for frame in old_json["frames"].as_array_mut().unwrap() {
+            frame.as_object_mut().unwrap().remove("search_bloom");
+        }
+        let old_store =
+            CompressionStore::from_json_bytes(&serde_json::to_vec(&old_json).unwrap()).unwrap();
+        let fallback = old_store.search_bits(&needle).unwrap();
+        assert_eq!(fallback.matches_bit_starts, expected);
+        assert_eq!(fallback.frames_scanned, old_store.frames.len() as u32);
     }
 }

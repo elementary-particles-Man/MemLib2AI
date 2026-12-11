@@ -5,7 +5,10 @@
 //! new ABI or silently replace the existing stage-one/stage-two codec.
 
 use crate::bits::{BitBuffer, BitError, BitOrder};
-use crate::compression::{direct_zstd, CompressionConfig, CompressionError, CompressionStore};
+use crate::compression::{
+    dictionary_candidate_stats, direct_zstd, CompressionConfig, CompressionError, CompressionStore,
+    PartitionStrategy,
+};
 use crate::source::{sha256_hex, SourceIdentity};
 use constriction::stream::{
     model::DefaultContiguousCategoricalEntropyModel, stack::DefaultAnsCoder, Decode,
@@ -412,7 +415,7 @@ fn huffman_lengths(symbols: &[u16]) -> HashMap<u16, u8> {
     lengths
 }
 
-fn huffman_encode(tokens: &[Token]) -> (Vec<u8>, u64, u64) {
+fn huffman_encode(tokens: &[Token]) -> Result<(Vec<u8>, u64, u64), ExperimentError> {
     let symbols = tokens.iter().map(token_symbol).collect::<Vec<_>>();
     let lengths = huffman_lengths(&symbols);
     let mut ordered = lengths
@@ -423,6 +426,9 @@ fn huffman_encode(tokens: &[Token]) -> (Vec<u8>, u64, u64) {
     let mut codes = HashMap::<u16, (u64, u8)>::new();
     let mut code = 0u64;
     let mut previous_length = 0u8;
+    let codebook_bytes = serde_json::to_vec(&ordered)
+        .map_err(|error| ExperimentError::Invalid(format!("huffman codebook serialize: {error}")))?
+        .len() as u64;
     for (length, symbol) in ordered {
         code <<= length.saturating_sub(previous_length);
         codes.insert(symbol, (code, length));
@@ -444,7 +450,7 @@ fn huffman_encode(tokens: &[Token]) -> (Vec<u8>, u64, u64) {
             bit_len += 1;
         }
     }
-    (bytes, bit_len, lengths.len() as u64 * 3)
+    Ok((bytes, bit_len, codebook_bytes))
 }
 
 fn huffman_roundtrip(tokens: &[Token], bytes: &[u8], bit_len: u64) -> bool {
@@ -577,11 +583,17 @@ fn ans_metrics(bytes: &[u8]) -> Result<Value, ExperimentError> {
         .decode_iid_symbols(bytes.len(), &model)
         .collect::<Result<Vec<_>, _>>()
         .map_err(|error| ExperimentError::Invalid(format!("rANS decode: {error:?}")))?;
+    let model_bytes = serde_json::to_vec(&json!({
+        "format": "pig-rans-byte-model-v1",
+        "counts": counts.to_vec(),
+        "additive_smoothing": 0.5_f64
+    }))
+    .map_err(|error| ExperimentError::Invalid(format!("rANS model serialize: {error}")))?;
     Ok(json!({
         "status": "MEASURED",
         "payload_bytes": payload_bytes,
-        "model_bytes_estimate": 256 * 8,
-        "total_retained_bytes": payload_bytes + 256 * 8,
+        "model_serialized_bytes": model_bytes.len(),
+        "total_retained_bytes": payload_bytes + model_bytes.len(),
         "roundtrip": restored.iter().map(|symbol| *symbol as u8).eq(bytes.iter().copied()),
         "algorithm": "constriction DefaultAnsCoder (rANS reference path)"
     }))
@@ -634,6 +646,7 @@ fn pixel_layouts(bytes: &[u8], level: i32) -> Result<Value, ExperimentError> {
             }));
             Ok(())
         };
+    add("raw-byte", bytes.to_vec(), bytes.to_vec())?;
     let rgb = bytes
         .chunks(3)
         .flat_map(|chunk| {
@@ -644,19 +657,36 @@ fn pixel_layouts(bytes: &[u8], level: i32) -> Result<Value, ExperimentError> {
             out
         })
         .collect::<Vec<_>>();
-    add("RGB24-interleaved", rgb.clone(), rgb)?;
-    let mut bitstream = Vec::with_capacity(bytes.len());
+    add("RGB24-interleaved-reinterpretation", rgb.clone(), rgb)?;
+    let mut unpacked_bitstream = Vec::with_capacity(bytes.len() * 8);
     for bit in 0..8 {
-        bitstream.extend(bytes.iter().map(|byte| (byte >> (7 - bit)) & 1));
+        unpacked_bitstream.extend(bytes.iter().map(|byte| (byte >> (7 - bit)) & 1));
     }
     let mut inverse = vec![0u8; bytes.len()];
     for bit in 0..8 {
         let plane_start = bit * bytes.len();
         for index in 0..bytes.len() {
-            inverse[index] |= bitstream[plane_start + index] << (7 - bit);
+            inverse[index] |= unpacked_bitstream[plane_start + index] << (7 - bit);
         }
     }
-    add("bit-plane-reference", bitstream, inverse)?;
+    add("bit-plane-unpacked-reference", unpacked_bitstream, inverse)?;
+    let mut packed_bitstream = vec![0u8; bytes.len()];
+    for bit in 0..8 {
+        for index in 0..bytes.len() {
+            let source_bit = (bytes[index] >> (7 - bit)) & 1;
+            let output_bit = bit * bytes.len() + index;
+            packed_bitstream[output_bit / 8] |= source_bit << (7 - (output_bit % 8));
+        }
+    }
+    let mut packed_inverse = vec![0u8; bytes.len()];
+    for bit in 0..8 {
+        for (index, output) in packed_inverse.iter_mut().enumerate() {
+            let output_bit = bit * bytes.len() + index;
+            let source_bit = (packed_bitstream[output_bit / 8] >> (7 - (output_bit % 8))) & 1;
+            *output |= source_bit << (7 - bit);
+        }
+    }
+    add("bit-plane-packed", packed_bitstream, packed_inverse)?;
     for (name, word_size) in [("u32-little", 4usize), ("u64-little", 8usize)] {
         let mut transformed = Vec::with_capacity(bytes.len());
         for chunk in bytes.chunks(word_size) {
@@ -690,7 +720,7 @@ fn compression_operations(
 ) -> Result<Value, ExperimentError> {
     let store = CompressionStore::compress(identity, bits, config)?;
     let raw = bits.to_bytes();
-    let needle = raw.get(0..3).unwrap_or(&raw);
+    let needle = raw.get(0..8).unwrap_or(&raw);
     let needle_bits =
         BitBuffer::from_bytes(needle.to_vec(), (needle.len() * 8) as u64, BitOrder::Msb0)?;
     let started = Instant::now();
@@ -728,7 +758,10 @@ fn compression_operations(
             "exact_vs_independent_scan": exact,
             "matches": compressed.matches_bit_starts.len(),
             "frames_scanned": compressed.frames_scanned,
+            "frames_total": store.frames.len(),
+            "frame_scan_ratio": compressed.frames_scanned as f64 / store.frames.len() as f64,
             "physical_read_bytes": compressed.physical_bytes_read,
+            "search_index_bytes": store.search_index_bytes(),
             "decompressed_bytes": compressed.expanded_bytes,
             "elapsed_us": elapsed_us,
             "full_source_materialization": false,
@@ -742,6 +775,12 @@ fn compression_operations(
             "independent_source_identity_preserved": store.source_identity.sha256 != second_store.source_identity.sha256
         },
         "compressed_domain_index": {
+            "search_bloom": {
+                "status": "MEASURED_NO_REDUCTION_ON_FULL_SOURCE",
+                "bits_per_frame": 4096,
+                "supported_needle_lengths": [8, 16, 24, 32, 40, 48, 56, 64],
+                "old_artifact_fallback": true
+            },
             "rank_select": "MEASURED in EX01 boundary index",
             "wavelet_matrix": "MEASURED in EX01 token index",
             "fm_index": "NOT_RUN",
@@ -767,7 +806,7 @@ pub fn run(
     let greedy = greedy_partition(&sample, &candidates)?;
     let dp_restored = restore_tokens(&dp.tokens, &candidates, sample.order)?;
     let greedy_restored = restore_tokens(&greedy.tokens, &candidates, sample.order)?;
-    let (huffman_bytes, huffman_bits, huffman_codebook_bytes) = huffman_encode(&dp.tokens);
+    let (huffman_bytes, huffman_bits, huffman_codebook_bytes) = huffman_encode(&dp.tokens)?;
     let huffman_zstd = direct_zstd(&huffman_bytes, config.zstd_level)?;
     let huffman_zstd_roundtrip = zstd::bulk::decompress(&huffman_zstd, huffman_bytes.len())
         .map_err(|error| ExperimentError::Invalid(format!("huffman zstd decode: {error}")))?
@@ -782,12 +821,29 @@ pub fn run(
             })
         })
         .collect::<Vec<_>>();
+    let candidate_dictionary_bytes = serde_json::to_vec(&candidate_json)
+        .map_err(|error| ExperimentError::Invalid(format!("candidate serialize: {error}")))?
+        .len() as u64;
     let raw = bits.to_bytes();
     let source_sample_bytes = sample.to_bytes();
+    let candidate_limits = [48usize, 256, 1024, 4096, 16_384, 65_536];
+    let full_candidate_started = Instant::now();
+    let full_candidate_stats = dictionary_candidate_stats(bits, config, &candidate_limits)?;
+    let full_candidate_elapsed_us = full_candidate_started.elapsed().as_micros();
     let current_measurements = crate::compression::measure(
         identity.clone(),
         bits,
         config,
+        &[crate::bits::BitRange::new(0, sample_bits_len.min(4096))?],
+    )?;
+    let greedy_config = CompressionConfig {
+        partition_strategy: PartitionStrategy::GreedyLongest,
+        ..config.clone()
+    };
+    let greedy_measurements = crate::compression::measure(
+        identity.clone(),
+        bits,
+        &greedy_config,
         &[crate::bits::BitRange::new(0, sample_bits_len.min(4096))?],
     )?;
     let trained = trained_zstd(&raw, config.zstd_level)?;
@@ -807,12 +863,15 @@ pub fn run(
             "candidate_elapsed_us": candidate_elapsed_us,
             "candidate_count": candidates.len(),
             "candidates": candidate_json,
+            "full_source_candidate_limits": candidate_limits,
+            "full_source_candidate_stats": full_candidate_stats,
+            "full_source_candidate_elapsed_us": full_candidate_elapsed_us,
             "dp": {
                 "elapsed_us": dp_elapsed_us,
                 "token_count": dp.tokens.len(),
                 "fixed_code_cost_bits": dp.fixed_cost_bits,
                 "huffman_bits": huffman_bits,
-                "dictionary_plus_codebook_bytes_estimate": candidates.len() * 10 + huffman_codebook_bytes as usize,
+                "dictionary_plus_codebook_bytes": candidate_dictionary_bytes + huffman_codebook_bytes,
                 "restored_exact": dp_restored == sample,
                 "huffman_roundtrip": huffman_roundtrip(&dp.tokens, &huffman_bytes, huffman_bits),
                 "huffman_zstd_roundtrip": huffman_zstd_roundtrip,
@@ -827,11 +886,39 @@ pub fn run(
                 "restored_exact": greedy_restored == sample,
                 "dp_not_worse_than_greedy": dp.fixed_cost_bits <= greedy.fixed_cost_bits
             },
+            "full_source_partition_comparison": {
+                "actual_cost_dp": {
+                    "strategy": format!("{:?}", current_measurements.partition_strategy),
+                    "stage1_total_bytes": current_measurements.stage1_total_bytes,
+                    "stage2_total_bytes": current_measurements.stage2_total_bytes,
+                    "full_restore_verified": current_measurements.full_restore_verified,
+                    "optimization_history": current_measurements.optimization_history
+                },
+                "greedy_longest": {
+                    "strategy": format!("{:?}", greedy_measurements.partition_strategy),
+                    "stage1_total_bytes": greedy_measurements.stage1_total_bytes,
+                    "stage2_total_bytes": greedy_measurements.stage2_total_bytes,
+                    "full_restore_verified": greedy_measurements.full_restore_verified
+                }
+            },
             "fst_static_dictionary": fst_metrics(&candidates),
             "succinct_indexes": bitvector_metrics(&dp.tokens, sample_bits_len)
         },
         "pig_ex02": {
-            "dataset": "existing source plus bounded DP sample",
+            "dataset": "full existing source plus bounded DP sample",
+            "full_source": {
+                "status": "MEASURED",
+                "partition_strategy": format!("{:?}", current_measurements.partition_strategy),
+                "optimization_history": current_measurements.optimization_history,
+                "stage1_total_bytes": current_measurements.stage1_total_bytes,
+                "stage2_total_bytes": current_measurements.stage2_total_bytes,
+                "raw_zstd_bytes": current_measurements.raw_zstd_bytes,
+                "full_restore_verified": current_measurements.full_restore_verified
+            },
+            "held_out": {
+                "status": "NOT_RUN",
+                "reason": "the available GPTMem source is the held private corpus; no separate approved public held-out fixture is configured"
+            },
             "codec_benchmarks": [
                 {"codec": "Raw", "status": "MEASURED", "raw_bytes": bits.byte_len()},
                 {"codec": "Raw + Zstd", "status": "MEASURED", "payload_bytes": current_measurements.raw_zstd_bytes},
@@ -852,9 +939,20 @@ pub fn run(
         },
         "pig_ex03": operations,
         "pig_ex04": {
+            "photon_actual_location": [
+                "/mnt/thpdoc/Develop/COSM-GPGPU/.scratch/ri-002-photon/photon-core",
+                "/mnt/thpdoc/Develop/COSM-GPGPU/.scratch/ri-002-photon/Temper-1-1.5B-Q8_0.photon",
+                "/mnt/thpdoc/Develop/COSM-GPGPU/.scratch/ri-002-photon/Inkling2-mini-unlock-PHOTON.photon"
+            ],
             "tokenizer_equivalence": "NOT_RUN",
             "actual_photon_connection": "NOT_CONNECTED",
-            "reason": "PHOTON executable/API and tokenizer were not present in this workspace"
+            "mcpfs_actual_location": {
+                "upstream": "/mnt/thpdoc/dev_support/mcpfs",
+                "revision": "48b359f59fb58b7d679594d42dadaa205fd2e62c",
+                "command_on_path": false,
+                "mount_or_photon_bridge": "NOT_CONNECTED"
+            },
+            "reason": "PHOTON executable and model assets were found, but no permitted PHOTON input API or tokenizer/configuration contract was found; no inference or credential operation was attempted"
         },
         "pixel": pixel_layouts(&pixel_sample, config.zstd_level)?,
         "thp_tcp_common_core": {

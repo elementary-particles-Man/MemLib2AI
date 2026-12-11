@@ -206,7 +206,8 @@ fn compress(cli: &Cli, benchmark: bool) -> Result<(), String> {
             .iter()
             .map(|frame| frame.payload.len() as u64)
             .sum::<u64>()
-        + store.position_index_bytes();
+        + store.position_index_bytes()
+        + store.search_index_bytes();
     let output = serde_json::json!({
         "status": if restored.bits == bits { "PASS" } else { "FAIL" },
         "source_sha256": hash,
@@ -221,6 +222,7 @@ fn compress(cli: &Cli, benchmark: bool) -> Result<(), String> {
         "stage2_payload_bytes": store.frames.iter().map(|frame| frame.payload.len()).sum::<usize>(),
         "stage2_total_bytes": stage2_total_bytes,
         "position_index_bytes": store.position_index_bytes(),
+        "search_index_bytes": store.search_index_bytes(),
         "artifact": cli.value("artifact"),
         "full_restore": {"byte_exact": restored.bits == bits, "sha256": sha256_hex(&restored.bits.to_bytes()), "frames_read": restored.frames_read, "physical_bytes_read": restored.physical_bytes_read}
     });
