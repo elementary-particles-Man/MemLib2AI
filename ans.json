@@ -1,228 +1,88 @@
 {
-  "task_id": "COSM-PIG-P0-EX-003",
+  "task_id": "COSM-PIG-P0-EX-004",
   "status": "PARTIAL",
   "actual_local_path": "/mnt/thpdoc/Develop/TUFF-BRG-ECO/PageIndex2GPT",
   "baseline_head": "db15dc3f7cd4351acac48dd95fd6437b0f2f9584",
-  "actual_head": "ce007eed4c96e4ff4b857f6c3b81c1c24a938dca",
-  "actual_branch": "codex/COSM-PIG-P0-EX-003",
-  "previous_report_preserved": {
-    "git_ref": "1507be9f8d69d6f6ddbd732913659d0eeba8c11d:ans.json",
-    "task_id": "COSM-PIG-P0-AB-001",
-    "reported_status": "PARTIAL",
-    "reported_raw_zstd_bytes": 116018,
-    "reported_two_stage_total_bytes": 326944,
-    "current_report_does_not_reclassify_previous_P0_C_Ghost_roundtrip": true
-  },
-  "previous_result_verification": {
-    "reported_commits_present": [
-      "d93b0d0601e3cbb4d3ad53f27db76752dc089dc3",
-      "fe4942c68cdf396715fafb2bba105c83930342ae",
-      "1507be9f8d69d6f6ddbd732913659d0eeba8c11d"
-    ],
-    "same_source_sha256": true,
-    "same_frame_config": true,
-    "same_index_condition": true,
-    "remeasured_raw_zstd_bytes": 116018,
-    "remeasured_two_stage_total_bytes": 326944,
-    "remeasured_full_restore_sha256": "01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913",
-    "full_restore_verified": true,
-    "result": "PASS"
-  },
-  "source_revision_and_license": {
-    "cargo_registry_versions_verified": [
-      {"name": "daachorse", "version": "5.1.0", "license": "MIT OR Apache-2.0", "rust_version": "1.77"},
-      {"name": "fst", "version": "0.4.7", "license": "Unlicense/MIT", "rust_version": "unknown"},
-      {"name": "constriction", "version": "0.5.0", "license": "MIT OR Apache-2.0 OR BSL-1.0", "rust_version": "1.85"},
-      {"name": "sbits", "version": "0.2.7", "license": "MIT OR Apache-2.0", "rust_version": "1.87"}
-    ],
-    "requested_git_revisions": {
-      "daachorse": {"revision": "7e94aa16917fd97c19f77f5791117bd1ba4018f4", "status": "UNVERIFIED_LOCAL_GIT"},
-      "fst": {"revision": "5907b4739793b3d5d7061eaa3f85274e09769d6a", "status": "UNVERIFIED_LOCAL_GIT"},
-      "constriction": {"revision": "fbd679652d1e0903486883eeb0489ce2f4519c7a", "status": "UNVERIFIED_LOCAL_GIT"},
-      "sbits": {"revision": "212575797b8cbda6afbd161d1dd3bd4c7c349c4a", "status": "UNVERIFIED_LOCAL_GIT"}
-    },
-    "external_reference_revisions": {
-      "THP-TCP": {"revision": "d07b6334eddc38c1fbad31ed345cc4faf52f2de9", "commit_present": true, "code_integrated": false},
-      "Pixel": {"revision": "9c9b829eb6038a87214d5cbe49c6b611c8af6744", "commit_present": true, "code_integrated": false}
-    },
-    "policy": "crates.io versions were used only as explicitly labelled reference dependencies; no unverified Git revision is reported as adopted"
-  },
-  "existing_implementation_overlap": {
-    "reused": [
-      "SourceIdentity and exact SHA-256",
-      "BitBuffer arbitrary bit order and valid bit length",
-      "CompressionStore independent Zstd frames and position index",
-      "existing greedy dictionary/Huffman stage-one codec",
-      "existing read/children resolution contract"
-    ],
-    "new_independent_paths": [
-      "EX01 bounded overlapping byte and arbitrary-bit candidate enumeration",
-      "EX01 deterministic DP partition and greedy comparison",
-      "EX02 trained Zstd, DP+Huffman, rANS and layout comparison",
-      "EX03 frame-wise exact bit search and frame Merkle root",
-      "PIXEL reversible layout measurements"
-    ],
-    "persistent_format_changed": false,
-    "new_authority_or_database": false
-  },
+  "actual_head": "b2d7efa",
+  "actual_branch": "codex/COSM-PIG-P0-EX-004",
+  "previous_report_preserved": {"git_ref": "a4314620c5f9832138169fbd2ad4ca208a74c4b6:ans.json", "task_id": "COSM-PIG-P0-EX-003", "status": "PARTIAL"},
+  "previous_result_verification": {"source_sha256": "01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913", "old_raw_zstd_bytes": 116018, "old_stage2_total_bytes": 326944, "old_full_restore_verified": true, "result": "VERIFIED_FROM_PREVIOUS_REPORT_AND_REMEASUREMENT"},
+  "stage_status": {"EX01-R1": "PASS", "EX01-R2": "PASS", "EX02-R1": "PARTIAL", "EX03-R1": "PARTIAL", "PH-SUPPLY-R1": "PARTIAL", "EX04-R1": "NOT_RUN", "COMMON-R1": "NOT_INTEGRATED", "PIXEL-R1": "PARTIAL", "overall": "PARTIAL"},
   "implemented_changes": {
-    "files": ["Cargo.toml", "Cargo.lock", "src/lib.rs", "src/bin/pig.rs", "src/compression.rs", "src/experiments.rs", "README.md"],
-    "commit": "ce007eed4c96e4ff4b857f6c3b81c1c24a938dca",
-    "cli": "pig experiment --root GPTMEM_ROOT --source-sha SHA256",
-    "rust_coder": {"invoked": true, "returned_repo_patch": false, "result": "NOT_USED_AS_EVIDENCE"}
+    "commit": "b2d7efa",
+    "files": ["src/compression.rs", "src/experiments.rs", "src/bin/pig.rs"],
+    "details": ["ActualCostDpを既定実圧縮経路へ統合しCanonical Huffman実符号長をDPコスト化", "辞書・符号表・分割を最大6反復し最良完全可逆状態を保全", "原本全体候補統計48/256/1024/4096/16384/65536を追加", "4096bit/Frame deterministic Bloomと旧artifact fallbackを追加", "Huffman codebook/rANS modelを実シリアライズbyteで計上", "packed Bit-Plane reversible layoutを追加"],
+    "rust_coder": {"requested": true, "repo_patch_returned": false, "result": "first call returned no patch; follow-up review was HTTP 503; no worker output used as evidence"}
   },
+  "first_stage_root_cause": {"observed": "旧経路はfrequency*bit_len-32で辞書選択、最長一致分割、EX003 DPは30289*6bit固定幅", "correction": "実符号長DPと辞書/符号表/分割の反復評価を統合", "remaining": "候補順位自体は旧frequency*bit_len-32を保全し、利得・更新費込み選抜は未完了"},
+  "dictionary_candidate_statistics": {
+    "scan_bits": 2545984, "max_pattern_bits": 32, "eligible_candidates": 2093900, "elapsed_us": 2929289,
+    "limits": [
+      {"entries": 48, "frequency": 8915190, "gross_source_bits": 35270885},
+      {"entries": 256, "frequency": 16880939, "gross_source_bits": 98373254},
+      {"entries": 1024, "frequency": 23619393, "gross_source_bits": 171503308},
+      {"entries": 4096, "frequency": 31042471, "gross_source_bits": 295471382},
+      {"entries": 16384, "frequency": 42397566, "gross_source_bits": 503996630},
+      {"entries": 65536, "frequency": 53988586, "gross_source_bits": 740604651}
+    ],
+    "non_byte_aligned": "PASS in arbitrary-bit unit and sample DP tests"
+  },
+  "dictionary_gain_measurements": {
+    "old_ex003": {"dictionary_bytes": 1314, "code_table_bytes": 1957, "stage1_encoded_bytes": 308411, "stage1_total_bytes": 312026, "stage2_payload_bytes": 301582, "stage2_total_bytes": 326944},
+    "new_actual_cost_dp": {"dictionary_bytes": 958, "code_table_bytes": 1398, "stage1_encoded_bytes": 277907, "stage1_total_bytes": 280607, "stage2_payload_bytes": 273224, "stage2_total_bytes_without_search_index": 297494, "search_index_bytes": 64000, "stage2_total_bytes": 361494},
+    "delta": {"stage1_total_bytes": -31419, "stage2_payload_bytes": -28358},
+    "interpretation": "第一段とZstd payloadは改善したが、索引込み総保持量は旧総量とraw Zstdを上回る"
+  },
+  "actual_cost_dp_validation": {"sample_bits": 131072, "candidate_count": 48, "token_count": 30289, "fixed_code_cost_bits": 181734, "huffman_bits": 123480, "actual_codebook_bytes": 290, "small_exhaustive_match": true, "predicted_actual_bits_match": true, "non_byte_aligned_roundtrip": true, "full_source_sha256": "01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913"},
+  "optimization_iteration_history": [
+    {"iteration": 0, "dictionary_entries": 62, "token_count": 490871, "encoded_bits": 2448387, "dictionary_bytes": 1586, "code_table_bytes": 2472, "total_estimated_bytes": 310107, "repeated_state": false},
+    {"iteration": 1, "dictionary_entries": 46, "token_count": 495664, "encoded_bits": 2335191, "dictionary_bytes": 1164, "code_table_bytes": 1682, "total_estimated_bytes": 294745, "repeated_state": false},
+    {"iteration": 2, "dictionary_entries": 43, "token_count": 501679, "encoded_bits": 2299201, "dictionary_bytes": 1088, "code_table_bytes": 1601, "total_estimated_bytes": 290090, "repeated_state": false},
+    {"iteration": 3, "dictionary_entries": 41, "token_count": 503211, "encoded_bits": 2286023, "dictionary_bytes": 1033, "code_table_bytes": 1494, "total_estimated_bytes": 288280, "repeated_state": false},
+    {"iteration": 4, "dictionary_entries": 41, "token_count": 507443, "encoded_bits": 2259176, "dictionary_bytes": 1033, "code_table_bytes": 1565, "total_estimated_bytes": 284995, "repeated_state": false},
+    {"iteration": 5, "dictionary_entries": 38, "token_count": 509722, "encoded_bits": 2222843, "dictionary_bytes": 958, "code_table_bytes": 1398, "total_estimated_bytes": 280212, "repeated_state": false}
+  ],
+  "full_source_codec_benchmarks": {
+    "raw_bytes": 318248,
+    "raw_zstd": {"payload_bytes": 116018, "status": "MEASURED"},
+    "raw_trained_dictionary_zstd": {"payload_bytes": 115736, "dictionary_bytes": 8192, "total_retained_bytes": 123928, "roundtrip": true},
+    "greedy_longest_plus_zstd": {"stage1_total_bytes": 312026, "stage2_total_bytes": 391456, "full_restore_verified": true},
+    "actual_cost_dp_plus_zstd": {"stage1_total_bytes": 280607, "stage2_payload_bytes": 273224, "stage2_total_bytes": 361494, "full_restore_verified": true},
+    "byte_aligned_dictionary_id_zstd": {"payload_bytes": 116507, "status": "MEASURED"}
+  },
+  "held_out_codec_benchmarks": {"status": "NOT_RUN", "reason": "approved separate public held-out fixture is not configured"},
+  "serialized_model_bytes": {"rANS_sample_model": 744, "huffman_sample_codebook": 290, "all_are_actual_serialized_bytes": true},
+  "dictionary_sharing_measurements": {"shared_dictionary_amortization": "NOT_RUN", "changed_source_shared_frame_hashes": 124, "merkle_root_changes_on_source_change": true},
+  "total_storage_breakdown": {"frames": 125, "dictionary_bytes": 958, "code_table_bytes": 1398, "stage1_encoded_bytes": 277907, "stage1_total_bytes": 280607, "stage2_payload_bytes": 273224, "position_index_bytes": 21570, "search_index_bytes": 64000, "stage2_total_bytes": 361494, "raw_zstd_bytes": 116018, "dictionary_generation_ms": 8453, "stage1_encode_ms": 10, "stage2_compress_ms": 76, "full_restore_ms": 112, "peak_rss_kb": 338424, "full_restore_sha256": "01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913", "full_restore_verified": true},
+  "partial_restore_benchmarks": [
+    {"start_bit": 0, "end_bit": 4096, "frames_read": 1, "physical_read_bytes": 2215, "expanded_bytes": 2361, "restored_bytes": 512, "elapsed_us": 825},
+    {"start_bit": 1271968, "end_bit": 1276064, "frames_read": 1, "physical_read_bytes": 2190, "expanded_bytes": 2592, "restored_bytes": 512, "elapsed_us": 861},
+    {"start_bit": 2541888, "end_bit": 2545984, "frames_read": 1, "physical_read_bytes": 1000, "expanded_bytes": 1180, "restored_bytes": 512, "elapsed_us": 394}
+  ],
+  "compressed_search_benchmarks": {"needle_bits": 64, "matches": 1, "frames_total": 125, "frames_scanned": 125, "physical_read_bytes": 273224, "expanded_bytes": 318295, "elapsed_us": 100137, "search_index_bytes": 64000, "exact_vs_independent_scan": true, "full_source_materialization": false, "expansion_reduction": false, "negative_result": "small fixture reduces candidates; full source Frame granularity saturates Bloom"},
+  "photon_actual_location": {"binary": "/mnt/thpdoc/Develop/COSM-GPGPU/.scratch/ri-002-photon/photon-core", "models": ["/mnt/thpdoc/Develop/COSM-GPGPU/.scratch/ri-002-photon/Temper-1-1.5B-Q8_0.photon", "/mnt/thpdoc/Develop/COSM-GPGPU/.scratch/ri-002-photon/Inkling2-mini-unlock-PHOTON.photon"], "binary_help_observed": true},
+  "mcpfs_actual_location": {"upstream": "/mnt/thpdoc/dev_support/mcpfs", "revision": "48b359f59fb58b7d679594d42dadaa205fd2e62c", "command_on_path": false, "mount": "NOT_CONNECTED"},
+  "ph_supply_status": {"read_children_contract": "PASS", "resolution_receipt_generation_anchor": "PASS", "actual_photon_ghost_roundtrip": "NOT_RUN", "status": "CONTRACT_AVAILABLE_BUT_PHOTON_INPUT_BRIDGE_UNCONNECTED", "examples": ["target/release/pig children --root /home/flux/GPTMem --source-sha SHA256 --limit 1", "target/release/pig read --root /home/flux/GPTMem --source-sha SHA256 --resolution RAW --bit-start 1 --bit-end 17"]},
+  "tokenizer_equivalence": {"status": "NOT_RUN", "actual_tokenizer": "NOT_FOUND_IN_ALLOWED_WORKSPACE", "model_fingerprint": "NOT_RUN", "token_id_mapping": "NOT_CREATED", "reason": "PHOTON assets exist, but tokenizer/normalization/chat-template/direct Token ID contract was unavailable"},
+  "actual_photon_connection": {"status": "NOT_CONNECTED", "ghost_roundtrip": "NOT_RUN", "inference": "NOT_ATTEMPTED", "credentials_or_keys": "NOT_SEARCHED"},
+  "thp_tcp_common_core": {"status": "NOT_INTEGRATED", "local_head": "251536e6fb79e4aaa3874711796f3c53e9617190", "requested_revision_present": true, "dirty_worktree_preserved": true, "common_concepts_identified": ["dictionary generation", "frequency accounting", "bit/byte separation", "exact identity"], "wire_format_changed": false},
+  "pixel_layout_measurements": {"status": "MEASURED_CPU_REFERENCE", "sample_bytes": 24576, "layouts": [{"layout": "raw-byte", "zstd_bytes": 10678, "roundtrip": true}, {"layout": "RGB24-interleaved-reinterpretation", "zstd_bytes": 10678, "roundtrip": true}, {"layout": "bit-plane-unpacked-reference", "transformed_bytes": 196608, "zstd_bytes": 28842, "roundtrip": true}, {"layout": "bit-plane-packed", "transformed_bytes": 24576, "zstd_bytes": 19496, "roundtrip": true}, {"layout": "u32-little", "zstd_bytes": 14702, "roundtrip": true}, {"layout": "u64-little", "zstd_bytes": 14014, "roundtrip": true}], "gpu_connection": "NOT_CONNECTED"},
+  "dependency_provenance": {"adopted_registry_versions": [{"name": "daachorse", "version": "5.1.0", "license": "MIT OR Apache-2.0"}, {"name": "fst", "version": "0.4.7", "license": "Unlicense/MIT"}, {"name": "constriction", "version": "0.5.0", "license": "MIT OR Apache-2.0 OR BSL-1.0"}, {"name": "sbits", "version": "0.2.7", "license": "MIT OR Apache-2.0"}], "requested_git_revisions": "not adopted as dependency revisions", "zstd": "0.13.6 / zstd 1.6.0 family"},
   "test_commands_and_results": [
     {"command": "cargo fmt --all -- --check", "status": "PASS"},
-    {"command": "cargo test --all-targets", "status": "PASS", "result": "12 tests passed"},
     {"command": "cargo clippy --all-targets --all-features -- -D warnings", "status": "PASS"},
+    {"command": "cargo test --all-targets", "status": "PASS", "result": "13 tests passed"},
     {"command": "git diff --check", "status": "PASS"},
-    {"command": "python3 PageIndex2GPT/tests/test_phase0.py; test_phase1.py; test_phase2.py; test_phase3_response.py", "status": "PASS", "result": "all existing phases passed from parent repository directory"},
-    {"command": "/home/flux/GPTMem/.venv-pageindex/bin/python PageIndex2GPT/tests/test_official_pageindex.py", "status": "PASS"},
-    {"command": "pig inspect --root /home/flux/GPTMem --source-sha 01bf27fa...f913", "status": "PASS", "result": "198 parsed messages, 198 Source Map messages, no anchor mismatches"},
-    {"command": "pig benchmark --root /home/flux/GPTMem --source-sha 01bf27fa...f913", "status": "PASS"},
-    {"command": "pig experiment --root /home/flux/GPTMem --source-sha 01bf27fa...f913", "status": "PASS", "result": "experiment object emitted; sub-results retain MEASURED/NOT_RUN boundaries"},
-    {"command": "python3 tests/test_phase2.py from repository cwd", "status": "FAIL", "result": "existing test uses parent-relative PageIndex2GPT/scripts/query.py; rerun from parent passed"}
+    {"command": "Phase0/Phase1/Phase2/Phase3 and official PageIndex fixture from parent directory", "status": "PASS"},
+    {"command": "target/release/pig inspect/children/read", "status": "PASS", "result": "198 Source Map anchors; read/children and non-aligned RAW range"},
+    {"command": "target/release/pig benchmark", "status": "PASS", "result": "full restore SHA exact"},
+    {"command": "target/release/pig experiment", "status": "PASS", "result": "measured and NOT_RUN boundaries emitted"}
   ],
-  "P0-C_actual_status": {
-    "read_children_contract": "PASS",
-    "resolution_and_receipt_fields": "PASS",
-    "mcpfs_command": "NOT_FOUND",
-    "photon_command": "NOT_FOUND",
-    "actual_photon_ghost_roundtrip": "NOT_RUN",
-    "supply_status": "CONTRACT_AVAILABLE_BUT_PHOTON_UNCONNECTED",
-    "examples": [
-      "pig children --root GPTMEM_ROOT --source-sha SHA256 --limit 1",
-      "pig read --root GPTMEM_ROOT --source-sha SHA256 --resolution R3 --ordinal 1 --budget-bytes 32",
-      "pig read --root GPTMEM_ROOT --source-sha SHA256 --resolution RAW --bit-start 1 --bit-end 17"
-    ]
-  },
-  "compression_breakdown": {
-    "dataset": "existing private source identified by SHA only",
-    "raw_bytes": 318248,
-    "valid_bits": 2545984,
-    "dictionary_bytes": 1314,
-    "code_table_bytes": 1957,
-    "stage1_encoded_bytes": 308411,
-    "stage1_total_bytes": 312026,
-    "stage2_payload_bytes": 301582,
-    "position_index_bytes": 21747,
-    "stage2_total_bytes": 326944,
-    "frames": 126,
-    "raw_zstd_bytes": 116018,
-    "fixed_id_zstd_bytes": 116507,
-    "dictionary_generation_ms": 2166,
-    "stage1_encode_ms": 23,
-    "stage2_compress_ms": 11,
-    "full_restore_ms": 149,
-    "peak_rss_kb": 220756,
-    "full_restore_sha256": "01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913",
-    "full_restore_verified": true,
-    "interpretation": "existing two-stage total remains larger than direct raw Zstd for this source; no superiority claim"
-  },
-  "all_codec_benchmarks": {
-    "source_measurements": [
-      {"codec": "Raw", "status": "MEASURED", "bytes": 318248},
-      {"codec": "Raw + Zstd", "status": "MEASURED", "payload_bytes": 116018},
-      {"codec": "Raw + trained-dictionary Zstd", "status": "MEASURED", "payload_bytes": 115736, "dictionary_bytes": 8192, "total_retained_bytes": 123928, "roundtrip": true},
-      {"codec": "existing stage1 Huffman", "status": "MEASURED", "total_bytes": 312026},
-      {"codec": "existing stage1 + Zstd", "status": "MEASURED", "total_bytes": 326944},
-      {"codec": "byte-aligned dictionary ID + Zstd", "status": "MEASURED", "payload_bytes": 116507}
-    ],
-    "bounded_dp_sample_measurements": [
-      {"codec": "DP + Huffman", "status": "MEASURED_SAMPLE", "sample_bits": 131072, "payload_bytes": 15435, "valid_bits": 123480, "codebook_bytes": 120, "roundtrip": true},
-      {"codec": "DP + Huffman + Zstd", "status": "MEASURED_SAMPLE", "payload_bytes": 13299, "total_retained_bytes": 13419, "roundtrip": true},
-      {"codec": "rANS", "status": "MEASURED_SAMPLE", "payload_bytes": 11496, "model_bytes_estimate": 2048, "total_retained_bytes": 13544, "roundtrip": true},
-      {"codec": "arbitrary-bit frequency coding", "status": "MEASURED_SAMPLE", "valid_bits": 123480, "roundtrip": true}
-    ],
-    "not_run": [
-      {"codec": "tANS", "reason": "no approved implementation in current dependency set"},
-      {"codec": "split code/literal/length streams", "reason": "not implemented in this increment"}
-    ],
-    "timing_note": "source and bounded sample results are labelled separately; dictionaries, codebooks and indexes are not silently excluded"
-  },
-  "partial_restore_benchmarks": [
-    {"start_bit": 0, "end_bit": 4096, "frames_read": 1, "physical_read_bytes": 2356, "expanded_bytes": 2403, "restored_bytes": 512, "elapsed_us": 1145},
-    {"start_bit": 1271968, "end_bit": 1276064, "frames_read": 1, "physical_read_bytes": 2413, "expanded_bytes": 2575, "restored_bytes": 512, "elapsed_us": 1136},
-    {"start_bit": 2541888, "end_bit": 2545984, "frames_read": 2, "physical_read_bytes": 2738, "expanded_bytes": 2867, "restored_bytes": 512, "elapsed_us": 1250}
-  ],
-  "compressed_operation_benchmarks": {
-    "candidate_enumeration": {"status": "MEASURED_SAMPLE", "sample_bits": 131072, "candidate_count": 48, "daachorse_overlapping_matches": 8994, "elapsed_us": 53497},
-    "dp": {"status": "MEASURED_SAMPLE", "elapsed_us": 43788, "token_count": 30289, "fixed_cost_bits": 181734, "huffman_bits": 123480, "restored_exact": true, "huffman_roundtrip": true, "huffman_zstd_roundtrip": true},
-    "greedy_comparison": {"status": "MEASURED_SAMPLE", "token_count": 30547, "fixed_cost_bits": 183282, "dp_not_worse": true},
-    "fst": {"status": "MEASURED_SAMPLE", "keys": 3, "fst_bytes": 56, "membership_ok": true},
-    "sbits": {"status": "MEASURED_SAMPLE", "boundary_count": 30289, "bitvector_heap_bytes": 21588, "wavelet_heap_bytes": 30792, "access_roundtrip": true},
-    "frame_search": {"status": "MEASURED", "needle_bits": 24, "matches": 14, "frames_scanned": 126, "physical_read_bytes": 301582, "decompressed_bytes": 318296, "elapsed_us": 137572, "exact_vs_independent_scan": true, "full_source_materialization": false, "expansion_reduction": false},
-    "frame_diff": {"status": "MEASURED_REFERENCE", "shared_frame_hashes": 125, "independent_source_identity_preserved": true, "merkle_root_changes_on_input_change": true},
-    "not_run": ["FM-index", "FSST", "OnPair", "OnPair16", "compressed-domain set execution"]
-  },
-  "tokenizer_equivalence": {
-    "status": "NOT_RUN",
-    "reason": "actual PHOTON tokenizer and model fingerprint were not available",
-    "no_token_id_mapping_claimed": true
-  },
-  "actual_photon_connection": {
-    "status": "NOT_CONNECTED",
-    "mcpfs": "NOT_FOUND",
-    "photon": "NOT_FOUND",
-    "ghost_roundtrip": "NOT_RUN"
-  },
-  "THP_TCP_common_core": {
-    "status": "NOT_INTEGRATED",
-    "local_latest_observation": "251536e with unrelated dirty worktree changes preserved",
-    "requested_reference": "d07b6334eddc38c1fbad31ed345cc4faf52f2de9",
-    "common_concepts_identified": ["dictionary generation", "frequency accounting", "bit/byte separation", "exact identity"],
-    "wire_format_changed": false,
-    "independent_duplicate_core_removed": false
-  },
-  "pixel_layout_results": {
-    "status": "MEASURED_SOURCE_SAMPLE",
-    "sample_bytes": 24576,
-    "layouts": [
-      {"layout": "RGB24-interleaved", "zstd_bytes": 10678, "roundtrip": true, "reversible_metadata_bytes": 0},
-      {"layout": "bit-plane-reference", "transformed_bytes": 196608, "zstd_bytes": 28842, "roundtrip": true, "reversible_metadata_bytes": 0},
-      {"layout": "u32-little", "zstd_bytes": 14702, "roundtrip": true, "reversible_metadata_bytes": 0},
-      {"layout": "u64-little", "zstd_bytes": 14014, "roundtrip": true, "reversible_metadata_bytes": 0}
-    ],
-    "gpu_connection": "NOT_CONNECTED"
-  },
-  "remaining_issues": [
-    "PHOTON/Ghost actual roundtrip and tokenizer equivalence remain unexecuted",
-    "DP candidate search is bounded to the first 131072 source bits; full-source DP is not claimed",
-    "compressed search is frame-wise exact but expands all frames; no expansion reduction was measured",
-    "FM-index/FSST/OnPair/OnPair16/tANS/split-stream paths are not run",
-    "THP-TCP common-core integration and COSM-GPGPU/ASM optimization remain unimplemented",
-    "requested dependency Git revisions were not locally verified; registry versions and licenses were verified"
-  ],
-  "roadmap_delta": {
-    "P0_A_B_regression": "PRESERVED_AND_PASS",
-    "PIG_EX01": "PARTIAL_MEASURED_REFERENCE",
-    "PIG_EX02": "PARTIAL_MEASURED_REFERENCE",
-    "PIG_EX03": "PARTIAL_MEASURED_REFERENCE",
-    "PIG_EX04": "NOT_RUN_EXTERNAL_CONNECTION",
-    "COMMON": "NOT_INTEGRATED",
-    "PIXEL": "PARTIAL_MEASURED_CPU_REFERENCE",
-    "next_safe_action": "connect an actual PHOTON/Ghost and tokenizer contract, then rerun equivalence and supply tests"
-  },
-  "existing_regression_results": {
-    "phase0": "PASS",
-    "phase1": "PASS",
-    "phase2_198_node": "PASS",
-    "phase3_response": "PASS",
-    "official_pageindex_fixture": "PASS",
-    "rust_unit_tests": "PASS_12",
-    "format": "PASS",
-    "clippy": "PASS_D_WARNINGS",
-    "negative_source_missing_check": "INHERITED_PASS",
-    "frame_corruption_check": "INHERITED_PASS"
-  },
-  "private_evidence_refs": [
-    "/home/flux/GPTMem/catalog/sources.jsonl",
-    "/home/flux/GPTMem/sources/01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913/original.md",
-    "/home/flux/GPTMem/normalized/*-01bf27fa29b/source-map.json",
-    "git:1507be9f8d69d6f6ddbd732913659d0eeba8c11d:ans.json",
-    "command:target/release/pig experiment --root /home/flux/GPTMem --source-sha 01bf27fa...f913"
-  ],
-  "blockers": [],
-  "publication_status": "LOCAL_COMMITTED_NOT_PUSHED; main and origin/main unchanged; private source and experiment output not added to Git",
-  "commit_shas": ["ce007eed4c96e4ff4b857f6c3b81c1c24a938dca"]
+  "regression_results": {"phase0": "PASS", "phase1": "PASS", "phase2_198_node": "PASS", "phase3_response": "PASS", "official_pageindex_fixture": "PASS", "source_sha256": "PASS", "non_aligned_bit_restore": "PASS", "frame_crossing_partial_restore": "PASS", "corruption_detection": "PASS", "old_artifact_fallback": "PASS", "resolution_read_children": "PASS"},
+  "remaining_issues": ["PHOTON/Ghost実往復とTokenizer完全一致は未接続", "実原本の圧縮状態検索はBloom飽和により展開削減なし", "利得・符号表・更新費込み辞書選抜は未完了", "held-out/tANS/FSE/FM-index/FSST/OnPair/split-streams未実行", "THP-TCP共通演算核とCOSM-GPGPU/ASM接続は未実装", "索引込み総保持量はraw Zstdを上回る"],
+  "blockers": [{"id": "PHOTON_INPUT_CONTRACT", "status": "BLOCKED_ACCESS", "detail": "Tokenizer、正規化、chat template、Token ID input APIが特定不能"}, {"id": "MCPFS_MOUNT", "status": "NOT_CONNECTED", "detail": "upstreamは存在するがcommand/PIG bridge/mount未接続"}],
+  "private_evidence_refs": ["git:a4314620c5f9832138169fbd2ad4ca208a74c4b6:ans.json", "command:target/release/pig benchmark --root /home/flux/GPTMem --source-sha 01bf27fa...f913", "command:target/release/pig experiment --root /home/flux/GPTMem --source-sha 01bf27fa...f913", "local-only:/home/flux/GPTMem Source Map and source identity; not copied to Git"],
+  "unimplemented": ["actual PHOTON Token ID direct input", "Tokenizer equivalence/cache invalidation", "THP-TCP code-level common core", "FM-index/FSST/OnPair/OnPair16", "tANS/FSE/split streams", "approved held-out benchmark", "GPU/ASM production path"],
+  "commit_shas": ["b2d7efa"],
+  "publication_status": "LOCAL_COMMITTED_NOT_PUSHED; main and origin/main unchanged; private source/model bytes not added to Git"
 }
