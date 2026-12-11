@@ -3,13 +3,13 @@
   "status": "PARTIAL",
   "actual_local_path": "/mnt/thpdoc/Develop/TUFF-BRG-ECO/PageIndex2GPT",
   "baseline_head": "db15dc3f7cd4351acac48dd95fd6437b0f2f9584",
-  "actual_head": "b2d7efa",
+  "actual_head": "b2d7efa35351a751cc79542fdf3bb0f021a3585b",
   "actual_branch": "codex/COSM-PIG-P0-EX-004",
   "previous_report_preserved": {"git_ref": "a4314620c5f9832138169fbd2ad4ca208a74c4b6:ans.json", "task_id": "COSM-PIG-P0-EX-003", "status": "PARTIAL"},
   "previous_result_verification": {"source_sha256": "01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913", "old_raw_zstd_bytes": 116018, "old_stage2_total_bytes": 326944, "old_full_restore_verified": true, "result": "VERIFIED_FROM_PREVIOUS_REPORT_AND_REMEASUREMENT"},
   "stage_status": {"EX01-R1": "PASS", "EX01-R2": "PASS", "EX02-R1": "PARTIAL", "EX03-R1": "PARTIAL", "PH-SUPPLY-R1": "PARTIAL", "EX04-R1": "NOT_RUN", "COMMON-R1": "NOT_INTEGRATED", "PIXEL-R1": "PARTIAL", "overall": "PARTIAL"},
   "implemented_changes": {
-    "commit": "b2d7efa",
+    "commit": "b2d7efa35351a751cc79542fdf3bb0f021a3585b",
     "files": ["src/compression.rs", "src/experiments.rs", "src/bin/pig.rs"],
     "details": ["ActualCostDpを既定実圧縮経路へ統合しCanonical Huffman実符号長をDPコスト化", "辞書・符号表・分割を最大6反復し最良完全可逆状態を保全", "原本全体候補統計48/256/1024/4096/16384/65536を追加", "4096bit/Frame deterministic Bloomと旧artifact fallbackを追加", "Huffman codebook/rANS modelを実シリアライズbyteで計上", "packed Bit-Plane reversible layoutを追加"],
     "rust_coder": {"requested": true, "repo_patch_returned": false, "result": "first call returned no patch; follow-up review was HTTP 503; no worker output used as evidence"}
@@ -83,6 +83,6 @@
   "blockers": [{"id": "PHOTON_INPUT_CONTRACT", "status": "BLOCKED_ACCESS", "detail": "Tokenizer、正規化、chat template、Token ID input APIが特定不能"}, {"id": "MCPFS_MOUNT", "status": "NOT_CONNECTED", "detail": "upstreamは存在するがcommand/PIG bridge/mount未接続"}],
   "private_evidence_refs": ["git:a4314620c5f9832138169fbd2ad4ca208a74c4b6:ans.json", "command:target/release/pig benchmark --root /home/flux/GPTMem --source-sha 01bf27fa...f913", "command:target/release/pig experiment --root /home/flux/GPTMem --source-sha 01bf27fa...f913", "local-only:/home/flux/GPTMem Source Map and source identity; not copied to Git"],
   "unimplemented": ["actual PHOTON Token ID direct input", "Tokenizer equivalence/cache invalidation", "THP-TCP code-level common core", "FM-index/FSST/OnPair/OnPair16", "tANS/FSE/split streams", "approved held-out benchmark", "GPU/ASM production path"],
-  "commit_shas": ["b2d7efa"],
+  "commit_shas": ["b2d7efa35351a751cc79542fdf3bb0f021a3585b", "dfee6fa364a225662ccda6a65838227fd6e11889"],
   "publication_status": "LOCAL_COMMITTED_NOT_PUSHED; main and origin/main unchanged; private source/model bytes not added to Git"
 }
