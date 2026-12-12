@@ -3,7 +3,7 @@
   "status": "PARTIAL",
   "actual_local_path": "/mnt/thpdoc/Develop/TUFF-BRG-ECO/PageIndex2GPT",
   "baseline_head": "3dfdcc165a414821cbec9d77d1b72a69793dacc3",
-  "actual_head": "7bbb51b",
+  "actual_head": "bbbb7725ac4ec18f9a457a26ec82be26ae6ac121",
   "actual_branch": "codex/COSM-PIG-P0-EX-004",
   "previous_result_verification": {
     "previous_task": "COSM-PIG-P0-EX-004",
@@ -37,7 +37,7 @@
     ],
     "rust_worker": {
       "requested": true,
-      "review_attempts": 2,
+      "review_attempts": 3,
       "usable_review_evidence": false,
       "result": "Rust-worker response was unrelated to the current source and did not provide a trustworthy review; no worker output was used for acceptance"
     }
@@ -61,6 +61,10 @@
     "inference_bundle_status": "VALIDATED_AND_USED",
     "secondary_bundle": "/mnt/thpdoc/Develop/COSM-GPGPU/.scratch/ri-002-photon/Inkling2-mini-unlock-PHOTON.photon",
     "secondary_bundle_status": "REJECTED_BY_PHOTON_INSPECT_UNEXPECTED_FILE_SIZE",
+    "additional_valid_bundles": [
+      {"path": "/media/flux/Strage/LOCAL-LLM/models/qwen3-4b-photon/Qwen3-4B-Instruct-2507-Q4_K_M.photon", "status": "INSPECTED_AND_USED", "tool_schema_response": "natural_language_no_tool_call"},
+      {"path": "/media/flux/Strage/LOCAL-LLM/models/inkling-2-mini-photon/Inkling-2-Mini-Uncensored.photon", "status": "INSPECTED_AND_USED", "tool_schema_response": "natural_language_no_tool_call"}
+    ],
     "tokenizer": "GGUF tokenizer metadata was loaded by the existing PHOTON chat path; no PIG Token ID cache was created"
   },
   "actual_device": {
@@ -139,6 +143,9 @@
     "temper_first_controller": {"photon_ready": true, "tool_request_count": 0, "final_present": false},
     "format_observation": {"status": "MEASURED", "model_emitted_unknown_tool_name": "range", "not_forwarded_to_gate": true},
     "recovery_controller": {"photon_ready": true, "output_parseable": false, "tool_request_count": 0, "final_present": false},
+    "qwen3_tool_schema_controller": {"photon_ready": true, "tool_catalog_rendered": true, "tool_call_marker": false, "response_sha256": "8bf1006073e001f275b26cdfee5769fb1364ea1843e53ea6396529ce5d96e80c"},
+    "qwen3_response_start_controller": {"photon_ready": true, "response_start_constraint": "<tool_call>", "structured_tool_call": false, "response_sha256": "b26e9218a8be47c0974960a00d700a5363f820608be561a734399359602d9541"},
+    "inkling2_valid_bundle_controller": {"photon_ready": true, "tool_declaration_rendered": true, "invoke_marker": false, "response_sha256": "343c21fa4520ca21a3778358f08d8410ac1fcdc5a421e4260aeb09285137f105"},
     "reason": "The real PHOTON response did not produce a valid pig_children/pig_read JSON request, so no Ghost request is claimed"
   },
   "tool_gate_decisions": {
@@ -183,6 +190,7 @@
     "PHOTON/HARNESSの既存実行経路に、PIG Tool SchemaをGhostへ提示し、Tool要求を正規JSONとして返す実契約が未接続",
     "PHOTONの実推論応答からHarness request_toolへ渡す既存adapterが未提供",
     "Inkling2-mini bundleは実体検査でunexpected PHOTON file sizeとなり、代替モデル検証に使用不可",
+    "有効なQwen3/Inkling2 bundleへTool schemaを渡しても、実モデル応答はTool-callにならず、モデル固有の接続成立を確認できない",
     "Tokenizer direct Token ID inputとPHOTON側受入APIは未接続"
   ],
   "requests_to_admin": [
@@ -234,17 +242,22 @@
     {"command": "python3 PageIndex2GPT/tests/test_official_pageindex.py", "status": "NOT_RUN", "reason": "ModuleNotFoundError: pageindex"},
     {"command": "mcpfs-fusefs mount stdio:// ... -- target/release/pig mcp-server --root /home/flux/GPTMem", "status": "PASS"},
     {"command": "photon.py chat Temper-1-1.5B-Q8_0.photon --device gpu", "status": "PASS", "evidence": "real worker readiness and completed inference"},
-    {"command": "Inkling2 bundle inspect/resolve", "status": "FAIL", "reason": "unexpected PHOTON file size"}
+    {"command": "Qwen3 valid bundle with native tool schema", "status": "NOT_RUN_TOOL_CALL", "reason": "ready=true but no tool_call marker"},
+    {"command": "Qwen3 valid bundle with response_starts tool prefix", "status": "NOT_RUN_TOOL_CALL", "reason": "prefix was emitted but body was natural language"},
+    {"command": "Inkling2 valid bundle with native tool declaration", "status": "NOT_RUN_TOOL_CALL", "reason": "ready=true but no invoke marker"},
+    {"command": "invalid scratch Inkling2 bundle inspect/resolve", "status": "FAIL", "reason": "unexpected PHOTON file size"}
   ],
   "remaining_issues": [
     "実PHOTON GhostがPIG Toolを要求しTaskを完了するC4は未成立",
     "PHOTONのTool Schema提示・Tool-call JSON・Harness request_tool接続が未実装",
+    "有効なQwen3/Inkling2 bundleでTool schemaを提示した実測でもTool要求は生成されなかった",
     "Tokenizer direct Token ID入力は未接続",
     "公式PageIndex fixtureは依存未配置で未実行",
     "THP-TCP共通演算核はこの接続WORKでは未統合"
   ],
   "blockers": [
     {"id": "PHOTON_GHOST_TOOL_CONTRACT", "status": "BLOCKED_ACCESS", "detail": "既存PHOTON実行経路は推論応答を返すが、PIG Tool Schemaから正規Tool要求を生成してHarnessへ渡す既存契約を確認できない"},
+    {"id": "PHOTON_MODEL_TOOL_CALL_BEHAVIOR", "status": "PARTIAL", "detail": "有効なQwen3/Inkling2 bundleへ実chat templateのTool schemaを渡しても、実応答は自然文でTool要求にならなかった"},
     {"id": "INKLING_BUNDLE_INTEGRITY", "status": "FAIL", "detail": "Inkling2-mini-unlock-PHOTON.photon is rejected by the existing PHOTON container verifier"}
   ],
   "private_evidence_refs": [
@@ -263,6 +276,7 @@
   ],
   "commit_shas": [
     "41822b5",
+    "bbbb7725ac4ec18f9a457a26ec82be26ae6ac121",
     "7bbb51b",
     "5548678f5a0fd214315f63b1239dd3a86b8905bd",
     "3dfdcc165a414821cbec9d77d1b72a69793dacc3",
