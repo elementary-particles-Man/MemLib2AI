@@ -283,5 +283,139 @@
     "dfee6fa364a225662ccda6a65838227fd6e11889",
     "b2d7efa35351a751cc79542fdf3bb0f021a3585b"
   ],
-  "publication_status": "LOCAL_COMMITTED_NOT_PUSHED; main and origin/main unchanged; PIG source/model bytes and real conversation content were not added to Git"
+  "publication_status": "LOCAL_COMMITTED_NOT_PUSHED; main and origin/main unchanged; PIG source/model bytes and real conversation content were not added to Git",
+  "current_work": {
+    "task_id": "COSM-PIG-P0-OPT-005",
+    "status": "PARTIAL",
+    "baseline_report_commit": "332bfd86d9384f38ac494d57061777d951416262",
+    "implementation_commit": "4c43216",
+    "branch": "codex/COSM-PIG-P0-EX-004",
+    "source": {
+      "sha256": "01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913",
+      "raw_bytes": 318248,
+      "valid_bits": 2545984,
+      "source_map_messages": 198,
+      "source_map_verified": true
+    },
+    "inherited_previous_report": {
+      "task_id": "COSM-PIG-PH-CONNECT-001",
+      "report_commit": "332bfd86d9384f38ac494d57061777d951416262",
+      "status": "PARTIAL",
+      "preserved": true,
+      "note": "既存のans.json本文は削除せず、このcurrent_workを追記した"
+    },
+    "implemented": {
+      "adaptive_frame_storage": {
+        "status": "PASS",
+        "new_codec": "raw-bytes+zstd",
+        "selection": "旧Stage1 bit frameとraw byte frameを辞書・位置索引・Bloom込みの推定総容量で比較し、小さい方を選択",
+        "new_stage2_format": "pig-stage2-zstd-frames-v2",
+        "old_stage2_format": "pig-stage2-zstd-frames-v1",
+        "old_payload_codec_missing": "Stage1として復元"
+      },
+      "compact_search_index": {
+        "status": "PASS",
+        "new_bloom_bits_per_frame": 256,
+        "old_artifact_without_bloom": "全frame走査fallback"
+      },
+      "default_frame_token_limit": 32768,
+      "non_aligned_restore": "MSB0/LSB0のraw byte frameを原本bit範囲へ切り出して復元"
+    },
+    "measurements": {
+      "baseline_from_332bfd8": {
+        "stage2_payload_bytes": 273224,
+        "position_index_bytes": 21570,
+        "search_index_bytes": 64000,
+        "total_retained_bytes": 361494,
+        "raw_zstd_payload_bytes": 116018,
+        "frames": 125
+      },
+      "current_actual_source": {
+        "dictionary_bytes": 958,
+        "code_table_bytes": 1398,
+        "stage1_reference_encoded_bytes": 277863,
+        "stage1_reference_total_bytes": 280563,
+        "stage2_codec": "raw-bytes+zstd",
+        "stage2_payload_bytes": 143617,
+        "stage2_frame_encoded_bytes": 318261,
+        "position_index_bytes": 2764,
+        "search_index_bytes": 512,
+        "total_retained_bytes": 149593,
+        "raw_zstd_payload_bytes": 116018,
+        "full_restore_sha256": "01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913",
+        "full_restore_verified": true,
+        "full_restore_ms": 14,
+        "range_measurements": [
+          {"range_bits": "[0,4096)", "frames_read": 1, "physical_read_bytes": 9132, "expanded_bytes": 20848, "elapsed_us": 366},
+          {"range_bits": "[1271968,1276064)", "frames_read": 1, "physical_read_bytes": 9332, "expanded_bytes": 21165, "elapsed_us": 385},
+          {"range_bits": "[2541888,2545984)", "frames_read": 1, "physical_read_bytes": 5606, "expanded_bytes": 10875, "elapsed_us": 213}
+        ]
+      },
+      "same_condition_4096_frame_tokens": {
+        "total_retained_bytes": 216630,
+        "stage2_payload_bytes": 188383,
+        "position_index_bytes": 21547,
+        "search_index_bytes": 4000,
+        "full_restore_verified": true
+      },
+      "frame_tradeoff_65536_probe": {
+        "status": "MEASURED_NOT_SELECTED",
+        "total_retained_bytes": 138962,
+        "search_index_bytes": 256,
+        "reason": "総容量は最小だが、部分取得の展開量が最大化するため32Kを既定採用"
+      }
+    },
+    "compressed_search": {
+      "status": "PARTIAL",
+      "exact_vs_independent_scan": true,
+      "needle_bits": 64,
+      "frames_scanned": 16,
+      "frames_total": 16,
+      "physical_read_bytes": 143617,
+      "expanded_bytes": 318254,
+      "expansion_reduction_vs_full_source": false,
+      "note": "実原本の先頭needleではBloomが飽和し候補削減なし。ただし全原本materializationを呼ばず、短いfixtureでframe選択を既存テスト検証済み"
+    },
+    "regression": {
+      "cargo_fmt_check": "PASS",
+      "cargo_clippy_all_targets_all_features_d_warnings": "PASS",
+      "cargo_test_all_targets": "PASS_14_TESTS",
+      "release_build": "PASS",
+      "git_diff_check": "PASS",
+      "phase0": "PASS",
+      "phase1": "PASS",
+      "phase2_198_node": "PASS_FROM_PARENT_WORKDIR",
+      "phase3_response": "PASS_FROM_PARENT_WORKDIR",
+      "mcp_initialize_children_read_receipt": "PASS",
+      "artifact_generation_and_restore": "PASS",
+      "official_pageindex_fixture": "NOT_RUN_PAGEINDEX_DEPENDENCY_MISSING",
+      "simd_asm_gpgpu": "NOT_RUN_OR_NOT_CONNECTED",
+      "thp_tcp_common_core": "NOT_INTEGRATED"
+    },
+    "ph_handoff_assets": {
+      "status": "AVAILABLE",
+      "build": "cargo build --release --bin pig",
+      "direct_read_contract": "pig read / pig children",
+      "mcp_contract": "existing pig mcp-server read-only tools preserved",
+      "fixture": "private GPTMem source remains local and was not copied to Git",
+      "new_ph_adapter": "NOT_IMPLEMENTED; prohibited by this task boundary"
+    },
+    "remaining_items": [
+      "Re-Pair/Sequitur/階層辞書、split code/literal/length stream、tANSは未統合",
+      "実原本でBloom候補frame削減が未成立。FM-index/FSST/OnPairは未実装",
+      "承認済みの別原本によるheld-out比較は未実施",
+      "SIMD/ASM/GPGPU実機実測は未実施",
+      "THP-TCP共通演算核のコード統合は未実施",
+      "公式PageIndex fixtureはpageindex依存未配置"
+    ],
+    "stop_reason": "SCOPE_PARTIAL",
+    "last_checkpoint": "4c43216: adaptive lossless frame storage and compact Bloom index committed",
+    "new_evidence": [
+      "実原本SHA一致を維持したraw frame codecの実運用経路統合",
+      "旧v1 Stage1 artifactの復元互換テスト",
+      "非整列LSB0 raw frameの完全復元・検索テスト",
+      "総保持容量と部分取得のframe粒度トレードオフ実測"
+    ],
+    "next_safe_action": "承認済みheld-out原本を追加して同一benchmark/experimentを再実行し、Bloom候補削減または別の索引方式を容量込みで比較する"
+  }
 }
