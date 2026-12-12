@@ -9,6 +9,9 @@ use std::time::Instant;
 const LITERAL_ZERO: u16 = 0;
 const LITERAL_ONE: u16 = 1;
 const DICTIONARY_TOKEN_BASE: u16 = 2;
+const STAGE1_FRAME_CODEC: &str = "stage1-bits+zstd";
+const RAW_FRAME_CODEC: &str = "raw-bytes+zstd";
+const SEARCH_BLOOM_WORDS: usize = 4;
 type RankedCandidate = (i128, u64, BitPattern);
 type TokenSpan = (u16, u64, u64);
 
@@ -39,7 +42,7 @@ impl Default for CompressionConfig {
             max_pattern_bits: 32,
             min_frequency: 2,
             max_scan_bits: u64::MAX,
-            frame_token_limit: 4096,
+            frame_token_limit: 32_768,
             zstd_level: 3,
             partition_strategy: PartitionStrategy::ActualCostDp,
             max_optimization_iterations: 6,
@@ -106,6 +109,9 @@ pub struct CompressionFrame {
     pub payload: Vec<u8>,
     pub encoded_sha256: String,
     pub payload_sha256: String,
+    /// Empty means the original v1 artifact codec (stage1-bits+zstd).
+    #[serde(default)]
+    pub payload_codec: String,
     #[serde(default)]
     pub search_bloom: Vec<u64>,
 }
@@ -139,6 +145,8 @@ pub struct CompressionTimings {
     pub dictionary_generation_ms: u128,
     pub stage1_encode_ms: u128,
     pub stage2_compress_ms: u128,
+    pub stage1_reference_encoded_bytes: u64,
+    pub stage1_reference_total_bytes: u64,
     pub optimization_history: Vec<OptimizationIteration>,
 }
 
@@ -183,6 +191,8 @@ pub struct CompressionMeasurements {
     pub stage1_total_bytes: u64,
     pub stage2_payload_bytes: u64,
     pub stage2_total_bytes: u64,
+    pub stage2_codec: String,
+    pub stage2_frame_encoded_bytes: u64,
     pub position_index_bytes: u64,
     pub search_index_bytes: u64,
     pub total_held_bytes: u64,
@@ -325,7 +335,7 @@ fn build_search_bloom(
     input_bit_start: u64,
     input_bit_end: u64,
 ) -> Result<Vec<u64>, CompressionError> {
-    let mut bloom = vec![0u64; 64];
+    let mut bloom = vec![0u64; SEARCH_BLOOM_WORDS];
     for bit_len in SEARCH_BLOOM_LENGTHS {
         if bits.bit_len < bit_len as u64 || input_bit_start >= bits.bit_len {
             continue;
@@ -985,6 +995,79 @@ fn expand_tokens(header: &StageOneHeader, tokens: &[u16]) -> Result<BitBuffer, C
     Ok(output)
 }
 
+fn frame_codec(frame: &CompressionFrame) -> &str {
+    if frame.payload_codec.is_empty() {
+        STAGE1_FRAME_CODEC
+    } else {
+        &frame.payload_codec
+    }
+}
+
+fn frame_index_bytes(frames: &[CompressionFrame]) -> u64 {
+    serde_json::to_vec(&frames.iter().map(|frame| &frame.index).collect::<Vec<_>>())
+        .map_or(0, |bytes| bytes.len() as u64)
+}
+
+fn frame_search_index_bytes(frames: &[CompressionFrame]) -> u64 {
+    frames
+        .iter()
+        .map(|frame| (frame.search_bloom.len() * std::mem::size_of::<u64>()) as u64)
+        .sum()
+}
+
+fn estimated_store_bytes(
+    header: &StageOneHeader,
+    frames: &[CompressionFrame],
+) -> Result<u64, CompressionError> {
+    Ok(serde_json::to_vec(header)?.len() as u64
+        + frames
+            .iter()
+            .map(|frame| frame.payload.len() as u64)
+            .sum::<u64>()
+        + frame_index_bytes(frames)
+        + frame_search_index_bytes(frames))
+}
+
+fn raw_zstd_frames(
+    bits: &BitBuffer,
+    stage: &StageOneResult,
+    config: &CompressionConfig,
+) -> Result<Vec<CompressionFrame>, CompressionError> {
+    let source_bytes = bits.to_bytes();
+    let mut frames = Vec::new();
+    let mut physical_offset = 0u64;
+    for (ordinal, chunk) in stage.tokens.chunks(config.frame_token_limit).enumerate() {
+        let first = chunk.first().expect("non-empty chunk");
+        let last = chunk.last().expect("non-empty chunk");
+        let byte_start = (first.input_start / 8) as usize;
+        let byte_end = last.input_end.div_ceil(8) as usize;
+        let raw_encoded = source_bytes.get(byte_start..byte_end).ok_or_else(|| {
+            CompressionError::Invalid("raw frame byte range is invalid".to_string())
+        })?;
+        let payload = zstd::stream::encode_all(Cursor::new(raw_encoded), config.zstd_level)?;
+        let index = FrameIndexEntry {
+            ordinal: ordinal as u32,
+            token_start: (ordinal * config.frame_token_limit) as u64,
+            token_count: chunk.len() as u64,
+            input_bit_start: first.input_start,
+            input_bit_end: last.input_end,
+            encoded_bit_len: (raw_encoded.len() as u64) * 8,
+            physical_offset,
+            physical_len: payload.len() as u64,
+        };
+        physical_offset += payload.len() as u64;
+        frames.push(CompressionFrame {
+            index,
+            encoded_sha256: sha256_hex(raw_encoded),
+            payload_sha256: sha256_hex(&payload),
+            payload,
+            payload_codec: RAW_FRAME_CODEC.to_string(),
+            search_bloom: build_search_bloom(bits, first.input_start, last.input_end)?,
+        });
+    }
+    Ok(frames)
+}
+
 impl CompressionStore {
     pub fn compress(
         identity: SourceIdentity,
@@ -1006,7 +1089,7 @@ impl CompressionStore {
         }
         let (stage, dictionary_generation_ms, stage1_encode_ms, optimization_history) =
             stage_one(bits, config)?;
-        let mut frames = Vec::new();
+        let mut stage1_frames = Vec::new();
         let mut physical_offset = 0u64;
         let stage2_started = Instant::now();
         for (ordinal, chunk) in stage.tokens.chunks(config.frame_token_limit).enumerate() {
@@ -1028,24 +1111,40 @@ impl CompressionStore {
                 physical_len: payload.len() as u64,
             };
             physical_offset += payload.len() as u64;
-            frames.push(CompressionFrame {
+            stage1_frames.push(CompressionFrame {
                 index,
                 payload_sha256: sha256_hex(&payload),
                 encoded_sha256: sha256_hex(&raw_encoded),
                 payload,
+                payload_codec: STAGE1_FRAME_CODEC.to_string(),
                 search_bloom: build_search_bloom(bits, first.input_start, last.input_end)?,
             });
         }
+        let stage1_reference_encoded_bytes = stage1_frames
+            .iter()
+            .map(|frame| frame.index.encoded_bit_len.div_ceil(8))
+            .sum::<u64>();
+        let stage1_reference_total_bytes =
+            serde_json::to_vec(&stage.header)?.len() as u64 + stage1_reference_encoded_bytes;
+        let raw_frames = raw_zstd_frames(bits, &stage, config)?;
+        let selected_raw = estimated_store_bytes(&stage.header, &raw_frames)?
+            < estimated_store_bytes(&stage.header, &stage1_frames)?;
+        let frames = if selected_raw {
+            raw_frames
+        } else {
+            stage1_frames
+        };
         let stage2_compress_ms = stage2_started.elapsed().as_millis();
         let representation_generation = generation_id(
             "representation",
             &(
                 &stage.header,
                 &frames.iter().map(|frame| &frame.index).collect::<Vec<_>>(),
+                frames.first().map(frame_codec),
             ),
         )?;
         let store = Self {
-            format: "pig-stage2-zstd-frames-v1".to_string(),
+            format: "pig-stage2-zstd-frames-v2".to_string(),
             source_identity: identity,
             representation_generation,
             header: stage.header,
@@ -1058,6 +1157,8 @@ impl CompressionStore {
                 dictionary_generation_ms,
                 stage1_encode_ms,
                 stage2_compress_ms,
+                stage1_reference_encoded_bytes,
+                stage1_reference_total_bytes,
                 optimization_history,
             },
         ))
@@ -1067,6 +1168,12 @@ impl CompressionStore {
         if self.header.format != "pig-stage1-reference-v1" {
             return Err(CompressionError::Invalid(
                 "unsupported stage1 format".to_string(),
+            ));
+        }
+        if self.format != "pig-stage2-zstd-frames-v1" && self.format != "pig-stage2-zstd-frames-v2"
+        {
+            return Err(CompressionError::Invalid(
+                "unsupported stage2 format".to_string(),
             ));
         }
         if self.header.original_bit_len != self.source_identity.valid_bit_len
@@ -1081,6 +1188,12 @@ impl CompressionStore {
         let mut previous_physical_end = 0u64;
         for (expected_ordinal, frame) in self.frames.iter().enumerate() {
             let index = &frame.index;
+            let codec = frame_codec(frame);
+            if codec != STAGE1_FRAME_CODEC && codec != RAW_FRAME_CODEC {
+                return Err(CompressionError::Invalid(format!(
+                    "unsupported frame codec {codec}"
+                )));
+            }
             if index.ordinal as usize != expected_ordinal
                 || index.token_start != previous_token_end
                 || index.input_bit_start != previous_input_end
@@ -1095,6 +1208,15 @@ impl CompressionStore {
             previous_token_end = index.token_start + index.token_count;
             previous_input_end = index.input_bit_end;
             previous_physical_end = index.physical_offset + index.physical_len;
+            if codec == RAW_FRAME_CODEC {
+                let byte_start = index.input_bit_start / 8;
+                let byte_end = index.input_bit_end.div_ceil(8);
+                if index.encoded_bit_len != (byte_end - byte_start) * 8 {
+                    return Err(CompressionError::Invalid(
+                        "raw frame byte coverage mismatch".to_string(),
+                    ));
+                }
+            }
         }
         if previous_token_end != self.header.token_count
             || (self.header.token_count > 0 && previous_input_end != self.header.original_bit_len)
@@ -1130,6 +1252,44 @@ impl CompressionStore {
             ));
         }
         Ok(decoded)
+    }
+
+    fn expand_frame(&self, frame: &CompressionFrame) -> Result<BitBuffer, CompressionError> {
+        let decoded = self.decode_frame_payload(frame)?;
+        let index = &frame.index;
+        match frame_codec(frame) {
+            STAGE1_FRAME_CODEC => {
+                let encoded =
+                    BitBuffer::from_bytes(decoded, index.encoded_bit_len, BitOrder::Msb0)?;
+                let tokens = decode_frame_tokens(&self.header, &encoded, index.token_count)?;
+                let expanded = expand_tokens(&self.header, &tokens)?;
+                if expanded.bit_len != index.input_bit_end - index.input_bit_start {
+                    return Err(CompressionError::Invalid(
+                        "frame input coverage mismatch".to_string(),
+                    ));
+                }
+                Ok(expanded)
+            }
+            RAW_FRAME_CODEC => {
+                let raw = BitBuffer::from_bytes(
+                    decoded,
+                    index.encoded_bit_len,
+                    self.source_identity.bit_order,
+                )?;
+                let local_start = index.input_bit_start % 8;
+                let local_end = local_start + index.input_bit_end - index.input_bit_start;
+                let expanded = raw.slice(BitRange::new(local_start, local_end)?)?;
+                if expanded.bit_len != index.input_bit_end - index.input_bit_start {
+                    return Err(CompressionError::Invalid(
+                        "raw frame input coverage mismatch".to_string(),
+                    ));
+                }
+                Ok(expanded)
+            }
+            codec => Err(CompressionError::Invalid(format!(
+                "unsupported frame codec {codec}"
+            ))),
+        }
     }
 
     pub fn validate(&self) -> Result<(), CompressionError> {
@@ -1168,16 +1328,7 @@ impl CompressionStore {
             if index.input_bit_end <= range.start || index.input_bit_start >= range.end {
                 continue;
             }
-            let encoded_bytes = self.decode_frame_payload(frame)?;
-            let encoded =
-                BitBuffer::from_bytes(encoded_bytes, index.encoded_bit_len, BitOrder::Msb0)?;
-            let tokens = decode_frame_tokens(&self.header, &encoded, index.token_count)?;
-            let expanded = expand_tokens(&self.header, &tokens)?;
-            if expanded.bit_len != index.input_bit_end - index.input_bit_start {
-                return Err(CompressionError::Invalid(
-                    "frame input coverage mismatch".to_string(),
-                ));
-            }
+            let expanded = self.expand_frame(frame)?;
             let local_start = range.start.max(index.input_bit_start) - index.input_bit_start;
             let local_end = range.end.min(index.input_bit_end) - index.input_bit_start;
             result.push_bits(&expanded.slice(BitRange::new(local_start, local_end)?)?)?;
@@ -1224,21 +1375,18 @@ impl CompressionStore {
     }
 
     pub fn position_index_bytes(&self) -> u64 {
-        serde_json::to_vec(
-            &self
-                .frames
-                .iter()
-                .map(|frame| &frame.index)
-                .collect::<Vec<_>>(),
-        )
-        .map_or(0, |bytes| bytes.len() as u64)
+        frame_index_bytes(&self.frames)
     }
 
     pub fn search_index_bytes(&self) -> u64 {
+        frame_search_index_bytes(&self.frames)
+    }
+
+    pub fn storage_codec(&self) -> &str {
         self.frames
-            .iter()
-            .map(|frame| (frame.search_bloom.len() * std::mem::size_of::<u64>()) as u64)
-            .sum()
+            .first()
+            .map(frame_codec)
+            .unwrap_or(STAGE1_FRAME_CODEC)
     }
 
     /// Search a short exact bit pattern while decoding only frames selected by
@@ -1304,16 +1452,7 @@ impl CompressionStore {
                 seen = 0;
                 continue;
             }
-            let encoded_bytes = self.decode_frame_payload(frame)?;
-            let encoded =
-                BitBuffer::from_bytes(encoded_bytes, frame.index.encoded_bit_len, BitOrder::Msb0)?;
-            let tokens = decode_frame_tokens(&self.header, &encoded, frame.index.token_count)?;
-            let expanded = expand_tokens(&self.header, &tokens)?;
-            if expanded.bit_len != frame.index.input_bit_end - frame.index.input_bit_start {
-                return Err(CompressionError::Invalid(
-                    "frame input coverage mismatch".to_string(),
-                ));
-            }
+            let expanded = self.expand_frame(frame)?;
             for position in 0..expanded.bit_len {
                 rolling = ((rolling << 1) | expanded.get_bit(position)? as u64) & mask;
                 seen += 1;
@@ -1456,9 +1595,9 @@ pub fn measure(
     let header_bytes = serde_json::to_vec(&store.header)?;
     let dictionary_bytes = store.dictionary_bytes();
     let code_table_bytes = store.code_table_bytes();
-    let stage1_encoded_bytes = store.stage1_encoded_bytes();
+    let stage1_encoded_bytes = timings.stage1_reference_encoded_bytes;
     let position_index_bytes = store.position_index_bytes();
-    let stage1_total_bytes = header_bytes.len() as u64 + stage1_encoded_bytes;
+    let stage1_total_bytes = timings.stage1_reference_total_bytes;
     let stage2_payload_bytes = store
         .frames
         .iter()
@@ -1478,6 +1617,8 @@ pub fn measure(
         stage1_total_bytes,
         stage2_payload_bytes,
         stage2_total_bytes,
+        stage2_codec: store.storage_codec().to_string(),
+        stage2_frame_encoded_bytes: store.stage1_encoded_bytes(),
         position_index_bytes,
         search_index_bytes: store.search_index_bytes(),
         total_held_bytes,
@@ -1590,6 +1731,7 @@ mod tests {
             ..CompressionConfig::default()
         };
         let store = CompressionStore::compress(identity(&bits), &bits, &config).unwrap();
+        assert_eq!(store.storage_codec(), STAGE1_FRAME_CODEC);
         let needle = BitBuffer::from_bytes(vec![0xde, 0xad], 16, BitOrder::Msb0).unwrap();
         let expected = (0..=bits.bit_len - needle.bit_len)
             .filter(|start| bits.read_bits(*start, 16).unwrap() == needle.read_bits(0, 16).unwrap())
@@ -1600,13 +1742,47 @@ mod tests {
 
         let mut old_json: serde_json::Value =
             serde_json::from_slice(&store.to_json_bytes().unwrap()).unwrap();
+        old_json["format"] = serde_json::Value::String("pig-stage2-zstd-frames-v1".to_string());
         for frame in old_json["frames"].as_array_mut().unwrap() {
-            frame.as_object_mut().unwrap().remove("search_bloom");
+            let object = frame.as_object_mut().unwrap();
+            object.remove("payload_codec");
+            object.remove("search_bloom");
         }
         let old_store =
             CompressionStore::from_json_bytes(&serde_json::to_vec(&old_json).unwrap()).unwrap();
         let fallback = old_store.search_bits(&needle).unwrap();
         assert_eq!(fallback.matches_bit_starts, expected);
         assert_eq!(fallback.frames_scanned, old_store.frames.len() as u32);
+    }
+
+    #[test]
+    fn raw_frame_codec_round_trips_non_aligned_lsb0_source() {
+        let mut bytes = Vec::with_capacity(4096);
+        let mut state = 0x1234_5678u32;
+        for _ in 0..4096 {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            bytes.push(state as u8);
+        }
+        let source = BitBuffer::from_bytes(bytes, 4096 * 8, BitOrder::Lsb0)
+            .unwrap()
+            .slice(BitRange::new(3, 4096 * 8 - 5).unwrap())
+            .unwrap();
+        let store =
+            CompressionStore::compress(identity(&source), &source, &CompressionConfig::default())
+                .unwrap();
+        assert_eq!(store.storage_codec(), RAW_FRAME_CODEC);
+        assert_eq!(store.restore_all().unwrap().bits, source);
+
+        let needle = source.slice(BitRange::new(11, 43).unwrap()).unwrap();
+        let result = store.search_bits(&needle).unwrap();
+        let expected = (0..=source.bit_len - needle.bit_len)
+            .filter(|start| {
+                source.read_bits(*start, needle.bit_len as u8).unwrap()
+                    == needle.read_bits(0, needle.bit_len as u8).unwrap()
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(result.matches_bit_starts, expected);
     }
 }

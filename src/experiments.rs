@@ -776,8 +776,8 @@ fn compression_operations(
         },
         "compressed_domain_index": {
             "search_bloom": {
-                "status": "MEASURED_NO_REDUCTION_ON_FULL_SOURCE",
-                "bits_per_frame": 4096,
+                "status": "MEASURED_COMPACT_INDEX; REDUCTION_DEPENDS_ON_NEEDLE",
+                "bits_per_frame": 256,
                 "supported_needle_lengths": [8, 16, 24, 32, 40, 48, 56, 64],
                 "old_artifact_fallback": true
             },
@@ -912,6 +912,9 @@ pub fn run(
                 "optimization_history": current_measurements.optimization_history,
                 "stage1_total_bytes": current_measurements.stage1_total_bytes,
                 "stage2_total_bytes": current_measurements.stage2_total_bytes,
+                "stage2_payload_bytes": current_measurements.stage2_payload_bytes,
+                "stage2_codec": current_measurements.stage2_codec,
+                "stage2_frame_encoded_bytes": current_measurements.stage2_frame_encoded_bytes,
                 "raw_zstd_bytes": current_measurements.raw_zstd_bytes,
                 "full_restore_verified": current_measurements.full_restore_verified
             },
@@ -924,7 +927,7 @@ pub fn run(
                 {"codec": "Raw + Zstd", "status": "MEASURED", "payload_bytes": current_measurements.raw_zstd_bytes},
                 {"codec": "Raw + trained-dictionary Zstd", "result": trained},
                 {"codec": "existing stage1 Huffman", "status": "MEASURED", "payload_bytes": current_measurements.stage1_total_bytes},
-                {"codec": "existing stage1 + Zstd frames", "status": "MEASURED", "payload_bytes": current_measurements.stage2_total_bytes},
+                {"codec": "integrated selected Zstd frames", "status": "MEASURED", "frame_codec": current_measurements.stage2_codec, "payload_bytes": current_measurements.stage2_payload_bytes, "frame_encoded_bytes": current_measurements.stage2_frame_encoded_bytes, "total_retained_bytes": current_measurements.stage2_total_bytes, "roundtrip": current_measurements.full_restore_verified},
                 {"codec": "DP + Huffman", "status": "MEASURED_SAMPLE", "payload_bytes": huffman_bytes.len(), "valid_bits": huffman_bits, "codebook_bytes": huffman_codebook_bytes, "roundtrip": huffman_roundtrip(&dp.tokens, &huffman_bytes, huffman_bits)},
                 {"codec": "DP + Huffman + Zstd", "status": "MEASURED_SAMPLE", "payload_bytes": huffman_zstd.len(), "total_retained_bytes": huffman_zstd.len() as u64 + huffman_codebook_bytes, "roundtrip": huffman_zstd_roundtrip && huffman_roundtrip(&dp.tokens, &huffman_bytes, huffman_bits)},
                 {"codec": "byte-aligned dictionary ID + Zstd", "status": "MEASURED", "payload_bytes": current_measurements.fixed_id_zstd_bytes},
