@@ -4,7 +4,7 @@
 //! format.  They produce evidence and round-trip checks; they do not select a
 //! new ABI or silently replace the existing stage-one/stage-two codec.
 
-use crate::bits::{BitBuffer, BitError, BitOrder};
+use crate::bits::{BitBuffer, BitError, BitOrder, BitRange};
 use crate::compression::{
     dictionary_candidate_stats, direct_zstd, CompressionConfig, CompressionError, CompressionStore,
     PartitionStrategy,
@@ -713,6 +713,16 @@ fn raw_search(bytes: &[u8], needle: &[u8]) -> Vec<u64> {
         .collect()
 }
 
+fn bit_search(source: &BitBuffer, needle: &BitBuffer) -> Result<Vec<u64>, BitError> {
+    if needle.bit_len == 0 || needle.bit_len > 64 || needle.bit_len > source.bit_len {
+        return Ok(Vec::new());
+    }
+    let needle_value = needle.read_bits(0, needle.bit_len as u8)?;
+    Ok((0..=source.bit_len - needle.bit_len)
+        .filter(|start| source.read_bits(*start, needle.bit_len as u8) == Ok(needle_value))
+        .collect())
+}
+
 fn compression_operations(
     identity: SourceIdentity,
     bits: &BitBuffer,
@@ -728,6 +738,19 @@ fn compression_operations(
     let elapsed_us = started.elapsed().as_micros();
     let independent = raw_search(&raw, needle);
     let exact = compressed.matches_bit_starts == independent;
+    let non_aligned_range = BitRange::new(3, (3 + 64).min(bits.bit_len))?;
+    let non_aligned_needle = bits.slice(non_aligned_range)?;
+    let non_aligned_compressed = store.search_bits(&non_aligned_needle)?;
+    let non_aligned_expected = bit_search(bits, &non_aligned_needle)?;
+    let boundary_start = store
+        .frames
+        .first()
+        .map(|frame| frame.index.input_bit_end.saturating_sub(32))
+        .unwrap_or(0);
+    let boundary_range = BitRange::new(boundary_start, (boundary_start + 64).min(bits.bit_len))?;
+    let boundary_needle = bits.slice(boundary_range)?;
+    let boundary_compressed = store.search_bits(&boundary_needle)?;
+    let boundary_expected = bit_search(bits, &boundary_needle)?;
     let mut second = raw.clone();
     if let Some(first) = second.first_mut() {
         *first ^= 1;
@@ -759,6 +782,7 @@ fn compression_operations(
             "matches": compressed.matches_bit_starts.len(),
             "frames_scanned": compressed.frames_scanned,
             "frames_total": store.frames.len(),
+            "search_mode": compressed.search_mode.clone(),
             "frame_scan_ratio": compressed.frames_scanned as f64 / store.frames.len() as f64,
             "physical_read_bytes": compressed.physical_bytes_read,
             "search_index_bytes": store.search_index_bytes(),
@@ -766,6 +790,28 @@ fn compression_operations(
             "elapsed_us": elapsed_us,
             "full_source_materialization": false,
             "expansion_reduction_vs_full_source": bits.byte_len() as u64 > compressed.expanded_bytes
+        },
+        "non_aligned_search": {
+            "status": "MEASURED",
+            "needle_start_bit": non_aligned_range.start,
+            "needle_bits": non_aligned_needle.bit_len,
+            "exact_vs_independent_scan": non_aligned_compressed.matches_bit_starts == non_aligned_expected,
+            "search_mode": non_aligned_compressed.search_mode,
+            "frames_scanned": non_aligned_compressed.frames_scanned,
+            "physical_read_bytes": non_aligned_compressed.physical_bytes_read,
+            "decompressed_bytes": non_aligned_compressed.expanded_bytes
+        },
+        "frame_boundary_search": {
+            "status": "MEASURED",
+            "needle_start_bit": boundary_range.start,
+            "needle_bits": boundary_needle.bit_len,
+            "crosses_first_frame_boundary": boundary_range.start < store.frames.first().map(|frame| frame.index.input_bit_end).unwrap_or(0)
+                && boundary_range.end > store.frames.first().map(|frame| frame.index.input_bit_end).unwrap_or(0),
+            "exact_vs_independent_scan": boundary_compressed.matches_bit_starts == boundary_expected,
+            "search_mode": boundary_compressed.search_mode,
+            "frames_scanned": boundary_compressed.frames_scanned,
+            "physical_read_bytes": boundary_compressed.physical_bytes_read,
+            "decompressed_bytes": boundary_compressed.expanded_bytes
         },
         "set_and_diff": {
             "status": "MEASURED_REFERENCE",
@@ -781,9 +827,14 @@ fn compression_operations(
                 "supported_needle_lengths": [8, 16, 24, 32, 40, 48, 56, 64],
                 "old_artifact_fallback": true
             },
+            "fm_index": {
+                "status": if store.fm_index.is_some() { "MEASURED_RUNTIME_ONLY" } else { "NOT_BUILT" },
+                "memory_bytes": store.fm_index.as_ref().map_or(0, |index| index.memory_bytes()),
+                "persisted_in_existing_artifact": false,
+                "exact_bit_locate": compressed.search_mode == "fm-index"
+            },
             "rank_select": "MEASURED in EX01 boundary index",
             "wavelet_matrix": "MEASURED in EX01 token index",
-            "fm_index": "NOT_RUN",
             "fsst_onpair_onpair16": "NOT_RUN",
             "direct_fst_match": "MEASURED for static dictionary membership"
         }
@@ -892,6 +943,13 @@ pub fn run(
                     "stage1_total_bytes": current_measurements.stage1_total_bytes,
                     "stage2_total_bytes": current_measurements.stage2_total_bytes,
                     "full_restore_verified": current_measurements.full_restore_verified,
+                    "dictionary_reference_entries": current_measurements.dictionary_reference_entries,
+                    "dictionary_reference_bytes": current_measurements.dictionary_reference_bytes,
+                    "frame_token_limit": current_measurements.frame_token_limit,
+                    "frame_byte_limit": current_measurements.frame_byte_limit,
+                    "frame_count": current_measurements.frame_count,
+                    "frame_input_bytes": current_measurements.frame_input_bytes,
+                    "frame_physical_bytes": current_measurements.frame_physical_bytes,
                     "optimization_history": current_measurements.optimization_history
                 },
                 "greedy_longest": {
@@ -915,6 +973,17 @@ pub fn run(
                 "stage2_payload_bytes": current_measurements.stage2_payload_bytes,
                 "stage2_codec": current_measurements.stage2_codec,
                 "stage2_frame_encoded_bytes": current_measurements.stage2_frame_encoded_bytes,
+                "dictionary_bytes": current_measurements.dictionary_bytes,
+                "code_table_bytes": current_measurements.code_table_bytes,
+                "dictionary_reference_entries": current_measurements.dictionary_reference_entries,
+                "dictionary_reference_bytes": current_measurements.dictionary_reference_bytes,
+                "frame_token_limit": current_measurements.frame_token_limit,
+                "frame_byte_limit": current_measurements.frame_byte_limit,
+                "frame_count": current_measurements.frame_count,
+                "frame_input_bytes": current_measurements.frame_input_bytes,
+                "frame_physical_bytes": current_measurements.frame_physical_bytes,
+                "direct_search_index_build_ms": current_measurements.direct_search_index_build_ms,
+                "direct_search_index_bytes": current_measurements.direct_search_index_bytes,
                 "raw_zstd_bytes": current_measurements.raw_zstd_bytes,
                 "full_restore_verified": current_measurements.full_restore_verified
             },

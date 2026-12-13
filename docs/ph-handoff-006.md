@@ -1,0 +1,50 @@
+# PIG PH handoff (COSM-PIG-P0-OPT-006)
+
+This handoff contains only commands, contracts, and synthetic fixture instructions. It does not contain a private source, dictionary fragment, or generated artifact.
+
+## Build and register
+
+```sh
+cargo build --release --bin pig
+export GPTMEM_ROOT=/path/to/private/GPTMem
+target/release/pig register --root "$GPTMEM_ROOT" --input ./fixture.md
+```
+
+`register` accepts `md`, `txt`, `json`, and `html`. It stores the immutable original under its SHA-256, creates the Rust Source Map, and appends `catalog/sources.jsonl` once. Re-registering the same bytes is idempotent (`already_present: true`, `catalog_appended: false`).
+
+Verify the returned `source_sha256` before use:
+
+```sh
+target/release/pig inspect --root "$GPTMEM_ROOT" --source-sha SHA256
+target/release/pig children --root "$GPTMEM_ROOT" --source-sha SHA256 --limit 50
+target/release/pig read --root "$GPTMEM_ROOT" --source-sha SHA256 \
+  --resolution R3 --ordinal 0 --budget-bytes 4096
+```
+
+## MCP connection contract
+
+```sh
+target/release/pig mcp-server --root "$GPTMEM_ROOT"
+```
+
+The server is JSON-RPC stdio and exposes only `pig_children` and `pig_read`. Their public arguments are described by `tools/list`; the required identity is `source_sha256`. Successful results contain a `receipt` with source generation, integrity, and result SHA-256. `pig_read` supports `R0`, `R1`, `R2`, `R3`, and `RAW` with explicit byte or bit ranges.
+
+Example tool calls:
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"pig_children","arguments":{"source_sha256":"SHA256","limit":50}}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"pig_read","arguments":{"source_sha256":"SHA256","resolution":"RAW","bit_start":1,"bit_end":17}}}
+```
+
+## Compression and search verification
+
+```sh
+target/release/pig benchmark --root "$GPTMEM_ROOT" --source-sha SHA256
+target/release/pig experiment --root "$GPTMEM_ROOT" --source-sha SHA256
+```
+
+New compression builds a hierarchical, acyclic dictionary and a runtime FM-index. The FM-index is not persisted in the existing JSON artifact format; after artifact reload, the existing Bloom/Frame search fallback remains available. `--frame-byte-limit 4096`, `16384`, `65536`, or `262144` provides deterministic physical frame-size comparison conditions. All measurements include payload, dictionary, code table, position index, and Bloom index where applicable.
+
+## Dependency boundary
+
+PH does not need to wait for PHOTON, mcpfs, THP-TCP, or a GPU. The PIG CLI and MCP server are standalone. No Tool-call adapter, relay, or independent search database is part of this handoff.

@@ -47,6 +47,13 @@ cargo run --release --bin pig -- children \
 
 PH への取得契約は `pig read` と `pig children` です。`R0` は原本 root、`R1` は構造・anchor、`R2` は選択 Turn の marker を含む原本範囲、`R3` は選択 Turn の body 範囲、`RAW` は明示 byte/bit 範囲です。R1〜R3 は生成要約を作らず、全て原本 anchor に到達します。`--budget-bytes` を超える場合は意味的切捨てをせず `BUDGET_EXCEEDED` と相対 `next_cursor` を返します。
 
+新規原本は、既存の `GPTMEM_ROOT` に登録してから同じ `children`/`read`/MCP 契約で取得できます。登録はSHA-256を先に確定し、同一SHA-256の再登録を冪等に処理し、原本とRust Source Mapを生成します。
+
+```sh
+cargo run --release --bin pig -- register \
+  --root "$GPTMEM_ROOT" --input ./new-source.md
+```
+
 ```sh
 cargo run --release --bin pig -- read \
   --root "$GPTMEM_ROOT" --source-sha SHA256 \
@@ -62,6 +69,6 @@ cargo run --release --bin pig -- experiment \
   --root "$GPTMEM_ROOT" --source-sha SHA256
 ```
 
-`benchmark` は同一原本について、原本直接 Zstd、固定 byte-ID + Zstd、第一段単独、統合frame経路の payload/辞書/符号表/index/実保持容量、生成・符号化・圧縮・全復元時間、range の実読取/展開量、peak RSS を出力します。統合経路は旧Stage1 bit frameと、原本byte範囲をframe単位でZstd化する `raw-bytes+zstd` を総保持量で比較して選択します。旧 `pig-stage2-zstd-frames-v1` artifact（`payload_codec`なし）はStage1として復元できます。数値目標や正式永続 ABI はこの参照実装の測定前には固定しません。
+`benchmark` は同一原本について、原本直接 Zstd、固定 byte-ID + Zstd、第一段単独、統合frame経路の payload/辞書/符号表/index/実保持容量、生成・符号化・圧縮・全復元時間、range の実読取/展開量、peak RSS を出力します。`--frame-token-limit N` でフレーム条件を固定して比較できます。統合経路は旧Stage1 bit frameと、原本byte範囲をframe単位でZstd化する `raw-bytes+zstd` を総保持量で比較して選択します。旧 `pig-stage2-zstd-frames-v1` artifact（`payload_codec`なし）はStage1として復元できます。数値目標や正式永続 ABI はこの参照実装の測定前には固定しません。
 
-`experiment` は既存形式を変更せず、Rust の bounded reference path として、daachorse 重複 byte 候補、非 byte 整列 bit 候補、DP と最長一致、Huffman + Zstd、rANS、fst/sbits 索引、Frame 単位完全一致検索、Frame hash 差分、RGB24/bit-plane/u32/u64 配置を比較します。DP は先頭 131072 bit の実験範囲に制限し、出力中の `MEASURED`、`MEASURED_SAMPLE`、`NOT_RUN`、`NOT_CONNECTED` を統合結果と混同しません。PHOTON tokenizer と TANS はこの環境では未接続・未実施です。検索Bloomは新規frameでは256bit/frameのcompact indexを使い、旧artifactやindexなしの場合は全frame走査へfallbackします。
+`experiment` は既存形式を変更せず、Rust の bounded reference path として、daachorse 重複 byte 候補、非 byte 整列 bit 候補、DP と最長一致、Huffman + Zstd、rANS、fst/sbits 索引、Frame 単位完全一致検索、Frame hash 差分、RGB24/bit-plane/u32/u64 配置を比較します。DP は先頭 131072 bit の実験範囲に制限し、出力中の `MEASURED`、`MEASURED_SAMPLE`、`NOT_RUN`、`NOT_CONNECTED` を統合結果と混同しません。PHOTON tokenizer と TANS はこの環境では未接続・未実施です。新規圧縮時は循環しない階層辞書と実行時FM-indexを構築し、任意bit境界・Frame境界横断の完全一致を原本走査と照合します。FM-indexは既存永続JSONには保存せず、artifact再読込時は既存Bloom/Frame検索へ安全にfallbackします。検索Bloomは新規frameでは256bit/frameのcompact indexを使い、旧artifactやindexなしの場合は全frame走査へfallbackします。

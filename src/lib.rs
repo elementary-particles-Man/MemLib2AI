@@ -9,6 +9,7 @@ pub mod compression;
 pub mod experiments;
 pub mod parser;
 pub mod resolution;
+pub mod search;
 pub mod source;
 
 pub use bits::{BitBuffer, BitOrder, BitRange};

@@ -29,7 +29,9 @@ python3 PageIndex2GPT/scripts/verify-phase3-response.py \
 
 親repoはpublic、子repoはprivateです。権限のある環境では`git clone --recurse-submodules`を使い、GitHub認証がない第三者はprivate submoduleを取得できません。
 
-Rust の P0 参照実装は同じ `GPTMEM_ROOT` を読む。`pig inspect` は原本 SHA-256 と既存 Source Map に対して一回走査 parser の全 anchor を照合し、`pig children`/`pig read` は PH が利用する取得契約を JSON で返す。`pig compress` は原本を残したまま二段表現をメモリ上で生成し、`--artifact` を指定した場合だけ指定先へ検証済み JSON artifact を書く。新規artifactは総保持量の小さい `stage1-bits+zstd` または `raw-bytes+zstd` frameを選択し、旧 `pig-stage2-zstd-frames-v1` と `payload_codec` のないframeはStage1として読み戻す。実会話原文を含む artifact は Git 管理対象にしない。
+Rust の P0 参照実装は同じ `GPTMEM_ROOT` を読む。`pig register --input PATH` は新規原本をSHA-256単位で冪等登録し、原本、catalog行、Rust Source Mapを作成する。`pig inspect` は原本 SHA-256 と既存 Source Map に対して一回走査 parser の全 anchor を照合し、`pig children`/`pig read` は PH が利用する取得契約を JSON で返す。`pig compress` は原本を残したまま二段表現をメモリ上で生成し、`--artifact` を指定した場合だけ指定先へ検証済み JSON artifact を書く。新規artifactは総保持量の小さい `stage1-bits+zstd` または `raw-bytes+zstd` frameを選択し、旧 `pig-stage2-zstd-frames-v1` と `payload_codec` のないframeはStage1として読み戻す。実会話原文を含む artifact は Git 管理対象にしない。
+
+新規圧縮では、第一段に過去の辞書項目を参照する階層辞書を追加できる。参照は先行項目またはliteralに限定し、復元時に循環・長さ不一致を拒否する。実行時FM-indexは任意bit検索の候補であり、既存JSON形式を変更せず、永続artifactからの再読込ではFrame検索fallbackを使う。`--frame-token-limit N` はフレーム条件比較用で、総保持量には辞書・Frame payload・位置索引・Bloomを含める。
 
 取得結果の status は `OK`、`BUDGET_EXCEEDED`、`NO_MATCH`、`NOT_HELD`、`UNPARSED`、`CORRUPT`、`INVALID_RANGE` を区別する。`BUDGET_EXCEEDED` の cursor は要求範囲内の相対 offset で、レスポンスの byte/bit range は原本上の絶対半開区間である。
 

@@ -1,6 +1,6 @@
 use pageindex2gpt_core::compression::{measure, CompressionConfig, CompressionStore};
 use pageindex2gpt_core::resolution::{MemoryStore, ReadRequest, Resolution};
-use pageindex2gpt_core::source::{sha256_hex, ByteRange};
+use pageindex2gpt_core::source::{sha256_hex, ByteRange, SourceStore};
 use pageindex2gpt_core::{BitBuffer, BitRange};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -53,12 +53,13 @@ impl Cli {
 }
 
 fn usage() -> String {
-    "usage: pig <inspect|children|read|compress|benchmark|experiment> --source-sha SHA [--root GPTMEM_ROOT]\n\
+    "usage: pig <register|inspect|children|read|compress|benchmark|experiment> [--source-sha SHA] [--root GPTMEM_ROOT]\n\
+register: --input PATH; copy one immutable source and create catalog/source-map entries\n\
 inspect: verify source identity, Source Map shape and one-pass parser anchors\n\
 children: list structural children; --node-id selects a parent\n\
 read: --resolution R0|R1|R2|R3|RAW; R2/R3 use --ordinal or --node-id; RAW needs --byte-start/--byte-end or --bit-start/--bit-end\n\
 mcp-server: read-only JSON-RPC stdio server exposing pig_children and pig_read\n\
-compress: build reference artifact; --artifact PATH is optional\n\
+compress: build reference artifact; --artifact PATH, --frame-token-limit N, and --frame-byte-limit N are optional\n\
 benchmark: compare raw zstd, fixed-byte-ID zstd, stage1 and stage1+zstd with range I/O\n\
 experiment: run bounded EX01/EX02/EX03/PIXEL Rust comparison paths; outputs measured and NOT_RUN boundaries".to_string()
 }
@@ -94,6 +95,34 @@ fn number<T: std::str::FromStr>(cli: &Cli, key: &str) -> Result<Option<T>, Strin
 
 fn source_sha(cli: &Cli) -> Result<&str, String> {
     cli.required("source-sha")
+}
+
+fn register(cli: &Cli) -> Result<(), String> {
+    let input = PathBuf::from(cli.required("input")?);
+    let result = SourceStore::open(root(cli))
+        .register_file(&input)
+        .map_err(|error| error.to_string())?;
+    print_json(&result)
+}
+
+fn compression_config(cli: &Cli) -> Result<CompressionConfig, String> {
+    let mut config = CompressionConfig::default();
+    if let Some(limit) = number::<usize>(cli, "frame-token-limit")? {
+        if limit == 0 {
+            return Err("--frame-token-limit must be non-zero".to_string());
+        }
+        config.frame_token_limit = limit;
+    }
+    if let Some(limit) = number::<usize>(cli, "frame-byte-limit")? {
+        if limit == 0 {
+            return Err("--frame-byte-limit must be non-zero".to_string());
+        }
+        config.frame_byte_limit = Some(limit);
+    }
+    if cli.flags.contains("no-direct-search-index") {
+        config.build_direct_search_index = false;
+    }
+    Ok(config)
 }
 
 fn print_json<T: Serialize>(value: &T) -> Result<(), String> {
@@ -465,7 +494,7 @@ fn mcp_server(cli: &Cli) -> Result<(), String> {
 
 fn compress(cli: &Cli, benchmark: bool) -> Result<(), String> {
     let (hash, bits, identity) = read_all_bits(cli)?;
-    let config = CompressionConfig::default();
+    let config = compression_config(cli)?;
     let store =
         CompressionStore::compress(identity, &bits, &config).map_err(|error| error.to_string())?;
     if let Some(path) = cli.value("artifact") {
@@ -494,6 +523,13 @@ fn compress(cli: &Cli, benchmark: bool) -> Result<(), String> {
         "dictionary_generation": store.header.dictionary_generation,
         "code_table_generation": store.header.code_table_generation,
         "frames": store.frames.len(),
+        "frame_token_limit": config.frame_token_limit,
+        "frame_byte_limit": config.frame_byte_limit,
+        "frame_input_bytes": store
+            .frames
+            .iter()
+            .map(|frame| (frame.index.input_bit_end - frame.index.input_bit_start).div_ceil(8))
+            .collect::<Vec<_>>(),
         "raw_bytes": bits.byte_len(),
         "valid_bits": bits.bit_len,
         "stage2_payload_bytes": store.frames.iter().map(|frame| frame.payload.len()).sum::<usize>(),
@@ -502,6 +538,10 @@ fn compress(cli: &Cli, benchmark: bool) -> Result<(), String> {
         "stage2_frame_encoded_bytes": store.stage1_encoded_bytes(),
         "position_index_bytes": store.position_index_bytes(),
         "search_index_bytes": store.search_index_bytes(),
+        "direct_search_index": {
+            "mode": if store.fm_index.is_some() { "runtime-fm-index" } else { "disabled" },
+            "memory_bytes": store.fm_index.as_ref().map_or(0, |index| index.memory_bytes())
+        },
         "artifact": cli.value("artifact"),
         "full_restore": {"byte_exact": restored.bits == bits, "sha256": sha256_hex(&restored.bits.to_bytes()), "frames_read": restored.frames_read, "physical_bytes_read": restored.physical_bytes_read}
     });
@@ -514,32 +554,35 @@ fn compress(cli: &Cli, benchmark: bool) -> Result<(), String> {
 fn benchmark(cli: &Cli) -> Result<(), String> {
     let (_hash, bits, identity) = read_all_bits(cli)?;
     let mut ranges = Vec::new();
-    let short = bits.bit_len.min(4096);
-    ranges.push(BitRange::new(0, short).map_err(|error| error.to_string())?);
-    if bits.bit_len > 8192 {
-        let middle = bits.bit_len / 2;
-        ranges.push(
-            BitRange::new(
-                middle.saturating_sub(1024),
-                (middle + 3072).min(bits.bit_len),
-            )
-            .map_err(|error| error.to_string())?,
-        );
-        ranges.push(
-            BitRange::new(bits.bit_len.saturating_sub(4096), bits.bit_len)
+    for byte_len in [512u64, 1024, 4096] {
+        let bit_len = (byte_len * 8).min(bits.bit_len);
+        ranges.push(BitRange::new(0, bit_len).map_err(|error| error.to_string())?);
+        if bits.bit_len > bit_len * 2 {
+            let middle = bits.bit_len / 2;
+            ranges.push(
+                BitRange::new(
+                    middle.saturating_sub(bit_len / 2),
+                    (middle + bit_len / 2).min(bits.bit_len),
+                )
                 .map_err(|error| error.to_string())?,
-        );
+            );
+            ranges.push(
+                BitRange::new(bits.bit_len.saturating_sub(bit_len), bits.bit_len)
+                    .map_err(|error| error.to_string())?,
+            );
+        }
     }
-    let measurements = measure(identity, &bits, &CompressionConfig::default(), &ranges)
-        .map_err(|error| error.to_string())?;
+    let config = compression_config(cli)?;
+    let measurements =
+        measure(identity, &bits, &config, &ranges).map_err(|error| error.to_string())?;
     print_json(&measurements)
 }
 
 fn experiment(cli: &Cli) -> Result<(), String> {
     let (hash, bits, identity) = read_all_bits(cli)?;
-    let report =
-        pageindex2gpt_core::experiments::run(identity, &bits, &CompressionConfig::default())
-            .map_err(|error| error.to_string())?;
+    let config = compression_config(cli)?;
+    let report = pageindex2gpt_core::experiments::run(identity, &bits, &config)
+        .map_err(|error| error.to_string())?;
     print_json(&serde_json::json!({
         "status": report.get("status").and_then(serde_json::Value::as_str).unwrap_or("UNKNOWN"),
         "source_sha256": hash,
@@ -549,6 +592,7 @@ fn experiment(cli: &Cli) -> Result<(), String> {
 
 fn run(cli: Cli) -> Result<(), String> {
     match cli.command.as_str() {
+        "register" => register(&cli),
         "inspect" => inspect(&cli),
         "children" => children(&cli),
         "read" => read(&cli),

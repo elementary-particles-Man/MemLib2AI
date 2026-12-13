@@ -2,8 +2,8 @@ use crate::bits::{BitBuffer, BitError, BitOrder, BitRange};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fmt;
-use std::fs::{self, File};
-use std::io::{self, Read, Seek, SeekFrom};
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 pub fn sha256_hex(bytes: &[u8]) -> String {
@@ -86,12 +86,24 @@ pub struct SourceRecord {
     pub newline: Option<String>,
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct RegistrationResult {
+    pub source_sha256: String,
+    pub source_generation: String,
+    pub byte_len: u64,
+    pub source_path: PathBuf,
+    pub source_map_path: PathBuf,
+    pub catalog_appended: bool,
+    pub already_present: bool,
+}
+
 #[derive(Debug)]
 pub enum SourceError {
     Io(io::Error),
     Json(serde_json::Error),
     SourceNotFound(String),
     SourceHashMismatch { expected: String, actual: String },
+    UnsupportedSourceType(String),
     InvalidByteRange { start: u64, end: u64 },
     RangeOutOfBounds { range: ByteRange, byte_len: u64 },
     Bit(BitError),
@@ -109,6 +121,9 @@ impl fmt::Display for SourceError {
                     f,
                     "source SHA-256 mismatch: expected {expected}, got {actual}"
                 )
+            }
+            Self::UnsupportedSourceType(extension) => {
+                write!(f, "unsupported source type: {extension}")
             }
             Self::InvalidByteRange { start, end } => write!(f, "invalid byte range {start}..{end}"),
             Self::RangeOutOfBounds { range, byte_len } => {
@@ -168,6 +183,125 @@ impl SourceStore {
             }
         }
         Ok(records)
+    }
+
+    pub fn register_file(&self, input: &Path) -> Result<RegistrationResult, SourceError> {
+        let bytes = fs::read(input)?;
+        let source_sha256 = sha256_hex(&bytes);
+        let extension = input
+            .extension()
+            .and_then(|value| value.to_str())
+            .map(str::to_ascii_lowercase)
+            .unwrap_or_else(|| "bin".to_string());
+        if !matches!(extension.as_str(), "md" | "txt" | "json" | "html") {
+            return Err(SourceError::UnsupportedSourceType(extension));
+        }
+        let source_root = self.root.join("sources");
+        let source_dir = source_root.join(&source_sha256);
+        fs::create_dir_all(&source_dir)?;
+        let requested_source_path = source_dir.join(format!("original.{extension}"));
+        let mut source_path = requested_source_path.clone();
+        let mut already_present = false;
+        if requested_source_path.exists() {
+            let actual = sha256_reader(File::open(&requested_source_path)?)?;
+            if actual != source_sha256 {
+                return Err(SourceError::SourceHashMismatch {
+                    expected: source_sha256.clone(),
+                    actual,
+                });
+            }
+            already_present = true;
+        } else {
+            for entry in fs::read_dir(&source_dir)? {
+                let entry = entry?;
+                let candidate = entry.path();
+                if !entry.file_type()?.is_file()
+                    || !entry.file_name().to_string_lossy().starts_with("original.")
+                {
+                    continue;
+                }
+                let actual = sha256_reader(File::open(&candidate)?)?;
+                if actual != source_sha256 {
+                    return Err(SourceError::SourceHashMismatch {
+                        expected: source_sha256.clone(),
+                        actual,
+                    });
+                }
+                source_path = candidate;
+                already_present = true;
+                break;
+            }
+        }
+        if !already_present {
+            let temporary = source_dir.join(format!(".original.tmp-{}", std::process::id()));
+            {
+                let mut file = File::create(&temporary)?;
+                file.write_all(&bytes)?;
+                file.sync_all()?;
+            }
+            fs::rename(&temporary, &source_path)?;
+        }
+
+        let parsed = crate::parser::parse_source(&bytes)
+            .map_err(|error| SourceError::Io(io::Error::new(io::ErrorKind::InvalidData, error)))?;
+        let normalized_dir = self
+            .root
+            .join("normalized")
+            .join(format!("pig-rust-{}", &source_sha256[..12]));
+        fs::create_dir_all(&normalized_dir)?;
+        let source_map_path = normalized_dir.join("source-map.json");
+        if !source_map_path.exists() {
+            let temporary = normalized_dir.join(format!(".source-map.tmp-{}", std::process::id()));
+            {
+                let mut file = File::create(&temporary)?;
+                serde_json::to_writer_pretty(&mut file, &parsed)?;
+                file.write_all(b"\n")?;
+                file.sync_all()?;
+            }
+            fs::rename(&temporary, &source_map_path)?;
+        }
+
+        let mut records = self.list_records()?;
+        let catalog_appended = !records
+            .iter()
+            .any(|record| record.source_sha256 == source_sha256);
+        if catalog_appended {
+            let catalog = self.root.join("catalog/sources.jsonl");
+            if let Some(parent) = catalog.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            let record = SourceRecord {
+                source_id: Some(source_sha256.clone()),
+                source_sha256: source_sha256.clone(),
+                relative_path: input
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned()),
+                size_bytes: Some(bytes.len() as u64),
+                original_path: None,
+                source_type: Some(extension),
+                encoding: Some("utf-8-or-binary".to_string()),
+                bom: Some(bytes.starts_with(b"\xef\xbb\xbf")),
+                newline: Some(if bytes.windows(2).any(|pair| pair == b"\r\n") {
+                    "crlf".to_string()
+                } else {
+                    "lf-or-none".to_string()
+                }),
+            };
+            let mut file = OpenOptions::new().create(true).append(true).open(catalog)?;
+            serde_json::to_writer(&mut file, &record)?;
+            file.write_all(b"\n")?;
+            file.sync_all()?;
+            records.push(record);
+        }
+        Ok(RegistrationResult {
+            source_generation: format!("original:{source_sha256}:{}", bytes.len() * 8),
+            source_sha256,
+            byte_len: bytes.len() as u64,
+            source_path,
+            source_map_path,
+            catalog_appended,
+            already_present,
+        })
     }
 
     pub fn source(&self, expected_sha256: &str) -> Result<SourceDocument, SourceError> {
@@ -322,5 +456,29 @@ mod tests {
     fn streaming_sha_matches_buffer_hash() {
         let data = b"PageIndex2GPT";
         assert_eq!(sha256_reader(Cursor::new(data)).unwrap(), sha256_hex(data));
+    }
+
+    #[test]
+    fn registration_is_idempotent_and_creates_source_map() {
+        let root = std::env::temp_dir().join(format!(
+            "pageindex2gpt-source-registration-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let input = root.join("fixture.md");
+        fs::write(&input, b"# Fixture\n\n## Prompt:\n\nhello\n").unwrap();
+        let store = SourceStore::open(root.join("GPTMem"));
+        let first = store.register_file(&input).unwrap();
+        assert!(first.catalog_appended);
+        assert!(!first.already_present);
+        assert!(first.source_map_path.is_file());
+        let second = store.register_file(&input).unwrap();
+        assert!(!second.catalog_appended);
+        assert!(second.already_present);
+        assert_eq!(first.source_sha256, second.source_sha256);
+        assert_eq!(store.list_records().unwrap().len(), 1);
+        assert_eq!(store.source(&first.source_sha256).unwrap().byte_len(), 29);
+        fs::remove_dir_all(root).unwrap();
     }
 }
