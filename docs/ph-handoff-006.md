@@ -43,6 +43,8 @@ target/release/pig benchmark --root "$GPTMEM_ROOT" --source-sha SHA256
 target/release/pig experiment --root "$GPTMEM_ROOT" --source-sha SHA256
 ```
 
+`benchmark` measures 512B, 1KiB, and 4KiB ranges at the beginning, middle, and end. Use `--timing-repetitions 25` to emit the first in-process timing plus warm p50/p95/p99. These are memory-resident cold/warm timings; they are not a claim about a cold disk or FUSE mount.
+
 New compression builds a hierarchical, acyclic dictionary and a runtime FM-index. The FM-index is not persisted in the existing JSON artifact format; after artifact reload, the existing Bloom/Frame search fallback remains available. `--frame-byte-limit 4096`, `16384`, `65536`, or `262144` provides deterministic physical frame-size comparison conditions. All measurements include payload, dictionary, code table, position index, and Bloom index where applicable.
 
 ## Dependency boundary

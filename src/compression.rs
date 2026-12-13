@@ -33,6 +33,7 @@ pub struct CompressionConfig {
     pub max_scan_bits: u64,
     pub frame_token_limit: usize,
     pub frame_byte_limit: Option<usize>,
+    pub range_timing_repetitions: usize,
     pub zstd_level: i32,
     pub partition_strategy: PartitionStrategy,
     pub max_optimization_iterations: usize,
@@ -48,6 +49,7 @@ impl Default for CompressionConfig {
             max_scan_bits: u64::MAX,
             frame_token_limit: 32_768,
             frame_byte_limit: None,
+            range_timing_repetitions: 1,
             zstd_level: 3,
             partition_strategy: PartitionStrategy::ActualCostDp,
             max_optimization_iterations: 6,
@@ -216,6 +218,7 @@ pub struct CompressionMeasurements {
     pub frame_count: u64,
     pub frame_input_bytes: Vec<u64>,
     pub frame_physical_bytes: Vec<u64>,
+    pub bloom_statistics: BloomStatistics,
     pub direct_search_index_build_ms: u128,
     pub direct_search_index_bytes: u64,
     pub position_index_bytes: u64,
@@ -238,6 +241,7 @@ pub struct CompressionMeasurements {
     pub full_restore_verified: bool,
     pub peak_rss_kb: Option<u64>,
     pub range_measurements: Vec<RangeMeasurement>,
+    pub range_timing_statistics: Vec<RangeTimingStatistics>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -249,6 +253,27 @@ pub struct RangeMeasurement {
     pub expanded_bytes: u64,
     pub restored_bytes: u64,
     pub elapsed_us: u128,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct RangeTimingStatistics {
+    pub requested_start_bit: u64,
+    pub requested_end_bit: u64,
+    pub repetitions: usize,
+    pub cold_first_us: u128,
+    pub warm_p50_us: Option<u128>,
+    pub warm_p95_us: Option<u128>,
+    pub warm_p99_us: Option<u128>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+pub struct BloomStatistics {
+    pub bits_per_frame: u64,
+    pub frame_count: u64,
+    pub registered_window_count: u64,
+    pub set_bit_count: u64,
+    pub total_bit_count: u64,
+    pub occupancy_ratio: f64,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -320,6 +345,11 @@ fn validate_config(config: &CompressionConfig) -> Result<(), CompressionError> {
     if config.frame_byte_limit == Some(0) {
         return Err(CompressionError::Invalid(
             "frame_byte_limit must be non-zero when present".to_string(),
+        ));
+    }
+    if config.range_timing_repetitions == 0 {
+        return Err(CompressionError::Invalid(
+            "range_timing_repetitions must be non-zero".to_string(),
         ));
     }
     Ok(())
@@ -1699,6 +1729,45 @@ impl CompressionStore {
         frame_search_index_bytes(&self.frames)
     }
 
+    pub fn bloom_statistics(&self) -> BloomStatistics {
+        let bits_per_frame = (SEARCH_BLOOM_WORDS * 64) as u64;
+        let set_bit_count = self
+            .frames
+            .iter()
+            .flat_map(|frame| frame.search_bloom.iter())
+            .map(|word| word.count_ones() as u64)
+            .sum::<u64>();
+        let total_bit_count = bits_per_frame * self.frames.len() as u64;
+        let registered_window_count = self
+            .frames
+            .iter()
+            .map(|frame| {
+                SEARCH_BLOOM_LENGTHS
+                    .iter()
+                    .map(|length| {
+                        let span = frame
+                            .index
+                            .input_bit_end
+                            .saturating_sub(frame.index.input_bit_start);
+                        span.saturating_sub((*length as u64).saturating_sub(1))
+                    })
+                    .sum::<u64>()
+            })
+            .sum();
+        BloomStatistics {
+            bits_per_frame,
+            frame_count: self.frames.len() as u64,
+            registered_window_count,
+            set_bit_count,
+            total_bit_count,
+            occupancy_ratio: if total_bit_count == 0 {
+                0.0
+            } else {
+                set_bit_count as f64 / total_bit_count as f64
+            },
+        }
+    }
+
     pub fn storage_codec(&self) -> &str {
         self.frames
             .first()
@@ -1888,6 +1957,15 @@ pub fn fixed_id_zstd(bytes: &[u8], level: i32) -> Result<Vec<u8>, CompressionErr
     Ok(zstd::stream::encode_all(Cursor::new(with_header), level)?)
 }
 
+fn percentile(samples: &mut [u128], percent: usize) -> Option<u128> {
+    if samples.is_empty() {
+        return None;
+    }
+    samples.sort_unstable();
+    let rank = (samples.len() * percent).div_ceil(100).saturating_sub(1);
+    samples.get(rank).copied()
+}
+
 pub fn measure(
     identity: SourceIdentity,
     bits: &BitBuffer,
@@ -1914,9 +1992,30 @@ pub fn measure(
         ));
     }
     let mut range_measurements = Vec::new();
+    let mut range_timing_statistics = Vec::new();
     for range in ranges {
-        let started = Instant::now();
-        let restored = store.restore_range(*range)?;
+        let mut warm_samples = Vec::new();
+        let mut first_restored = None;
+        let mut first_elapsed_us = 0;
+        for repetition in 0..config.range_timing_repetitions {
+            let started = Instant::now();
+            let restored = store.restore_range(*range)?;
+            let elapsed_us = started.elapsed().as_micros();
+            if repetition == 0 {
+                first_elapsed_us = elapsed_us;
+                first_restored = Some(restored);
+            } else {
+                warm_samples.push(elapsed_us);
+            }
+        }
+        let restored = first_restored.ok_or_else(|| {
+            CompressionError::Invalid("range timing did not produce a first sample".to_string())
+        })?;
+        if restored.bits != bits.slice(*range)? {
+            return Err(CompressionError::Invalid(
+                "range restore differs from source bits".to_string(),
+            ));
+        }
         range_measurements.push(RangeMeasurement {
             requested_start_bit: range.start,
             requested_end_bit: range.end,
@@ -1924,7 +2023,16 @@ pub fn measure(
             physical_read_bytes: restored.physical_bytes_read,
             expanded_bytes: restored.expanded_bytes,
             restored_bytes: restored.bits.byte_len() as u64,
-            elapsed_us: started.elapsed().as_micros(),
+            elapsed_us: first_elapsed_us,
+        });
+        range_timing_statistics.push(RangeTimingStatistics {
+            requested_start_bit: range.start,
+            requested_end_bit: range.end,
+            repetitions: config.range_timing_repetitions,
+            cold_first_us: first_elapsed_us,
+            warm_p50_us: percentile(&mut warm_samples.clone(), 50),
+            warm_p95_us: percentile(&mut warm_samples.clone(), 95),
+            warm_p99_us: percentile(&mut warm_samples, 99),
         });
     }
     let header_bytes = serde_json::to_vec(&store.header)?;
@@ -1984,6 +2092,7 @@ pub fn measure(
             .iter()
             .map(|frame| frame.index.physical_len)
             .collect(),
+        bloom_statistics: store.bloom_statistics(),
         direct_search_index_build_ms: timings.direct_search_index_build_ms,
         direct_search_index_bytes: timings.direct_search_index_bytes,
         position_index_bytes,
@@ -2006,6 +2115,7 @@ pub fn measure(
         full_restore_verified,
         peak_rss_kb: peak_rss_kb(),
         range_measurements,
+        range_timing_statistics,
     })
 }
 

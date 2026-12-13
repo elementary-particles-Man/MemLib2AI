@@ -60,7 +60,7 @@ children: list structural children; --node-id selects a parent\n\
 read: --resolution R0|R1|R2|R3|RAW; R2/R3 use --ordinal or --node-id; RAW needs --byte-start/--byte-end or --bit-start/--bit-end\n\
 mcp-server: read-only JSON-RPC stdio server exposing pig_children and pig_read\n\
 compress: build reference artifact; --artifact PATH, --frame-token-limit N, and --frame-byte-limit N are optional\n\
-benchmark: compare raw zstd, fixed-byte-ID zstd, stage1 and stage1+zstd with range I/O\n\
+benchmark: compare raw zstd, fixed-byte-ID zstd, stage1 and stage1+zstd with range I/O; --timing-repetitions N is optional\n\
 experiment: run bounded EX01/EX02/EX03/PIXEL Rust comparison paths; outputs measured and NOT_RUN boundaries".to_string()
 }
 
@@ -118,6 +118,12 @@ fn compression_config(cli: &Cli) -> Result<CompressionConfig, String> {
             return Err("--frame-byte-limit must be non-zero".to_string());
         }
         config.frame_byte_limit = Some(limit);
+    }
+    if let Some(repetitions) = number::<usize>(cli, "timing-repetitions")? {
+        if repetitions == 0 {
+            return Err("--timing-repetitions must be non-zero".to_string());
+        }
+        config.range_timing_repetitions = repetitions;
     }
     if cli.flags.contains("no-direct-search-index") {
         config.build_direct_search_index = false;
@@ -572,7 +578,10 @@ fn benchmark(cli: &Cli) -> Result<(), String> {
             );
         }
     }
-    let config = compression_config(cli)?;
+    let mut config = compression_config(cli)?;
+    if cli.value("timing-repetitions").is_none() {
+        config.range_timing_repetitions = 25;
+    }
     let measurements =
         measure(identity, &bits, &config, &ranges).map_err(|error| error.to_string())?;
     print_json(&measurements)

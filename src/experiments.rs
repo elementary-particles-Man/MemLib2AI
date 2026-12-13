@@ -950,6 +950,7 @@ pub fn run(
                     "frame_count": current_measurements.frame_count,
                     "frame_input_bytes": current_measurements.frame_input_bytes,
                     "frame_physical_bytes": current_measurements.frame_physical_bytes,
+                    "range_timing_statistics": current_measurements.range_timing_statistics,
                     "optimization_history": current_measurements.optimization_history
                 },
                 "greedy_longest": {
@@ -982,8 +983,10 @@ pub fn run(
                 "frame_count": current_measurements.frame_count,
                 "frame_input_bytes": current_measurements.frame_input_bytes,
                 "frame_physical_bytes": current_measurements.frame_physical_bytes,
+                "range_timing_statistics": current_measurements.range_timing_statistics,
                 "direct_search_index_build_ms": current_measurements.direct_search_index_build_ms,
                 "direct_search_index_bytes": current_measurements.direct_search_index_bytes,
+                "bloom_statistics": current_measurements.bloom_statistics,
                 "raw_zstd_bytes": current_measurements.raw_zstd_bytes,
                 "full_restore_verified": current_measurements.full_restore_verified
             },
