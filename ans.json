@@ -433,7 +433,8 @@
       "previous_frames": 16,
       "raw_zstd_payload_bytes": 116018
     },
-    "implementation_commit": "498d1b6ec8ff27e8db0e8dfe6e0c1c4ed5bd9173",
+    "implementation_commit": "2cc51b318b36762895c5a8a4c55530897cada028",
+    "incremental_implementation_commits": ["498d1b6ec8ff27e8db0e8dfe6e0c1c4ed5bd9173", "2cc51b318b36762895c5a8a4c55530897cada028"],
     "report_commit": "c515477c995b8954c29885db42944590891b5077",
     "source": {
       "sha256": "01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913",
@@ -446,6 +447,11 @@
       "status": "MEASURED_STANDALONE",
       "asset": "docs/ph-handoff-006.md",
       "build": "cargo build --release --bin pig",
+      "asset_sha256": {
+        "docs/ph-handoff-006.md": "f5226f0cbbf1c2575e6a26d5cedbc6152eb4cf2433b00f4b7fef9c6f3a60edfd",
+        "target/release/pig": "5438aa37bb89e462874acc7f75148ad25330793cd8c78e3f657d6742cbb5f0ab"
+      },
+      "dependencies": ["serde", "serde_json", "sha2", "zstd", "daachorse", "fst", "constriction", "sbits"],
       "register": {
         "synthetic_fixture": true,
         "first_register": {"catalog_appended": true, "already_present": false},
@@ -453,6 +459,15 @@
         "inspect": "PASS",
         "children": "OK",
         "read": "OK"
+      },
+      "multiple_sources_incremental_generation": {
+        "source_count": 2,
+        "sha_distinct": true,
+        "generation_distinct": true,
+        "catalog_lines": 2,
+        "both_inspect": "PASS",
+        "reregister_same_source": {"catalog_appended": false, "already_present": true},
+        "out_of_range": {"exit_code": 0, "status": "INVALID_RANGE"}
       },
       "mcp": {
         "server": "pageindex2gpt-pig",
@@ -503,7 +518,26 @@
         {"target_byte_limit": 262144, "actual_input_min_max_bytes": [56104, 262145], "frames": 2, "stage2_payload_bytes": 119345, "total_held_bytes": 125280, "full_restore_verified": true, "range_4KiB_expanded_bytes": [262145, 262145, 56104]}
       ],
       "frame_selection_note": "byte limit is enforced at token boundaries; the one-to-five byte excess is measured, not hidden",
-      "direct_zstd_comparison": {"raw_zstd_payload_bytes": 116018, "dictionary_and_index_included": true}
+      "direct_zstd_comparison": {"raw_zstd_payload_bytes": 116018, "dictionary_and_index_included": true},
+      "bloom_statistics": {
+        "bits_per_frame": 256,
+        "frame_count": 13,
+        "registered_window_count": 20364232,
+        "set_bit_count": 3328,
+        "total_bit_count": 3328,
+        "occupancy_ratio": 1.0,
+        "saturated": true
+      },
+      "partial_access_timing_default": {
+        "repetitions": 25,
+        "cold_definition": "first in-process restore call; no disk/FUSE cold claim",
+        "ranges": [
+          {"size": "512B", "head": [471, 437, 449, 492], "middle": [474, 468, 481, 497], "tail": [351, 329, 342, 387]},
+          {"size": "1KiB", "head": [492, 476, 483, 485], "middle": [506, 487, 497, 499], "tail": [362, 341, 345, 351]},
+          {"size": "4KiB", "head": [583, 572, 577, 578], "middle": [617, 593, 600, 609], "tail": [452, 427, 441, 453]}
+        ],
+        "tuple_order": ["cold_first_us", "warm_p50_us", "warm_p95_us", "warm_p99_us"]
+      }
     },
     "direct_search": {
       "implementation": "runtime binary FM-index over source bits; persistent JSON ABI unchanged",
@@ -518,8 +552,12 @@
       "search_index_capacity_note": "416B is the persisted Bloom index; 377925B runtime FM memory is reported separately and excluded from physical artifact total"
     },
     "unseen_source": {
-      "status": "NOT_RUN",
-      "reason": "no separate approved unseen real corpus is configured; only synthetic registration fixture was exercised"
+      "status": "MEASURED_SYNTHETIC_UNSEEN_NOT_APPROVED_REAL_HOLDOUT",
+      "reason": "no separate approved unseen real corpus is configured",
+      "sources": [
+        {"sha256": "18a0b876149ed36ee96cb24913f1d4df95361e617088bbfcc3718ce497797a8f", "bytes": 136800, "raw_zstd_bytes": 94, "stage1_total_bytes": 83252, "stage2_total_bytes": 6800, "frames": 9, "full_restore_verified": true},
+        {"sha256": "8a9186e953fdbef6299f3c7293a2ad115e9c60d26366bca0d64d4c42d9eec694", "bytes": 436368, "raw_zstd_bytes": 21301, "stage1_total_bytes": 262813, "stage2_total_bytes": 43052, "frames": 27, "full_restore_verified": true}
+      ]
     },
     "parallel_research": {
       "thp_tcp_common_core": "NOT_INTEGRATED",
@@ -543,12 +581,15 @@
       "mcp_children_read_receipt": "PASS",
       "official_pageindex_fixture": "NOT_RUN_PAGEINDEX_DEPENDENCY_MISSING",
       "mcpfs_actual_mount": "NOT_RUN_COMMAND_NOT_FOUND",
+      "range_distribution_measurement": "PASS_25_REPETITIONS_512B_1KiB_4KiB",
+      "bloom_occupancy_measurement": "PASS_SATURATION_RECORDED",
+      "synthetic_unseen_two_sources": "PASS_RESTORE_AND_MEASURED_NOT_APPROVED_HOLDOUT",
       "remote_push": "NOT_RUN_BY_POLICY"
     },
     "remaining_problems": [
       "runtime FM-index is not persisted, so a reloaded artifact does not yet use direct search",
       "default 32768-token frame setting is retained for partial-read behavior; 256KiB byte frames minimize total held bytes but expand much more per small read",
-      "approved unseen real-source comparison is unavailable",
+      "approved unseen real-source comparison is unavailable; only two synthetic unseen sources were measured",
       "FSST/OnPair/OnPair16, tANS, split streams, SIMD/ASM/GPGPU, and THP-TCP code integration remain open",
       "official PageIndex fixture is blocked by missing pageindex dependency"
     ],
@@ -568,7 +609,7 @@
     ],
     "preserved_previous_reports": true,
     "stop_reason": "SCOPE_PARTIAL",
-    "last_checkpoint": "498d1b6ec8ff27e8db0e8dfe6e0c1c4ed5bd9173",
-    "next_safe_action": "承認済み未見原本の投入後、同一条件のbenchmark/experimentを再実行し、FM永続化のABI承認が得られた場合だけartifact索引を追加する"
+    "last_checkpoint": "2cc51b318b36762895c5a8a4c55530897cada028",
+    "next_safe_action": "承認済み未見実原本の投入後、同一条件のbenchmark/experimentを再実行し、FM永続化のABI承認が得られた場合だけartifact索引を追加する"
   }
 }
