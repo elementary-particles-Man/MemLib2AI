@@ -477,8 +477,14 @@
       },
       "mcpfs": {
         "command_on_path": false,
+        "binary_path": "/mnt/thpdoc/dev_support/mcpfs/target/release/mcpfs-fusefs",
         "upstream_revision": "48b359f59fb58b7d679594d42dadaa205fd2e62c",
-        "status": "NOT_CONNECTED"
+        "status": "PASS_EXPLICIT_BINARY_PATH",
+        "mount": "PASS_READ_ONLY_TEMP_MOUNT",
+        "tools": ["pig_children", "pig_read"],
+        "tool_invocation": "PASS_JSON_ARGUMENT_EXECUTABLE_PATH",
+        "receipts": "PASS",
+        "unmount": "PASS"
       },
       "private_source_in_asset": false,
       "new_tool_adapter": false,
@@ -580,7 +586,7 @@
       "phase3_response": "PASS_FROM_PARENT_WORKDIR",
       "mcp_children_read_receipt": "PASS",
       "official_pageindex_fixture": "NOT_RUN_PAGEINDEX_DEPENDENCY_MISSING",
-      "mcpfs_actual_mount": "NOT_RUN_COMMAND_NOT_FOUND",
+      "mcpfs_actual_mount": "PASS_EXPLICIT_BINARY_PATH_TEMP_MOUNT",
       "range_distribution_measurement": "PASS_25_REPETITIONS_512B_1KiB_4KiB",
       "bloom_occupancy_measurement": "PASS_SATURATION_RECORDED",
       "synthetic_unseen_two_sources": "PASS_RESTORE_AND_MEASURED_NOT_APPROVED_HOLDOUT",
