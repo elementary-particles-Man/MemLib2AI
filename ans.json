@@ -417,5 +417,158 @@
       "総保持容量と部分取得のframe粒度トレードオフ実測"
     ],
     "next_safe_action": "承認済みheld-out原本を追加して同一benchmark/experimentを再実行し、Bloom候補削減または別の索引方式を容量込みで比較する"
+  },
+  "current_work_opt_006": {
+    "task_id": "COSM-PIG-P0-OPT-006",
+    "status": "PARTIAL",
+    "issued_by": "COSM-PIG ADMIN",
+    "branch": "codex/COSM-PIG-P0-EX-004",
+    "baseline": {
+      "implementation_commit": "4c43216",
+      "report_commit": "bef5e8b",
+      "raw_bytes": 318248,
+      "previous_total_bytes": 361494,
+      "previous_stage1_total_bytes": 280563,
+      "previous_stage2_payload_bytes": 143617,
+      "previous_frames": 16,
+      "raw_zstd_payload_bytes": 116018
+    },
+    "implementation_commit": "498d1b6ec8ff27e8db0e8dfe6e0c1c4ed5bd9173",
+    "report_commit": "PENDING_REPORT_COMMIT",
+    "source": {
+      "sha256": "01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913",
+      "raw_bytes": 318248,
+      "valid_bits": 2545984,
+      "source_map_messages": 198,
+      "source_map_verified": true
+    },
+    "supply_handoff": {
+      "status": "MEASURED_STANDALONE",
+      "asset": "docs/ph-handoff-006.md",
+      "build": "cargo build --release --bin pig",
+      "register": {
+        "synthetic_fixture": true,
+        "first_register": {"catalog_appended": true, "already_present": false},
+        "second_register": {"catalog_appended": false, "already_present": true},
+        "inspect": "PASS",
+        "children": "OK",
+        "read": "OK"
+      },
+      "mcp": {
+        "server": "pageindex2gpt-pig",
+        "tools_preserved": ["pig_children", "pig_read"],
+        "children": {"status": "OK", "receipt": "pig_children", "result_sha256": true},
+        "read": {"status": "OK", "receipt": "pig_read", "result_sha256": true}
+      },
+      "mcpfs": {
+        "command_on_path": false,
+        "upstream_revision": "48b359f59fb58b7d679594d42dadaa205fd2e62c",
+        "status": "NOT_CONNECTED"
+      },
+      "private_source_in_asset": false,
+      "new_tool_adapter": false,
+      "relay": false
+    },
+    "compression": {
+      "default_frame_condition": {"frame_token_limit": 32768, "frame_byte_limit": null, "frame_count": 13},
+      "before_after": {
+        "previous_total_bytes": 361494,
+        "current_total_bytes": 149430,
+        "direct_raw_zstd_bytes": 116018,
+        "current_stage1_total_bytes": 256178,
+        "current_stage2_payload_bytes": 141226,
+        "current_position_index_bytes": 2255,
+        "current_bloom_index_bytes": 416,
+        "full_restore_ms": 14,
+        "full_restore_sha256": "01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913",
+        "full_restore_verified": true
+      },
+      "dictionary": {
+        "format": "pig-stage1-reference-v2",
+        "dictionary_bytes": 2743,
+        "dictionary_reference_entries": 26,
+        "dictionary_reference_bytes": 1178,
+        "code_table_bytes": 2446,
+        "stage1_encoded_bytes": 250645,
+        "stage1_total_bytes": 256178,
+        "optimization": "actual-cost DP followed by deterministic acyclic adjacent-token hierarchy selection",
+        "arbitrary_bit_restore": "PASS",
+        "cycle_and_length_validation": "PASS",
+        "old_stage1_artifact_compatibility": "PASS"
+      },
+      "frame_size_comparison": [
+        {"target_byte_limit": 4096, "actual_input_min_max_bytes": [2789, 4101], "frames": 78, "stage2_payload_bytes": 175312, "total_held_bytes": 196754, "full_restore_verified": true, "range_4KiB_expanded_bytes": [4097, 8193, 6886]},
+        {"target_byte_limit": 16384, "actual_input_min_max_bytes": [6936, 16387], "frames": 20, "stage2_payload_bytes": 147494, "total_held_bytes": 157129, "full_restore_verified": true, "range_4KiB_expanded_bytes": [16385, 16386, 6936]},
+        {"target_byte_limit": 65536, "actual_input_min_max_bytes": [56104, 65537], "frames": 5, "stage2_payload_bytes": 130257, "total_held_bytes": 136809, "full_restore_verified": true, "range_4KiB_expanded_bytes": [65537, 65536, 56104]},
+        {"target_byte_limit": 262144, "actual_input_min_max_bytes": [56104, 262145], "frames": 2, "stage2_payload_bytes": 119345, "total_held_bytes": 125280, "full_restore_verified": true, "range_4KiB_expanded_bytes": [262145, 262145, 56104]}
+      ],
+      "frame_selection_note": "byte limit is enforced at token boundaries; the one-to-five byte excess is measured, not hidden",
+      "direct_zstd_comparison": {"raw_zstd_payload_bytes": 116018, "dictionary_and_index_included": true}
+    },
+    "direct_search": {
+      "implementation": "runtime binary FM-index over source bits; persistent JSON ABI unchanged",
+      "memory_bytes": 377925,
+      "build_ms_observed": 1156,
+      "aligned": {"exact_vs_independent_scan": true, "frames_scanned": 0, "physical_read_bytes": 0, "expanded_bytes": 0},
+      "non_aligned": {"needle_start_bit": 3, "needle_bits": 64, "exact_vs_independent_scan": true, "frames_scanned": 0, "expanded_bytes": 0},
+      "frame_boundary_crossing": {"needle_start_bit": 208679, "needle_bits": 64, "crosses_first_frame_boundary": true, "exact_vs_independent_scan": true, "frames_scanned": 0, "expanded_bytes": 0},
+      "full_source_materialization": false,
+      "persisted_in_existing_artifact": false,
+      "artifact_reload_fallback": "PASS; runtime index absent after JSON reload and Frame/Bloom search remains exact",
+      "search_index_capacity_note": "416B is the persisted Bloom index; 377925B runtime FM memory is reported separately and excluded from physical artifact total"
+    },
+    "unseen_source": {
+      "status": "NOT_RUN",
+      "reason": "no separate approved unseen real corpus is configured; only synthetic registration fixture was exercised"
+    },
+    "parallel_research": {
+      "thp_tcp_common_core": "NOT_INTEGRATED",
+      "fsst_onpair_onpair16": "NOT_RUN",
+      "tokenizer_direct_supply": "NOT_RUN",
+      "simd_asm_gpgpu": "NOT_RUN_OR_NOT_CONNECTED",
+      "tans": "NOT_RUN_NO_APPROVED_DEPENDENCY",
+      "rans": "MEASURED_IN_EXISTING_EXPERIMENT_PATH"
+    },
+    "regression": {
+      "cargo_fmt_check": "PASS",
+      "cargo_check_all_targets": "PASS",
+      "cargo_clippy_all_targets_all_features_d_warnings": "PASS",
+      "cargo_test_all_targets": "PASS_17_TESTS",
+      "release_build_all_targets": "PASS",
+      "git_diff_check": "PASS",
+      "phase0": "PASS",
+      "phase1": "PASS",
+      "phase2_198_node": "PASS_FROM_PARENT_WORKDIR",
+      "phase3_response": "PASS_FROM_PARENT_WORKDIR",
+      "mcp_children_read_receipt": "PASS",
+      "official_pageindex_fixture": "NOT_RUN_PAGEINDEX_DEPENDENCY_MISSING",
+      "mcpfs_actual_mount": "NOT_RUN_COMMAND_NOT_FOUND",
+      "remote_push": "NOT_RUN_BY_POLICY"
+    },
+    "remaining_problems": [
+      "runtime FM-index is not persisted, so a reloaded artifact does not yet use direct search",
+      "default 32768-token frame setting is retained for partial-read behavior; 256KiB byte frames minimize total held bytes but expand much more per small read",
+      "approved unseen real-source comparison is unavailable",
+      "FSST/OnPair/OnPair16, tANS, split streams, SIMD/ASM/GPGPU, and THP-TCP code integration remain open",
+      "official PageIndex fixture is blocked by missing pageindex dependency"
+    ],
+    "technical_requests": [
+      "provide an approved unseen corpus for compression/search comparison",
+      "approve or provide a persistent FM-index artifact extension if direct search must survive process restart",
+      "provide an approved tANS/FSST/OnPair implementation and usable GPU/SIMD test environment"
+    ],
+    "evidence_commands": [
+      "cargo fmt --all -- --check",
+      "cargo check --all-targets",
+      "cargo test --all-targets",
+      "cargo clippy --all-targets --all-features -- -D warnings",
+      "cargo build --release --all-targets",
+      "target/release/pig benchmark --root /home/flux/GPTMem --source-sha 01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913",
+      "target/release/pig experiment --root /home/flux/GPTMem --source-sha 01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913"
+    ],
+    "preserved_previous_reports": true,
+    "stop_reason": "SCOPE_PARTIAL",
+    "last_checkpoint": "498d1b6ec8ff27e8db0e8dfe6e0c1c4ed5bd9173",
+    "next_safe_action": "承認済み未見原本の投入後、同一条件のbenchmark/experimentを再実行し、FM永続化のABI承認が得られた場合だけartifact索引を追加する"
   }
 }
