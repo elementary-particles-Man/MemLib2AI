@@ -1,4 +1,4 @@
-# PIG PH handoff (COSM-PIG-P0-OPT-006)
+# PIG PH handoff (COSM-PIG-P0-OPT-006 / CPU initial completion)
 
 This handoff contains only commands, contracts, and synthetic fixture instructions. It does not contain a private source, dictionary fragment, or generated artifact.
 
@@ -39,6 +39,9 @@ Example tool calls:
 ## Compression and search verification
 
 ```sh
+target/release/pig compress --root "$GPTMEM_ROOT" --source-sha SHA256 \
+  --artifact ./pig-artifact.json
+target/release/pig search --artifact ./pig-artifact.json --needle-hex dead
 target/release/pig benchmark --root "$GPTMEM_ROOT" --source-sha SHA256
 target/release/pig experiment --root "$GPTMEM_ROOT" --source-sha SHA256
 ```

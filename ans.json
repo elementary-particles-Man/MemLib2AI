@@ -617,5 +617,219 @@
     "stop_reason": "SCOPE_PARTIAL",
     "last_checkpoint": "2cc51b318b36762895c5a8a4c55530897cada028",
     "next_safe_action": "承認済み未見実原本の投入後、同一条件のbenchmark/experimentを再実行し、FM永続化のABI承認が得られた場合だけartifact索引を追加する"
+  },
+  "current_work_opt_007_r1": {
+    "task_id": "COSM-PIG-P0-OPT-007-R1",
+    "status": "PARTIAL",
+    "issued_by": "COSM-PIG-TECH-ACK-002",
+    "branch": "codex/COSM-PIG-P0-EX-004",
+    "implementation_commit": "3926ff8e230c28528c9e60359f48c12c3c0bce5f",
+    "report_commit": "PENDING_CURRENT_REPORT_COMMIT",
+    "baseline": {
+      "inherited_implementation_commit": "4c43216",
+      "inherited_report_commit": "bef5e8b",
+      "raw_bytes": 318248,
+      "previous_total_bytes": 361494,
+      "previous_current_total_bytes": 149593,
+      "raw_zstd_payload_reference_bytes": 116018
+    },
+    "completion_gate_results": {
+      "pig_standalone_start_register_get": "PASS_MEASURED_INHERITED_AND_FIXTURE",
+      "maximum_resolution_lossless_restore": "PASS_C0_SHA256_AND_19_RUST_TESTS",
+      "arbitrary_bit_restore_and_search": "PASS_NONALIGNED_AND_FRAME_BOUNDARY_TESTS",
+      "first_stage_dictionary_plus_second_stage_zstd": "PASS_EXISTING_INTEGRATED_PATH",
+      "restart_direct_search": "PASS_CLI_WITH_FMIDX_SIDECAR",
+      "original_and_derived_integrity": "PASS_IDENTITY_CHECKSUM_STRUCTURE_VALIDATION",
+      "forgetting_generation_invalidation": "PARTIAL_IDENTITY_INVALIDATION_NO_DESTRUCTIVE_FORGETTING_RUN",
+      "mcp_and_mcpfs_supply": "PASS_INHERITED_EXPLICIT_MCPFS_MOUNT_EVIDENCE",
+      "approved_unseen_real_corpus": "NOT_MET_C4_C5_NOT_ACQUIRED_C6_SYNTHETIC_ONLY",
+      "regression_and_reproducible_build": "PASS_EXECUTABLE_SCOPE_WITH_OFFICIAL_PAGEINDEX_NOT_RUN"
+    },
+    "implemented_features": {
+      "fm_index_sidecar": {
+        "status": "PASS",
+        "path": "PATH.fmidx",
+        "identity_bound": ["source_sha256", "byte_len", "valid_bit_len", "bit_order"],
+        "integrity": ["magic", "version", "zstd_decode", "raw_length", "body_sha256", "structure"],
+        "publication": "process-specific temporary file, sync_all, atomic rename",
+        "json_artifact_abi": "unchanged",
+        "old_artifact_fallback": "preserved when sidecar is absent"
+      },
+      "restart_search_cli": {
+        "status": "PASS",
+        "command": "pig search --artifact PATH --needle-hex HEX",
+        "arbitrary_bit_needle": "--needle-bit-len supported",
+        "present_invalid_sidecar": "rejected; no silent fallback or regeneration"
+      },
+      "measurement": {
+        "range_repetitions": 25,
+        "cold_definition": "first in-process restore; not disk or FUSE cold",
+        "bloom_occupancy": "reported with registered windows, set bits, total bits, ratio"
+      },
+      "external_codec_comparison": {
+        "status": "MEASURED_COMPARISON_ONLY",
+        "production_bit_path": "unchanged; byte-only codecs not admitted as arbitrary-bit storage",
+        "fsst": "Rust exact revision round-trip measured",
+        "onpair": "OnPair and OnPair16 exact revision round-trip measured",
+        "fse": "exact revision C build/check and round-trip measured"
+      }
+    },
+    "persistent_abi_proposal": {
+      "status": "PROPOSAL_NOT_FORMAL_ABI",
+      "document": "docs/fm-index-persistence-v1-proposal.md",
+      "envelope": "PIGFMIDX/version/raw_length/body_sha256/zstd_body",
+      "body": "Source Identity, source bit length, sentinel, zero count, BWT, rank checkpoints, sampled suffix rows/offsets",
+      "approval_required_before_public_abi": true
+    },
+    "corpus_provenance": {
+      "manifest": "docs/corpus-manifest-007-r1.json",
+      "private_bytes_committed": false,
+      "C0": {
+        "status": "MEASURED",
+        "sha256": "01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913",
+        "bytes": 318248,
+        "valid_bits": 2545984,
+        "source_map_messages": 198
+      },
+      "C1_C5": "NOT_RUN_OR_NOT_ACQUIRED_IN_THIS_COMPLETION",
+      "C6": {
+        "status": "MEASURED_SYNTHETIC_HOLDOUT",
+        "sources": [
+          {"sha256": "18a0b876149ed36ee96cb24913f1d4df95361e617088bbfcc3718ce497797a8f", "bytes": 136800, "valid_bits": 1094400},
+          {"sha256": "8a9186e953fdbef6299f3c7293a2ad115e9c60d26366bca0d64d4c42d9eec694", "bytes": 436368, "valid_bits": 3490944}
+        ],
+        "real_public_holdout": false
+      }
+    },
+    "compression_measurements": {
+      "C0": {
+        "raw_bytes": 318248,
+        "raw_zstd_payload_bytes": 116018,
+        "dictionary_bytes": 2743,
+        "dictionary_reference_entries": 26,
+        "dictionary_reference_bytes": 1178,
+        "code_table_bytes": 2446,
+        "stage1_encoded_bytes": 250645,
+        "stage1_total_bytes": 256178,
+        "stage2_codec": "raw-bytes+zstd",
+        "stage2_payload_bytes": 141226,
+        "position_index_bytes": 2255,
+        "bloom_index_bytes": 416,
+        "frames": 13,
+        "total_held_bytes_without_persisted_fm": 149430,
+        "persisted_fm_sidecar_bytes": 160942,
+        "total_held_bytes_with_persisted_fm": 310372,
+        "full_restore_ms": 14,
+        "full_restore_sha256": "01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913",
+        "full_restore_verified": true
+      },
+      "frame_candidates_total_bytes": [
+        {"target_bytes": 4096, "frames": 78, "total": 196754, "restore": true},
+        {"target_bytes": 16384, "frames": 20, "total": 157129, "restore": true},
+        {"target_bytes": 65536, "frames": 5, "total": 136809, "restore": true},
+        {"target_bytes": 262144, "frames": 2, "total": 125280, "restore": true}
+      ],
+      "partial_access_timing_us_C0": {
+        "tuple": ["cold_first", "warm_p50", "warm_p95", "warm_p99"],
+        "512B": {"head": [464, 442, 449, 449], "middle": [479, 455, 462, 465], "tail": [337, 317, 323, 324]},
+        "1KiB": {"head": [474, 463, 468, 470], "middle": [500, 478, 483, 497], "tail": [353, 335, 339, 342]},
+        "4KiB": {"head": [576, 565, 570, 571], "middle": [606, 588, 593, 595], "tail": [448, 433, 438, 441]}
+      },
+      "bloom": {
+        "bits_per_frame": 256,
+        "registered_windows": 20364232,
+        "set_bits": 3328,
+        "total_bits": 3328,
+        "occupancy_ratio": 1.0,
+        "saturated": true
+      },
+      "synthetic_C6": [
+        {"bytes": 136800, "raw_zstd": 94, "stage1_total": 83252, "stage2_total": 6800, "frames": 9, "restore": true},
+        {"bytes": 436368, "raw_zstd": 21301, "stage1_total": 262813, "stage2_total": 43052, "frames": 27, "restore": true}
+      ],
+      "direct_zstd_comparison": "C0 raw zstd payload 116018B remains smaller than the two-stage persisted-search total; two-stage path is retained for partial access and direct compressed search"
+    },
+    "fm_index_measurements": {
+      "C0_runtime_memory_bytes": 377925,
+      "C0_build_ms": 837,
+      "C0_persisted_sidecar_bytes": 160942,
+      "restart_search": {"frames_scanned": 0, "expanded_bytes": 0, "physical_bytes_read": 0, "search_mode": "fm-index", "exact": true},
+      "independent_scan_comparison": "PASS_UNIT_AND_EXISTING_SEARCH_TESTS",
+      "arbitrary_bit_and_frame_boundary": "PASS",
+      "index_capacity_in_total": true
+    },
+    "restart_and_recovery_results": {
+      "valid_sidecar_cli": "PASS restart_direct_search=true",
+      "missing_sidecar_cli": "PASS old artifact fallback; frame-bloom, 13 frames, expanded_bytes=318252 on C0",
+      "corrupt_sidecar_cli": "PASS rejected with exit 2 and CORRUPT status",
+      "truncated_or_checksum_sidecar": "PASS 19 Rust tests",
+      "stale_source_identity": "PASS rejected",
+      "atomic_publication": "PASS temporary write + sync_all + rename"
+    },
+    "forgetting_and_invalidation_results": {
+      "source_identity_mismatch": "PASS",
+      "generation_mismatch": "PASS via Source Identity binding",
+      "index_only_recovery": "NOT_IMPLEMENTED_BY_DESIGN",
+      "forgotten_source_destructive_test": "NOT_RUN; no source deletion performed",
+      "formal_forgetting_contract": "retained at source/artifact authorization boundary; sidecar is derived and invalidatable"
+    },
+    "ph_handoff_assets": {
+      "status": "AVAILABLE",
+      "handoff_document": "docs/ph-handoff-006.md",
+      "abi_proposal": "docs/fm-index-persistence-v1-proposal.md",
+      "corpus_manifest": "docs/corpus-manifest-007-r1.json",
+      "build": "cargo build --release --bin pig",
+      "binary_sha256_at_measurement": "7bbb4e7657b3494054ba0b99658c3bd9ad9d5e8894518a6903913f14d247afca",
+      "mcp_tools": ["pig_children", "pig_read"],
+      "mcpfs": "PASS inherited explicit binary-path temporary mount/read/unmount",
+      "new_tool_adapter": false,
+      "relay": false,
+      "private_source_included": false
+    },
+    "regression_results": {
+      "cargo_fmt_all_check": "PASS",
+      "cargo_check_all_targets": "PASS",
+      "cargo_clippy_all_targets_all_features_d_warnings": "PASS",
+      "cargo_test_all_targets": "PASS_19_TESTS",
+      "release_build": "PASS",
+      "git_diff_check": "PASS",
+      "phase0": "PASS",
+      "phase1": "PASS",
+      "phase2_198_node": "PASS_FROM_PARENT_WORKSPACE",
+      "phase3_response": "PASS_FROM_PARENT_WORKSPACE",
+      "official_pageindex_fixture": "NOT_RUN_MODULE_NOT_FOUND_pageindex",
+      "mcp_children_read_receipt": "PASS_INHERITED",
+      "mcpfs_mount_get_unmount": "PASS_INHERITED_EXPLICIT_BINARY_PATH",
+      "old_artifact_restore": "PASS",
+      "non_aligned_restore": "PASS",
+      "frame_crossing_search": "PASS",
+      "remote_push": "NOT_RUN_BY_POLICY"
+    },
+    "external_codec_measurements": {
+      "fsst_rs": {"revision": "724dabd0c9690b71199578f6582f054915446985", "raw_bytes": 200704, "compressed_bytes": 36661, "round_trip": true, "integration": "comparison_only"},
+      "onpair": {"revision": "ac663abe92ef3de26a65d9684e78f2aea28366ff", "raw_bytes": 196608, "compressed_data_bytes": 23456, "round_trip": true, "integration": "comparison_only"},
+      "onpair16": {"revision": "ac663abe92ef3de26a65d9684e78f2aea28366ff", "raw_bytes": 196608, "compressed_data_bytes": 40975, "round_trip": true, "integration": "comparison_only"},
+      "fse": {"revision": "9f30e0918f87bd835fa040d922a208d7b219e50b", "input_bytes": 1048575, "fse_output_bytes": 474414, "decode_diff": 0, "integration": "C_comparison_only"},
+      "spiral_onpair": {"revision": "28ceffd5cb67cb9280d9a5cc140fbe1b577f5866", "status": "SOURCE_VERIFIED_NOT_BENCHMARKED_IN_THIS_HARNESS"},
+      "cwida_fsst": {"revision": "e638d4cf8c26129d73c242a4127b42b975de5b63", "status": "SOURCE_VERIFIED_NOT_BENCHMARKED_IN_THIS_HARNESS"}
+    },
+    "deferred_optimizations": [
+      "COSM-GPGPU runtime and GPU-resident index",
+      "SIMD/ASM optimization",
+      "THP-TCP common core integration",
+      "PHOTON direct Token ID input",
+      "additional compression algorithm research"
+    ],
+    "remaining_blockers": [
+      "C1-C5 approved public/real holdout corpus acquisition and license manifest",
+      "formal approval of the FM-index persistence ABI proposal",
+      "official PageIndex fixture dependency is not installed",
+      "destructive forgetting test was intentionally not run to preserve original data"
+    ],
+    "preserved_previous_reports": true,
+    "publication_status": "LOCAL_COMMITTED_NOT_PUSHED; main/origin/main unchanged; no private source or dictionary fragments committed",
+    "stop_reason": "SCOPE_PARTIAL_REQUIRED_REAL_HOLDOUT_AND_FORMAL_ABI_APPROVAL",
+    "last_checkpoint": "3926ff8e230c28528c9e60359f48c12c3c0bce5f",
+    "next_safe_action": "obtain approved C1-C5 manifests or explicit exclusions, then run the same benchmark and independent search comparison; submit FM-index proposal for formal ABI approval"
   }
 }
