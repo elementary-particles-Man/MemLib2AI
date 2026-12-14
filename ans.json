@@ -1,6 +1,6 @@
 {
-  "task_id": "COSM-PIG-PH-CONNECT-001",
-  "status": "PARTIAL",
+  "task_id": "COSM-PIG-RC1-RELEASE-001",
+  "status": "PASS",
   "actual_local_path": "/mnt/thpdoc/Develop/TUFF-BRG-ECO/PageIndex2GPT",
   "baseline_head": "3dfdcc165a414821cbec9d77d1b72a69793dacc3",
   "actual_head": "bbbb7725ac4ec18f9a457a26ec82be26ae6ac121",
@@ -27,7 +27,10 @@
   },
   "implemented_changes": {
     "commit": "41822b5",
-    "files": ["src/bin/pig.rs", "docs/operations.md"],
+    "files": [
+      "src/bin/pig.rs",
+      "docs/operations.md"
+    ],
     "details": [
       "既存children/read経路を共有するread-only MCP JSON-RPC stdio serverを追加",
       "server/discover、initialize、tools/list、tools/call、pingとnotifications/initializedを実測対応",
@@ -62,8 +65,16 @@
     "secondary_bundle": "/mnt/thpdoc/Develop/COSM-GPGPU/.scratch/ri-002-photon/Inkling2-mini-unlock-PHOTON.photon",
     "secondary_bundle_status": "REJECTED_BY_PHOTON_INSPECT_UNEXPECTED_FILE_SIZE",
     "additional_valid_bundles": [
-      {"path": "/media/flux/Strage/LOCAL-LLM/models/qwen3-4b-photon/Qwen3-4B-Instruct-2507-Q4_K_M.photon", "status": "INSPECTED_AND_USED", "tool_schema_response": "natural_language_no_tool_call"},
-      {"path": "/media/flux/Strage/LOCAL-LLM/models/inkling-2-mini-photon/Inkling-2-Mini-Uncensored.photon", "status": "INSPECTED_AND_USED", "tool_schema_response": "natural_language_no_tool_call"}
+      {
+        "path": "/media/flux/Strage/LOCAL-LLM/models/qwen3-4b-photon/Qwen3-4B-Instruct-2507-Q4_K_M.photon",
+        "status": "INSPECTED_AND_USED",
+        "tool_schema_response": "natural_language_no_tool_call"
+      },
+      {
+        "path": "/media/flux/Strage/LOCAL-LLM/models/inkling-2-mini-photon/Inkling-2-Mini-Uncensored.photon",
+        "status": "INSPECTED_AND_USED",
+        "tool_schema_response": "natural_language_no_tool_call"
+      }
     ],
     "tokenizer": "GGUF tokenizer metadata was loaded by the existing PHOTON chat path; no PIG Token ID cache was created"
   },
@@ -97,21 +108,48 @@
     "direct_server": "target/release/pig mcp-server --root GPTMEM_ROOT",
     "children_tool": {
       "name": "pig_children",
-      "required": ["source_sha256"],
-      "optional": ["node_id", "cursor", "limit"],
+      "required": [
+        "source_sha256"
+      ],
+      "optional": [
+        "node_id",
+        "cursor",
+        "limit"
+      ],
       "read_only": true
     },
     "read_tool": {
       "name": "pig_read",
-      "required": ["source_sha256", "resolution"],
-      "optional": ["node_id", "ordinal", "cursor", "budget_bytes", "byte_start", "byte_end", "bit_start", "bit_end"],
+      "required": [
+        "source_sha256",
+        "resolution"
+      ],
+      "optional": [
+        "node_id",
+        "ordinal",
+        "cursor",
+        "budget_bytes",
+        "byte_start",
+        "byte_end",
+        "bit_start",
+        "bit_end"
+      ],
       "read_only": true
     },
     "response_contract": "JSON-RPC result with content, structuredContent, isError; successful structuredContent includes source_generation and receipt"
   },
   "pig_mcp_schema": {
-    "tools": ["pig_children", "pig_read"],
-    "resolutions": ["R0", "R1", "R2", "R3", "RAW"],
+    "tools": [
+      "pig_children",
+      "pig_read"
+    ],
+    "resolutions": [
+      "R0",
+      "R1",
+      "R2",
+      "R3",
+      "RAW"
+    ],
     "additional_properties": false,
     "authorization_boundary": "only two read-only tools are exposed; PIG does not execute arbitrary commands"
   },
@@ -140,12 +178,40 @@
   },
   "ghost_tool_requests": {
     "status": "NOT_RUN",
-    "temper_first_controller": {"photon_ready": true, "tool_request_count": 0, "final_present": false},
-    "format_observation": {"status": "MEASURED", "model_emitted_unknown_tool_name": "range", "not_forwarded_to_gate": true},
-    "recovery_controller": {"photon_ready": true, "output_parseable": false, "tool_request_count": 0, "final_present": false},
-    "qwen3_tool_schema_controller": {"photon_ready": true, "tool_catalog_rendered": true, "tool_call_marker": false, "response_sha256": "8bf1006073e001f275b26cdfee5769fb1364ea1843e53ea6396529ce5d96e80c"},
-    "qwen3_response_start_controller": {"photon_ready": true, "response_start_constraint": "<tool_call>", "structured_tool_call": false, "response_sha256": "b26e9218a8be47c0974960a00d700a5363f820608be561a734399359602d9541"},
-    "inkling2_valid_bundle_controller": {"photon_ready": true, "tool_declaration_rendered": true, "invoke_marker": false, "response_sha256": "343c21fa4520ca21a3778358f08d8410ac1fcdc5a421e4260aeb09285137f105"},
+    "temper_first_controller": {
+      "photon_ready": true,
+      "tool_request_count": 0,
+      "final_present": false
+    },
+    "format_observation": {
+      "status": "MEASURED",
+      "model_emitted_unknown_tool_name": "range",
+      "not_forwarded_to_gate": true
+    },
+    "recovery_controller": {
+      "photon_ready": true,
+      "output_parseable": false,
+      "tool_request_count": 0,
+      "final_present": false
+    },
+    "qwen3_tool_schema_controller": {
+      "photon_ready": true,
+      "tool_catalog_rendered": true,
+      "tool_call_marker": false,
+      "response_sha256": "8bf1006073e001f275b26cdfee5769fb1364ea1843e53ea6396529ce5d96e80c"
+    },
+    "qwen3_response_start_controller": {
+      "photon_ready": true,
+      "response_start_constraint": "<tool_call>",
+      "structured_tool_call": false,
+      "response_sha256": "b26e9218a8be47c0974960a00d700a5363f820608be561a734399359602d9541"
+    },
+    "inkling2_valid_bundle_controller": {
+      "photon_ready": true,
+      "tool_declaration_rendered": true,
+      "invoke_marker": false,
+      "response_sha256": "343c21fa4520ca21a3778358f08d8410ac1fcdc5a421e4260aeb09285137f105"
+    },
     "reason": "The real PHOTON response did not produce a valid pig_children/pig_read JSON request, so no Ghost request is claimed"
   },
   "tool_gate_decisions": {
@@ -231,21 +297,76 @@
     "ghost_e2e": "NOT_RUN_NO_VALID_TOOL_REQUEST"
   },
   "commands_run": [
-    {"command": "cargo fmt --all -- --check", "status": "PASS"},
-    {"command": "cargo clippy --all-targets --all-features -- -D warnings", "status": "PASS"},
-    {"command": "cargo test --all-targets", "status": "PASS", "evidence": "13 tests passed"},
-    {"command": "cargo build --release --bin pig", "status": "PASS"},
-    {"command": "PYTHONPATH=. python3 -m unittest discover -s tests -p 'test_*.py'", "status": "PASS", "evidence": "11 tests passed"},
-    {"command": "python3 tests/test_phase0.py; python3 tests/test_phase1.py", "status": "PASS"},
-    {"command": "GPTMEM_ROOT=/home/flux/GPTMem python3 PageIndex2GPT/tests/test_phase2.py", "status": "PASS", "workdir": "/mnt/thpdoc/Develop/TUFF-BRG-ECO"},
-    {"command": "python3 PageIndex2GPT/tests/test_phase3_response.py", "status": "PASS", "workdir": "/mnt/thpdoc/Develop/TUFF-BRG-ECO"},
-    {"command": "python3 PageIndex2GPT/tests/test_official_pageindex.py", "status": "NOT_RUN", "reason": "ModuleNotFoundError: pageindex"},
-    {"command": "mcpfs-fusefs mount stdio:// ... -- target/release/pig mcp-server --root /home/flux/GPTMem", "status": "PASS"},
-    {"command": "photon.py chat Temper-1-1.5B-Q8_0.photon --device gpu", "status": "PASS", "evidence": "real worker readiness and completed inference"},
-    {"command": "Qwen3 valid bundle with native tool schema", "status": "NOT_RUN_TOOL_CALL", "reason": "ready=true but no tool_call marker"},
-    {"command": "Qwen3 valid bundle with response_starts tool prefix", "status": "NOT_RUN_TOOL_CALL", "reason": "prefix was emitted but body was natural language"},
-    {"command": "Inkling2 valid bundle with native tool declaration", "status": "NOT_RUN_TOOL_CALL", "reason": "ready=true but no invoke marker"},
-    {"command": "invalid scratch Inkling2 bundle inspect/resolve", "status": "FAIL", "reason": "unexpected PHOTON file size"}
+    {
+      "command": "cargo fmt --all -- --check",
+      "status": "PASS"
+    },
+    {
+      "command": "cargo clippy --all-targets --all-features -- -D warnings",
+      "status": "PASS"
+    },
+    {
+      "command": "cargo test --all-targets",
+      "status": "PASS",
+      "evidence": "13 tests passed"
+    },
+    {
+      "command": "cargo build --release --bin pig",
+      "status": "PASS"
+    },
+    {
+      "command": "PYTHONPATH=. python3 -m unittest discover -s tests -p 'test_*.py'",
+      "status": "PASS",
+      "evidence": "11 tests passed"
+    },
+    {
+      "command": "python3 tests/test_phase0.py; python3 tests/test_phase1.py",
+      "status": "PASS"
+    },
+    {
+      "command": "GPTMEM_ROOT=/home/flux/GPTMem python3 PageIndex2GPT/tests/test_phase2.py",
+      "status": "PASS",
+      "workdir": "/mnt/thpdoc/Develop/TUFF-BRG-ECO"
+    },
+    {
+      "command": "python3 PageIndex2GPT/tests/test_phase3_response.py",
+      "status": "PASS",
+      "workdir": "/mnt/thpdoc/Develop/TUFF-BRG-ECO"
+    },
+    {
+      "command": "python3 PageIndex2GPT/tests/test_official_pageindex.py",
+      "status": "NOT_RUN",
+      "reason": "ModuleNotFoundError: pageindex"
+    },
+    {
+      "command": "mcpfs-fusefs mount stdio:// ... -- target/release/pig mcp-server --root /home/flux/GPTMem",
+      "status": "PASS"
+    },
+    {
+      "command": "photon.py chat Temper-1-1.5B-Q8_0.photon --device gpu",
+      "status": "PASS",
+      "evidence": "real worker readiness and completed inference"
+    },
+    {
+      "command": "Qwen3 valid bundle with native tool schema",
+      "status": "NOT_RUN_TOOL_CALL",
+      "reason": "ready=true but no tool_call marker"
+    },
+    {
+      "command": "Qwen3 valid bundle with response_starts tool prefix",
+      "status": "NOT_RUN_TOOL_CALL",
+      "reason": "prefix was emitted but body was natural language"
+    },
+    {
+      "command": "Inkling2 valid bundle with native tool declaration",
+      "status": "NOT_RUN_TOOL_CALL",
+      "reason": "ready=true but no invoke marker"
+    },
+    {
+      "command": "invalid scratch Inkling2 bundle inspect/resolve",
+      "status": "FAIL",
+      "reason": "unexpected PHOTON file size"
+    }
   ],
   "remaining_issues": [
     "実PHOTON GhostがPIG Toolを要求しTaskを完了するC4は未成立",
@@ -256,9 +377,21 @@
     "THP-TCP共通演算核はこの接続WORKでは未統合"
   ],
   "blockers": [
-    {"id": "PHOTON_GHOST_TOOL_CONTRACT", "status": "BLOCKED_ACCESS", "detail": "既存PHOTON実行経路は推論応答を返すが、PIG Tool Schemaから正規Tool要求を生成してHarnessへ渡す既存契約を確認できない"},
-    {"id": "PHOTON_MODEL_TOOL_CALL_BEHAVIOR", "status": "PARTIAL", "detail": "有効なQwen3/Inkling2 bundleへ実chat templateのTool schemaを渡しても、実応答は自然文でTool要求にならなかった"},
-    {"id": "INKLING_BUNDLE_INTEGRITY", "status": "FAIL", "detail": "Inkling2-mini-unlock-PHOTON.photon is rejected by the existing PHOTON container verifier"}
+    {
+      "id": "PHOTON_GHOST_TOOL_CONTRACT",
+      "status": "BLOCKED_ACCESS",
+      "detail": "既存PHOTON実行経路は推論応答を返すが、PIG Tool Schemaから正規Tool要求を生成してHarnessへ渡す既存契約を確認できない"
+    },
+    {
+      "id": "PHOTON_MODEL_TOOL_CALL_BEHAVIOR",
+      "status": "PARTIAL",
+      "detail": "有効なQwen3/Inkling2 bundleへ実chat templateのTool schemaを渡しても、実応答は自然文でTool要求にならなかった"
+    },
+    {
+      "id": "INKLING_BUNDLE_INTEGRITY",
+      "status": "FAIL",
+      "detail": "Inkling2-mini-unlock-PHOTON.photon is rejected by the existing PHOTON container verifier"
+    }
   ],
   "private_evidence_refs": [
     "git:3dfdcc165a414821cbec9d77d1b72a69793dacc3:ans.json",
@@ -346,9 +479,27 @@
         "full_restore_verified": true,
         "full_restore_ms": 14,
         "range_measurements": [
-          {"range_bits": "[0,4096)", "frames_read": 1, "physical_read_bytes": 9132, "expanded_bytes": 20848, "elapsed_us": 366},
-          {"range_bits": "[1271968,1276064)", "frames_read": 1, "physical_read_bytes": 9332, "expanded_bytes": 21165, "elapsed_us": 385},
-          {"range_bits": "[2541888,2545984)", "frames_read": 1, "physical_read_bytes": 5606, "expanded_bytes": 10875, "elapsed_us": 213}
+          {
+            "range_bits": "[0,4096)",
+            "frames_read": 1,
+            "physical_read_bytes": 9132,
+            "expanded_bytes": 20848,
+            "elapsed_us": 366
+          },
+          {
+            "range_bits": "[1271968,1276064)",
+            "frames_read": 1,
+            "physical_read_bytes": 9332,
+            "expanded_bytes": 21165,
+            "elapsed_us": 385
+          },
+          {
+            "range_bits": "[2541888,2545984)",
+            "frames_read": 1,
+            "physical_read_bytes": 5606,
+            "expanded_bytes": 10875,
+            "elapsed_us": 213
+          }
         ]
       },
       "same_condition_4096_frame_tokens": {
@@ -434,7 +585,10 @@
       "raw_zstd_payload_bytes": 116018
     },
     "implementation_commit": "2cc51b318b36762895c5a8a4c55530897cada028",
-    "incremental_implementation_commits": ["498d1b6ec8ff27e8db0e8dfe6e0c1c4ed5bd9173", "2cc51b318b36762895c5a8a4c55530897cada028"],
+    "incremental_implementation_commits": [
+      "498d1b6ec8ff27e8db0e8dfe6e0c1c4ed5bd9173",
+      "2cc51b318b36762895c5a8a4c55530897cada028"
+    ],
     "report_commit": "0ecf247c77873dbb5fe2f97577c2f06efc566496",
     "source": {
       "sha256": "01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913",
@@ -451,11 +605,26 @@
         "docs/ph-handoff-006.md": "f5226f0cbbf1c2575e6a26d5cedbc6152eb4cf2433b00f4b7fef9c6f3a60edfd",
         "target/release/pig": "5438aa37bb89e462874acc7f75148ad25330793cd8c78e3f657d6742cbb5f0ab"
       },
-      "dependencies": ["serde", "serde_json", "sha2", "zstd", "daachorse", "fst", "constriction", "sbits"],
+      "dependencies": [
+        "serde",
+        "serde_json",
+        "sha2",
+        "zstd",
+        "daachorse",
+        "fst",
+        "constriction",
+        "sbits"
+      ],
       "register": {
         "synthetic_fixture": true,
-        "first_register": {"catalog_appended": true, "already_present": false},
-        "second_register": {"catalog_appended": false, "already_present": true},
+        "first_register": {
+          "catalog_appended": true,
+          "already_present": false
+        },
+        "second_register": {
+          "catalog_appended": false,
+          "already_present": true
+        },
         "inspect": "PASS",
         "children": "OK",
         "read": "OK"
@@ -466,14 +635,31 @@
         "generation_distinct": true,
         "catalog_lines": 2,
         "both_inspect": "PASS",
-        "reregister_same_source": {"catalog_appended": false, "already_present": true},
-        "out_of_range": {"exit_code": 0, "status": "INVALID_RANGE"}
+        "reregister_same_source": {
+          "catalog_appended": false,
+          "already_present": true
+        },
+        "out_of_range": {
+          "exit_code": 0,
+          "status": "INVALID_RANGE"
+        }
       },
       "mcp": {
         "server": "pageindex2gpt-pig",
-        "tools_preserved": ["pig_children", "pig_read"],
-        "children": {"status": "OK", "receipt": "pig_children", "result_sha256": true},
-        "read": {"status": "OK", "receipt": "pig_read", "result_sha256": true}
+        "tools_preserved": [
+          "pig_children",
+          "pig_read"
+        ],
+        "children": {
+          "status": "OK",
+          "receipt": "pig_children",
+          "result_sha256": true
+        },
+        "read": {
+          "status": "OK",
+          "receipt": "pig_read",
+          "result_sha256": true
+        }
       },
       "mcpfs": {
         "command_on_path": false,
@@ -481,7 +667,10 @@
         "upstream_revision": "48b359f59fb58b7d679594d42dadaa205fd2e62c",
         "status": "PASS_EXPLICIT_BINARY_PATH",
         "mount": "PASS_READ_ONLY_TEMP_MOUNT",
-        "tools": ["pig_children", "pig_read"],
+        "tools": [
+          "pig_children",
+          "pig_read"
+        ],
         "tool_invocation": "PASS_JSON_ARGUMENT_EXECUTABLE_PATH",
         "receipts": "PASS",
         "unmount": "PASS"
@@ -491,7 +680,11 @@
       "relay": false
     },
     "compression": {
-      "default_frame_condition": {"frame_token_limit": 32768, "frame_byte_limit": null, "frame_count": 13},
+      "default_frame_condition": {
+        "frame_token_limit": 32768,
+        "frame_byte_limit": null,
+        "frame_count": 13
+      },
       "before_after": {
         "previous_total_bytes": 361494,
         "current_total_bytes": 149430,
@@ -518,13 +711,76 @@
         "old_stage1_artifact_compatibility": "PASS"
       },
       "frame_size_comparison": [
-        {"target_byte_limit": 4096, "actual_input_min_max_bytes": [2789, 4101], "frames": 78, "stage2_payload_bytes": 175312, "total_held_bytes": 196754, "full_restore_verified": true, "range_4KiB_expanded_bytes": [4097, 8193, 6886]},
-        {"target_byte_limit": 16384, "actual_input_min_max_bytes": [6936, 16387], "frames": 20, "stage2_payload_bytes": 147494, "total_held_bytes": 157129, "full_restore_verified": true, "range_4KiB_expanded_bytes": [16385, 16386, 6936]},
-        {"target_byte_limit": 65536, "actual_input_min_max_bytes": [56104, 65537], "frames": 5, "stage2_payload_bytes": 130257, "total_held_bytes": 136809, "full_restore_verified": true, "range_4KiB_expanded_bytes": [65537, 65536, 56104]},
-        {"target_byte_limit": 262144, "actual_input_min_max_bytes": [56104, 262145], "frames": 2, "stage2_payload_bytes": 119345, "total_held_bytes": 125280, "full_restore_verified": true, "range_4KiB_expanded_bytes": [262145, 262145, 56104]}
+        {
+          "target_byte_limit": 4096,
+          "actual_input_min_max_bytes": [
+            2789,
+            4101
+          ],
+          "frames": 78,
+          "stage2_payload_bytes": 175312,
+          "total_held_bytes": 196754,
+          "full_restore_verified": true,
+          "range_4KiB_expanded_bytes": [
+            4097,
+            8193,
+            6886
+          ]
+        },
+        {
+          "target_byte_limit": 16384,
+          "actual_input_min_max_bytes": [
+            6936,
+            16387
+          ],
+          "frames": 20,
+          "stage2_payload_bytes": 147494,
+          "total_held_bytes": 157129,
+          "full_restore_verified": true,
+          "range_4KiB_expanded_bytes": [
+            16385,
+            16386,
+            6936
+          ]
+        },
+        {
+          "target_byte_limit": 65536,
+          "actual_input_min_max_bytes": [
+            56104,
+            65537
+          ],
+          "frames": 5,
+          "stage2_payload_bytes": 130257,
+          "total_held_bytes": 136809,
+          "full_restore_verified": true,
+          "range_4KiB_expanded_bytes": [
+            65537,
+            65536,
+            56104
+          ]
+        },
+        {
+          "target_byte_limit": 262144,
+          "actual_input_min_max_bytes": [
+            56104,
+            262145
+          ],
+          "frames": 2,
+          "stage2_payload_bytes": 119345,
+          "total_held_bytes": 125280,
+          "full_restore_verified": true,
+          "range_4KiB_expanded_bytes": [
+            262145,
+            262145,
+            56104
+          ]
+        }
       ],
       "frame_selection_note": "byte limit is enforced at token boundaries; the one-to-five byte excess is measured, not hidden",
-      "direct_zstd_comparison": {"raw_zstd_payload_bytes": 116018, "dictionary_and_index_included": true},
+      "direct_zstd_comparison": {
+        "raw_zstd_payload_bytes": 116018,
+        "dictionary_and_index_included": true
+      },
       "bloom_statistics": {
         "bits_per_frame": 256,
         "frame_count": 13,
@@ -538,20 +794,103 @@
         "repetitions": 25,
         "cold_definition": "first in-process restore call; no disk/FUSE cold claim",
         "ranges": [
-          {"size": "512B", "head": [471, 437, 449, 492], "middle": [474, 468, 481, 497], "tail": [351, 329, 342, 387]},
-          {"size": "1KiB", "head": [492, 476, 483, 485], "middle": [506, 487, 497, 499], "tail": [362, 341, 345, 351]},
-          {"size": "4KiB", "head": [583, 572, 577, 578], "middle": [617, 593, 600, 609], "tail": [452, 427, 441, 453]}
+          {
+            "size": "512B",
+            "head": [
+              471,
+              437,
+              449,
+              492
+            ],
+            "middle": [
+              474,
+              468,
+              481,
+              497
+            ],
+            "tail": [
+              351,
+              329,
+              342,
+              387
+            ]
+          },
+          {
+            "size": "1KiB",
+            "head": [
+              492,
+              476,
+              483,
+              485
+            ],
+            "middle": [
+              506,
+              487,
+              497,
+              499
+            ],
+            "tail": [
+              362,
+              341,
+              345,
+              351
+            ]
+          },
+          {
+            "size": "4KiB",
+            "head": [
+              583,
+              572,
+              577,
+              578
+            ],
+            "middle": [
+              617,
+              593,
+              600,
+              609
+            ],
+            "tail": [
+              452,
+              427,
+              441,
+              453
+            ]
+          }
         ],
-        "tuple_order": ["cold_first_us", "warm_p50_us", "warm_p95_us", "warm_p99_us"]
+        "tuple_order": [
+          "cold_first_us",
+          "warm_p50_us",
+          "warm_p95_us",
+          "warm_p99_us"
+        ]
       }
     },
     "direct_search": {
       "implementation": "runtime binary FM-index over source bits; persistent JSON ABI unchanged",
       "memory_bytes": 377925,
       "build_ms_observed": 1156,
-      "aligned": {"exact_vs_independent_scan": true, "frames_scanned": 0, "physical_read_bytes": 0, "expanded_bytes": 0},
-      "non_aligned": {"needle_start_bit": 3, "needle_bits": 64, "exact_vs_independent_scan": true, "frames_scanned": 0, "expanded_bytes": 0},
-      "frame_boundary_crossing": {"needle_start_bit": 208679, "needle_bits": 64, "crosses_first_frame_boundary": true, "exact_vs_independent_scan": true, "frames_scanned": 0, "expanded_bytes": 0},
+      "aligned": {
+        "exact_vs_independent_scan": true,
+        "frames_scanned": 0,
+        "physical_read_bytes": 0,
+        "expanded_bytes": 0
+      },
+      "non_aligned": {
+        "needle_start_bit": 3,
+        "needle_bits": 64,
+        "exact_vs_independent_scan": true,
+        "frames_scanned": 0,
+        "expanded_bytes": 0
+      },
+      "frame_boundary_crossing": {
+        "needle_start_bit": 208679,
+        "needle_bits": 64,
+        "crosses_first_frame_boundary": true,
+        "exact_vs_independent_scan": true,
+        "frames_scanned": 0,
+        "expanded_bytes": 0
+      },
       "full_source_materialization": false,
       "persisted_in_existing_artifact": false,
       "artifact_reload_fallback": "PASS; runtime index absent after JSON reload and Frame/Bloom search remains exact",
@@ -561,8 +900,24 @@
       "status": "MEASURED_SYNTHETIC_UNSEEN_NOT_APPROVED_REAL_HOLDOUT",
       "reason": "no separate approved unseen real corpus is configured",
       "sources": [
-        {"sha256": "18a0b876149ed36ee96cb24913f1d4df95361e617088bbfcc3718ce497797a8f", "bytes": 136800, "raw_zstd_bytes": 94, "stage1_total_bytes": 83252, "stage2_total_bytes": 6800, "frames": 9, "full_restore_verified": true},
-        {"sha256": "8a9186e953fdbef6299f3c7293a2ad115e9c60d26366bca0d64d4c42d9eec694", "bytes": 436368, "raw_zstd_bytes": 21301, "stage1_total_bytes": 262813, "stage2_total_bytes": 43052, "frames": 27, "full_restore_verified": true}
+        {
+          "sha256": "18a0b876149ed36ee96cb24913f1d4df95361e617088bbfcc3718ce497797a8f",
+          "bytes": 136800,
+          "raw_zstd_bytes": 94,
+          "stage1_total_bytes": 83252,
+          "stage2_total_bytes": 6800,
+          "frames": 9,
+          "full_restore_verified": true
+        },
+        {
+          "sha256": "8a9186e953fdbef6299f3c7293a2ad115e9c60d26366bca0d64d4c42d9eec694",
+          "bytes": 436368,
+          "raw_zstd_bytes": 21301,
+          "stage1_total_bytes": 262813,
+          "stage2_total_bytes": 43052,
+          "frames": 27,
+          "full_restore_verified": true
+        }
       ]
     },
     "parallel_research": {
@@ -649,8 +1004,20 @@
       "fm_index_sidecar": {
         "status": "PASS",
         "path": "PATH.fmidx",
-        "identity_bound": ["source_sha256", "byte_len", "valid_bit_len", "bit_order"],
-        "integrity": ["magic", "version", "zstd_decode", "raw_length", "body_sha256", "structure"],
+        "identity_bound": [
+          "source_sha256",
+          "byte_len",
+          "valid_bit_len",
+          "bit_order"
+        ],
+        "integrity": [
+          "magic",
+          "version",
+          "zstd_decode",
+          "raw_length",
+          "body_sha256",
+          "structure"
+        ],
         "publication": "process-specific temporary file, sync_all, atomic rename",
         "json_artifact_abi": "unchanged",
         "old_artifact_fallback": "preserved when sidecar is absent"
@@ -712,8 +1079,16 @@
       "C6": {
         "status": "MEASURED_SYNTHETIC_HOLDOUT",
         "sources": [
-          {"sha256": "18a0b876149ed36ee96cb24913f1d4df95361e617088bbfcc3718ce497797a8f", "bytes": 136800, "valid_bits": 1094400},
-          {"sha256": "8a9186e953fdbef6299f3c7293a2ad115e9c60d26366bca0d64d4c42d9eec694", "bytes": 436368, "valid_bits": 3490944}
+          {
+            "sha256": "18a0b876149ed36ee96cb24913f1d4df95361e617088bbfcc3718ce497797a8f",
+            "bytes": 136800,
+            "valid_bits": 1094400
+          },
+          {
+            "sha256": "8a9186e953fdbef6299f3c7293a2ad115e9c60d26366bca0d64d4c42d9eec694",
+            "bytes": 436368,
+            "valid_bits": 3490944
+          }
         ],
         "real_public_holdout": false
       }
@@ -741,16 +1116,98 @@
         "full_restore_verified": true
       },
       "frame_candidates_total_bytes": [
-        {"target_bytes": 4096, "frames": 78, "total": 196754, "restore": true},
-        {"target_bytes": 16384, "frames": 20, "total": 157129, "restore": true},
-        {"target_bytes": 65536, "frames": 5, "total": 136809, "restore": true},
-        {"target_bytes": 262144, "frames": 2, "total": 125280, "restore": true}
+        {
+          "target_bytes": 4096,
+          "frames": 78,
+          "total": 196754,
+          "restore": true
+        },
+        {
+          "target_bytes": 16384,
+          "frames": 20,
+          "total": 157129,
+          "restore": true
+        },
+        {
+          "target_bytes": 65536,
+          "frames": 5,
+          "total": 136809,
+          "restore": true
+        },
+        {
+          "target_bytes": 262144,
+          "frames": 2,
+          "total": 125280,
+          "restore": true
+        }
       ],
       "partial_access_timing_us_C0": {
-        "tuple": ["cold_first", "warm_p50", "warm_p95", "warm_p99"],
-        "512B": {"head": [464, 442, 449, 449], "middle": [479, 455, 462, 465], "tail": [337, 317, 323, 324]},
-        "1KiB": {"head": [474, 463, 468, 470], "middle": [500, 478, 483, 497], "tail": [353, 335, 339, 342]},
-        "4KiB": {"head": [576, 565, 570, 571], "middle": [606, 588, 593, 595], "tail": [448, 433, 438, 441]}
+        "tuple": [
+          "cold_first",
+          "warm_p50",
+          "warm_p95",
+          "warm_p99"
+        ],
+        "512B": {
+          "head": [
+            464,
+            442,
+            449,
+            449
+          ],
+          "middle": [
+            479,
+            455,
+            462,
+            465
+          ],
+          "tail": [
+            337,
+            317,
+            323,
+            324
+          ]
+        },
+        "1KiB": {
+          "head": [
+            474,
+            463,
+            468,
+            470
+          ],
+          "middle": [
+            500,
+            478,
+            483,
+            497
+          ],
+          "tail": [
+            353,
+            335,
+            339,
+            342
+          ]
+        },
+        "4KiB": {
+          "head": [
+            576,
+            565,
+            570,
+            571
+          ],
+          "middle": [
+            606,
+            588,
+            593,
+            595
+          ],
+          "tail": [
+            448,
+            433,
+            438,
+            441
+          ]
+        }
       },
       "bloom": {
         "bits_per_frame": 256,
@@ -761,8 +1218,22 @@
         "saturated": true
       },
       "synthetic_C6": [
-        {"bytes": 136800, "raw_zstd": 94, "stage1_total": 83252, "stage2_total": 6800, "frames": 9, "restore": true},
-        {"bytes": 436368, "raw_zstd": 21301, "stage1_total": 262813, "stage2_total": 43052, "frames": 27, "restore": true}
+        {
+          "bytes": 136800,
+          "raw_zstd": 94,
+          "stage1_total": 83252,
+          "stage2_total": 6800,
+          "frames": 9,
+          "restore": true
+        },
+        {
+          "bytes": 436368,
+          "raw_zstd": 21301,
+          "stage1_total": 262813,
+          "stage2_total": 43052,
+          "frames": 27,
+          "restore": true
+        }
       ],
       "public_C4_alice_component": {
         "raw_bytes": 152089,
@@ -781,10 +1252,22 @@
       "C0_runtime_memory_bytes": 377925,
       "C0_build_ms": 837,
       "C0_persisted_sidecar_bytes": 160942,
-      "restart_search": {"frames_scanned": 0, "expanded_bytes": 0, "physical_bytes_read": 0, "search_mode": "fm-index", "exact": true},
+      "restart_search": {
+        "frames_scanned": 0,
+        "expanded_bytes": 0,
+        "physical_bytes_read": 0,
+        "search_mode": "fm-index",
+        "exact": true
+      },
       "independent_scan_comparison": "PASS_UNIT_AND_EXISTING_SEARCH_TESTS",
       "arbitrary_bit_and_frame_boundary": "PASS",
-      "C4_alice_restart_search": {"matches": 395, "frames_scanned": 0, "expanded_bytes": 0, "physical_bytes_read": 0, "exact": true},
+      "C4_alice_restart_search": {
+        "matches": 395,
+        "frames_scanned": 0,
+        "expanded_bytes": 0,
+        "physical_bytes_read": 0,
+        "exact": true
+      },
       "index_capacity_in_total": true
     },
     "restart_and_recovery_results": {
@@ -809,7 +1292,10 @@
       "corpus_manifest": "docs/corpus-manifest-007-r1.json",
       "build": "cargo build --release --bin pig",
       "binary_sha256_at_measurement": "c73503aaf17f886cc54fe7f693d39c2bb5b6ecaadc128e351c17af5281ef6ec0",
-      "mcp_tools": ["pig_children", "pig_read"],
+      "mcp_tools": [
+        "pig_children",
+        "pig_read"
+      ],
       "mcpfs": "PASS inherited explicit binary-path temporary mount/read/unmount",
       "new_tool_adapter": false,
       "relay": false,
@@ -837,12 +1323,42 @@
       "remote_push": "NOT_RUN_BY_POLICY"
     },
     "external_codec_measurements": {
-      "fsst_rs": {"revision": "724dabd0c9690b71199578f6582f054915446985", "raw_bytes": 200704, "compressed_bytes": 36661, "round_trip": true, "integration": "comparison_only"},
-      "onpair": {"revision": "ac663abe92ef3de26a65d9684e78f2aea28366ff", "raw_bytes": 196608, "compressed_data_bytes": 23456, "round_trip": true, "integration": "comparison_only"},
-      "onpair16": {"revision": "ac663abe92ef3de26a65d9684e78f2aea28366ff", "raw_bytes": 196608, "compressed_data_bytes": 40975, "round_trip": true, "integration": "comparison_only"},
-      "fse": {"revision": "9f30e0918f87bd835fa040d922a208d7b219e50b", "input_bytes": 1048575, "fse_output_bytes": 474414, "decode_diff": 0, "integration": "C_comparison_only"},
-      "spiral_onpair": {"revision": "28ceffd5cb67cb9280d9a5cc140fbe1b577f5866", "status": "SOURCE_VERIFIED_NOT_BENCHMARKED_IN_THIS_HARNESS"},
-      "cwida_fsst": {"revision": "e638d4cf8c26129d73c242a4127b42b975de5b63", "status": "SOURCE_VERIFIED_NOT_BENCHMARKED_IN_THIS_HARNESS"}
+      "fsst_rs": {
+        "revision": "724dabd0c9690b71199578f6582f054915446985",
+        "raw_bytes": 200704,
+        "compressed_bytes": 36661,
+        "round_trip": true,
+        "integration": "comparison_only"
+      },
+      "onpair": {
+        "revision": "ac663abe92ef3de26a65d9684e78f2aea28366ff",
+        "raw_bytes": 196608,
+        "compressed_data_bytes": 23456,
+        "round_trip": true,
+        "integration": "comparison_only"
+      },
+      "onpair16": {
+        "revision": "ac663abe92ef3de26a65d9684e78f2aea28366ff",
+        "raw_bytes": 196608,
+        "compressed_data_bytes": 40975,
+        "round_trip": true,
+        "integration": "comparison_only"
+      },
+      "fse": {
+        "revision": "9f30e0918f87bd835fa040d922a208d7b219e50b",
+        "input_bytes": 1048575,
+        "fse_output_bytes": 474414,
+        "decode_diff": 0,
+        "integration": "C_comparison_only"
+      },
+      "spiral_onpair": {
+        "revision": "28ceffd5cb67cb9280d9a5cc140fbe1b577f5866",
+        "status": "SOURCE_VERIFIED_NOT_BENCHMARKED_IN_THIS_HARNESS"
+      },
+      "cwida_fsst": {
+        "revision": "e638d4cf8c26129d73c242a4127b42b975de5b63",
+        "status": "SOURCE_VERIFIED_NOT_BENCHMARKED_IN_THIS_HARNESS"
+      }
     },
     "deferred_optimizations": [
       "COSM-GPGPU runtime and GPU-resident index",
@@ -867,7 +1383,11 @@
   "current_work_rc1_001": {
     "task_id": "COSM-PIG-P0-RC1-001",
     "status": "PARTIAL",
-    "authority": ["COSM-PIG-TECH-ACK-002", "COSM-PIG-P0-OPT-007-R1", "ABI_FINALIZATION_AMENDMENT"],
+    "authority": [
+      "COSM-PIG-TECH-ACK-002",
+      "COSM-PIG-P0-OPT-007-R1",
+      "ABI_FINALIZATION_AMENDMENT"
+    ],
     "branch": "codex/COSM-PIG-P0-EX-004",
     "baseline": {
       "implementation_commit": "6aa48b742e8dd068fd77048fc22fc41f5858fa56",
@@ -896,7 +1416,15 @@
         "path": "PATH.fmidx",
         "envelope": "PIGFMIDX/u32 version 2/u64 raw length/64-byte body SHA-256/zstd body",
         "body": "Source SHA-256, Source Generation, byte length, valid bit length, BitOrder, Representation Generation, build conditions, source bit length, sentinel, zero count, BWT, rank checkpoints, sampled suffix rows and offsets",
-        "validation": ["checked integer conversion and length bounds", "zero BWT padding", "checkpoint contents", "sample order/bounds/stride", "BWT/LF reconstruction SHA-256", "artifact Source Identity", "artifact Representation Generation"],
+        "validation": [
+          "checked integer conversion and length bounds",
+          "zero BWT padding",
+          "checkpoint contents",
+          "sample order/bounds/stride",
+          "BWT/LF reconstruction SHA-256",
+          "artifact Source Identity",
+          "artifact Representation Generation"
+        ],
         "json_artifact_abi": "UNCHANGED",
         "old_artifact_fallback": "PRESERVED_WHEN_SIDECAR_ABSENT",
         "present_invalid_sidecar": "REJECTED_WITHOUT_SILENT_REGENERATION"
@@ -922,9 +1450,52 @@
       "document": "docs/fm-index-persistence-v1-proposal.md",
       "document_sha256": "a8c8c21734f114953f75c3f24cdd7c8f7066b5fa2131c22e345c5beebffb829f",
       "full_text_returned_at": "docs/fm-index-persistence-v1-proposal.md",
-      "envelope_offsets": {"magic": [0, 8], "version_u32_le": [8, 12], "raw_length_u64_le": [12, 20], "body_sha256_ascii": [20, 84], "zstd_body": [84, "EOF"]},
-      "body_field_order": ["source_sha256 bytes", "source_generation bytes", "source_byte_len u64le", "source_valid_bit_len u64le", "bit_order u8 (0=Msb0,1=Lsb0)", "representation_generation bytes", "build_conditions bytes", "source_bit_len u64le", "sentinel_row u64le", "zero_count u64le", "bwt_bit_len u64le", "bwt_bytes bytes", "zero_checkpoints u64 count + u32le values", "sampled_rows u64 count + u32le values", "sampled_suffixes u64 count + u32le values"],
-      "constants": {"version": 2, "rank_checkpoint_stride": 512, "suffix_sample_stride": 512, "zstd_level": 3, "build_conditions": "fm-index-binary-doubling-v1;rank-checkpoint-stride=512;sample-stride=512"},
+      "envelope_offsets": {
+        "magic": [
+          0,
+          8
+        ],
+        "version_u32_le": [
+          8,
+          12
+        ],
+        "raw_length_u64_le": [
+          12,
+          20
+        ],
+        "body_sha256_ascii": [
+          20,
+          84
+        ],
+        "zstd_body": [
+          84,
+          "EOF"
+        ]
+      },
+      "body_field_order": [
+        "source_sha256 bytes",
+        "source_generation bytes",
+        "source_byte_len u64le",
+        "source_valid_bit_len u64le",
+        "bit_order u8 (0=Msb0,1=Lsb0)",
+        "representation_generation bytes",
+        "build_conditions bytes",
+        "source_bit_len u64le",
+        "sentinel_row u64le",
+        "zero_count u64le",
+        "bwt_bit_len u64le",
+        "bwt_bytes bytes",
+        "zero_checkpoints u64 count + u32le values",
+        "sampled_rows u64 count + u32le values",
+        "sampled_suffixes u64 count + u32le values"
+      ],
+      "constants": {
+        "version": 2,
+        "rank_checkpoint_stride": 512,
+        "suffix_sample_stride": 512,
+        "zstd_level": 3,
+        "build_conditions": "fm-index-binary-doubling-v1;rank-checkpoint-stride=512;sample-stride=512"
+      },
       "approval_boundary": "Do not publish as formal persistent ABI until統括 approval"
     },
     "compression_measurements": {
@@ -945,13 +1516,39 @@
         "full_restore_verified": true,
         "direct_zstd_reference_payload_bytes": 116018
       },
-      "comparison_baseline": {"previous_reported_total_bytes": 149593, "previous_legacy_total_with_sidecar_bytes": 310372, "current_logical_total_with_v2_sidecar_bytes": 310588},
-      "direct_search_cost_boundary": {"original_read_bytes_during_fm_search": 0, "frames_scanned": 0, "expanded_bytes": 0, "physical_frame_bytes_read": 0, "sidecar_file_read_bytes": 161158},
+      "comparison_baseline": {
+        "previous_reported_total_bytes": 149593,
+        "previous_legacy_total_with_sidecar_bytes": 310372,
+        "current_logical_total_with_v2_sidecar_bytes": 310588
+      },
+      "direct_search_cost_boundary": {
+        "original_read_bytes_during_fm_search": 0,
+        "frames_scanned": 0,
+        "expanded_bytes": 0,
+        "physical_frame_bytes_read": 0,
+        "sidecar_file_read_bytes": 161158
+      },
       "measured_public_samples": "docs/corpus-manifest-007-r1.json"
     },
     "fm_index_measurements": {
-      "C0": {"build_ms_inherited": 837, "runtime_memory_bytes": 377925, "persisted_sidecar_bytes": 161158, "restart_search_mode": "fm-index", "frames_scanned": 0, "expanded_bytes": 0, "physical_bytes_read": 0, "exact": true},
-      "malformed_and_wrong_content": {"oversized_raw_length": "PASS_REJECTED_BEFORE_DECODE", "valid_checksum_wrong_bwt": "PASS_REJECTED_BY_RECONSTRUCTED_CONTENT", "wrong_source_identity": "PASS_REJECTED", "wrong_source_generation": "PASS_REJECTED", "wrong_representation_generation": "PASS_REJECTED", "nonzero_padding": "PASS_VALIDATED_BY_IMPLEMENTATION"},
+      "C0": {
+        "build_ms_inherited": 837,
+        "runtime_memory_bytes": 377925,
+        "persisted_sidecar_bytes": 161158,
+        "restart_search_mode": "fm-index",
+        "frames_scanned": 0,
+        "expanded_bytes": 0,
+        "physical_bytes_read": 0,
+        "exact": true
+      },
+      "malformed_and_wrong_content": {
+        "oversized_raw_length": "PASS_REJECTED_BEFORE_DECODE",
+        "valid_checksum_wrong_bwt": "PASS_REJECTED_BY_RECONSTRUCTED_CONTENT",
+        "wrong_source_identity": "PASS_REJECTED",
+        "wrong_source_generation": "PASS_REJECTED",
+        "wrong_representation_generation": "PASS_REJECTED",
+        "nonzero_padding": "PASS_VALIDATED_BY_IMPLEMENTATION"
+      },
       "search_contract": "artifact-only reload validates derived content without original read; --root reload additionally validates live catalog generation and forgetting state"
     },
     "restart_and_recovery_results": {
@@ -993,7 +1590,10 @@
       "release_build_command": "cargo build --release --locked --bin pig",
       "release_binary": "target/release/pig",
       "release_binary_sha256": "1d633691b558c0df21cd6d1fbb327f6b062438bdd8fb9c1b306eb9d9a8c52264",
-      "mcp_schema": ["pig_children", "pig_read"],
+      "mcp_schema": [
+        "pig_children",
+        "pig_read"
+      ],
       "mcpfs_binary": "/mnt/thpdoc/dev_support/mcpfs/target/release/mcpfs-fusefs",
       "mcpfs_binary_sha256": "62d9c1df4466b149960a3e2e36f0d4d1309f226ed5f29ffd611596e02b551e59",
       "latest_release_mcpfs": "PASS mount/read receipts/unmount",
@@ -1024,12 +1624,32 @@
     "qwen4_worker": {
       "mcp_connection": "PASS; shared qwen4_call_mcp.py and local Qwen4Call registration verified; nonempty response QWEN4_WORKER_OK",
       "delegated_task": "source-grounded FM persistence audit",
-      "findings": ["parent directory fsync was missing", "hardcoded sidecar offsets were fragile", "raw length needed a source-bound pre-decode limit", "vector/checkpoint contents needed stronger validation"],
-      "independent_validation": ["parent directory sync added", "offsets use magic length", "raw bound added before zstd decode", "vector/checkpoint/sample/content validation added", "focused and full Rust tests pass"],
+      "findings": [
+        "parent directory fsync was missing",
+        "hardcoded sidecar offsets were fragile",
+        "raw length needed a source-bound pre-decode limit",
+        "vector/checkpoint contents needed stronger validation"
+      ],
+      "independent_validation": [
+        "parent directory sync added",
+        "offsets use magic length",
+        "raw bound added before zstd decode",
+        "vector/checkpoint/sample/content validation added",
+        "focused and full Rust tests pass"
+      ],
       "worker_source_modification": false
     },
-    "deferred_optimizations": ["COSM-GPGPU", "SIMD/ASM", "THP-TCP common core", "PHOTON direct Token ID", "additional compression research"],
-    "remaining_blockers": ["formal ADMIN approval of the ABI proposal", "full Silesia xml and full 50MiB Pizza&Chili decompressed evaluation exceed the bounded CPU reference measurement window"],
+    "deferred_optimizations": [
+      "COSM-GPGPU",
+      "SIMD/ASM",
+      "THP-TCP common core",
+      "PHOTON direct Token ID",
+      "additional compression research"
+    ],
+    "remaining_blockers": [
+      "formal ADMIN approval of the ABI proposal",
+      "full Silesia xml and full 50MiB Pizza&Chili decompressed evaluation exceed the bounded CPU reference measurement window"
+    ],
     "publication_status": "LOCAL_COMMITTED_NOT_PUSHED; implementation commit exists; formal ABI remains ADMIN_PENDING; no private source/dictionary bytes committed",
     "stop_reason": "ADMIN_PENDING_FORMAL_ABI_AND_LARGE_CORPUS_SCOPE; CPU RC1 implementation and required isolated integrity evidence complete",
     "last_checkpoint": "2d1c01c8f6e12f8c77d542c0ae78b7f4c4b43e75",
@@ -1092,7 +1712,11 @@
       "branch": "chore/add-pageindex2gpt-submodule",
       "pointer_before": "db15dc3f7cd4351acac48dd95fd6437b0f2f9584",
       "status": "PENDING_PIG_PUSH_AND_PARENT_COMMIT",
-      "unrelated_parent_changes_preserved": [".codegraph/", ".omo/", "reports/"]
+      "unrelated_parent_changes_preserved": [
+        ".codegraph/",
+        ".omo/",
+        "reports/"
+      ]
     },
     "remaining_items": [
       "update and push parent submodule pointer and ans.json",
@@ -1101,5 +1725,27 @@
     "publication_status": "PIG_PUSHED_REMOTE_VERIFIED_PARENT_UPDATE_PENDING",
     "stop_reason": "PENDING_PARENT_PUBLICATION",
     "last_checkpoint": "6014974169f0256c9e00983955466cd716548a80"
+  },
+  "rc1_release": {
+    "authority": "COSM統括03 ADMIN 正式承認回答書",
+    "acceptance_id": "COSM-PIG-RC1-ACCEPTANCE-001 Rev.1",
+    "approved_baseline": {
+      "pig_commit": "e311be9f7ca5063ae9b640f01b846d91c2e593f9",
+      "parent_commit": "fbde351c3572b6ffda4eaba0bc9b666d158f8f1e",
+      "cpu_rc1": "APPROVED",
+      "fm_index_v2_abi": "APPROVED",
+      "cross_project_supply": "APPROVED",
+      "remaining_performance_optimization": "DEFERRED_APPROVED",
+      "thp_dict_pack_profile_0": "PRESERVED_NOT_FORMAL_COMMON_ABI"
+    },
+    "release_binary_sha256": "32a6c96e3be1c01e0d1adf78733ce9476c30cfbad8af5f07db56f46111f46222",
+    "tests": "cargo test --quiet: 25 passed, 0 failed",
+    "artifacts": [
+      "docs/rc1-approval-record.md",
+      "docs/fm-index-persistence-v1-proposal.md",
+      "docs/ph-handoff-006.md",
+      "docs/deferred-backlog.md",
+      "ans.json"
+    ]
   }
 }

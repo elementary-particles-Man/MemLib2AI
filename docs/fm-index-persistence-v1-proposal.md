@@ -1,6 +1,6 @@
-# FM-index sidecar persistence ABI proposal (PIG CPU RC1)
+# FM-index sidecar persistence ABI (PIG CPU RC1 — APPROVED)
 
-Status: implementation-complete proposal pending統括 approval. The file name is retained for compatibility with the previous handoff; the implemented sidecar format is version `2`. This document is not a formal public ABI until that approval. The existing compression JSON artifact ABI is unchanged.
+Status: **APPROVED** by COSM統括03 ADMIN (`COSM-PIG-RC1-ACCEPTANCE-001 Rev.1` / `COSM-PIG-RC1-RELEASE-001`, baseline `e311be9f7ca5063ae9b640f01b846d91c2e593f9`). The file name is retained for compatibility with the previous handoff; the formal public sidecar format is version `2`. The existing compression JSON artifact ABI is unchanged. `THP-DICT-PACK Profile 0` is preserved as an additional implementation and is excluded from the formal common ABI approval.
 
 ## 1. Authority and binding
 

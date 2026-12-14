@@ -1,4 +1,11 @@
-# PIG PH handoff (COSM-PIG-P0-OPT-006 / CPU initial completion)
+# PIG PH handoff (COSM-PIG-RC1-RELEASE-001 / 正式供給版)
+
+Status: **APPROVED** for formal supply to PH and other COSM series (`COSM-PIG-RC1-ACCEPTANCE-001 Rev.1`, baseline `e311be9f7ca5063ae9b640f01b846d91c2e593f9`).
+
+Operational requirements:
+- Production forget/authorization checks require binding to a live `SourceStore` (`--root`); artifact-only search cannot verify current tombstones and MUST NOT be treated as an authorized production path.
+- Distinguish startup BWT inverse-transform verification cost from search-time original Frame expansion volume.
+- `THP-DICT-PACK Profile 0` is preserved as an additional implementation and is excluded from the formal common ABI.
 
 This handoff contains only commands, contracts, and synthetic fixture instructions. It does not contain a private source, dictionary fragment, or generated artifact.
 
