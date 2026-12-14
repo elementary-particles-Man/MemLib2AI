@@ -1037,7 +1037,7 @@
   },
   "current_work_publish_fix_001_r1": {
     "task_id": "COSM-PIG-PUBLISH-FIX-001-R1",
-    "status": "PENDING_PUSH",
+    "status": "PUBLISHED",
     "authority": "COSM-PIG ADMIN",
     "branch": "codex/COSM-PIG-P0-EX-004",
     "implementation_head_before_publication": "fdaa073947584d38d7c50b887b6fccb1252facf8",
@@ -1079,7 +1079,10 @@
     "publication": {
       "pig_remote": "https://github.com/elementary-particles-Man/PageIndex2GPT.git",
       "pig_branch": "codex/COSM-PIG-P0-EX-004",
-      "status": "PENDING_PUSH",
+      "status": "PUSHED_AND_REFETCHED",
+      "published_commit": "6014974169f0256c9e00983955466cd716548a80",
+      "remote_ref": "refs/heads/codex/COSM-PIG-P0-EX-004",
+      "remote_verification": "git fetch + git ls-remote + ancestor check PASS",
       "main_unchanged": true,
       "private_source_or_dictionary_bytes_committed": false
     },
@@ -1092,12 +1095,11 @@
       "unrelated_parent_changes_preserved": [".codegraph/", ".omo/", "reports/"]
     },
     "remaining_items": [
-      "commit and push synchronized PIG assets",
       "update and push parent submodule pointer and ans.json",
       "re-fetch both remotes and verify all completion gates"
     ],
-    "publication_status": "LOCAL_SYNCED_NOT_PUSHED",
-    "stop_reason": "PENDING_REMOTE_PUBLICATION",
-    "last_checkpoint": "fdaa073947584d38d7c50b887b6fccb1252facf8"
+    "publication_status": "PIG_PUSHED_REMOTE_VERIFIED_PARENT_UPDATE_PENDING",
+    "stop_reason": "PENDING_PARENT_PUBLICATION",
+    "last_checkpoint": "6014974169f0256c9e00983955466cd716548a80"
   }
 }
