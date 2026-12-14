@@ -875,7 +875,7 @@
       "head_at_start": "9131933dfaaec3ec05d7236ac1f4d278493db584"
     },
     "implementation_commit": "2d1c01c8f6e12f8c77d542c0ae78b7f4c4b43e75",
-    "report_commit": "2d1c01c8f6e12f8c77d542c0ae78b7f4c4b43e75",
+    "report_commit": "70309ea50e610ded40422f72b3a95f199070b122",
     "completion_gate_results": {
       "cpu_scalar_reference": "PASS",
       "lossless_restore": "PASS; C0 SHA-256 01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913",
@@ -1029,7 +1029,7 @@
       "worker_source_modification": false
     },
     "deferred_optimizations": ["COSM-GPGPU", "SIMD/ASM", "THP-TCP common core", "PHOTON direct Token ID", "additional compression research"],
-    "remaining_blockers": ["formal ADMIN approval of the ABI proposal", "full Silesia xml and full 50MiB Pizza&Chili decompressed evaluation exceed the bounded CPU reference measurement window", "report commit self-reference is finalized by the following report pointer commit"],
+    "remaining_blockers": ["formal ADMIN approval of the ABI proposal", "full Silesia xml and full 50MiB Pizza&Chili decompressed evaluation exceed the bounded CPU reference measurement window"],
     "publication_status": "LOCAL_COMMITTED_NOT_PUSHED; implementation commit exists; formal ABI remains ADMIN_PENDING; no private source/dictionary bytes committed",
     "stop_reason": "ADMIN_PENDING_FORMAL_ABI_AND_LARGE_CORPUS_SCOPE; CPU RC1 implementation and required isolated integrity evidence complete",
     "last_checkpoint": "2d1c01c8f6e12f8c77d542c0ae78b7f4c4b43e75",
