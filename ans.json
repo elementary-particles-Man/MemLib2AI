@@ -642,7 +642,7 @@
       "original_and_derived_integrity": "PASS_IDENTITY_CHECKSUM_STRUCTURE_VALIDATION",
       "forgetting_generation_invalidation": "PARTIAL_IDENTITY_INVALIDATION_NO_DESTRUCTIVE_FORGETTING_RUN",
       "mcp_and_mcpfs_supply": "PASS_INHERITED_EXPLICIT_MCPFS_MOUNT_EVIDENCE",
-      "approved_unseen_real_corpus": "NOT_MET_C4_C5_NOT_ACQUIRED_C6_SYNTHETIC_ONLY",
+      "approved_unseen_real_corpus": "PARTIAL_CANTERBURY_ALICE_COMPONENT_MEASURED_C5_REJECTED_INCOMPLETE_C6_SYNTHETIC",
       "regression_and_reproducible_build": "PASS_EXECUTABLE_SCOPE_WITH_OFFICIAL_PAGEINDEX_NOT_RUN"
     },
     "implemented_features": {
@@ -691,7 +691,24 @@
         "valid_bits": 2545984,
         "source_map_messages": 198
       },
-      "C1_C5": "NOT_RUN_OR_NOT_ACQUIRED_IN_THIS_COMPLETION",
+      "C1_C3": "NOT_RUN_OR_NOT_ACQUIRED_IN_THIS_COMPLETION",
+      "C4": {
+        "status": "MEASURED_CANTERBURY_ALICE_COMPONENT_NOT_FULL_C4",
+        "archive_sha256": "f140e8a5b73d3f53198555a63bfb827889394a42f20825df33c810c3d5e3f8fb",
+        "sample_sha256": "7467306ee0feed4971260f3c87421154a05be571d944e9cb021a5713700c38f0",
+        "bytes": 152089,
+        "valid_bits": 1216712,
+        "full_restore": true,
+        "restart_direct_search": true,
+        "frames_scanned": 0,
+        "expanded_bytes": 0
+      },
+      "C5": {
+        "status": "NOT_RUN_INCOMPLETE_DOWNLOAD_REJECTED",
+        "expected_compressed_bytes": 16040370,
+        "received_bytes_before_timeout": 10927715,
+        "used_for_measurement": false
+      },
       "C6": {
         "status": "MEASURED_SYNTHETIC_HOLDOUT",
         "sources": [
@@ -747,6 +764,17 @@
         {"bytes": 136800, "raw_zstd": 94, "stage1_total": 83252, "stage2_total": 6800, "frames": 9, "restore": true},
         {"bytes": 436368, "raw_zstd": 21301, "stage1_total": 262813, "stage2_total": 43052, "frames": 27, "restore": true}
       ],
+      "public_C4_alice_component": {
+        "raw_bytes": 152089,
+        "raw_zstd_payload_bytes": 55787,
+        "stage1_total_bytes": 127399,
+        "stage2_total_bytes": 68974,
+        "persisted_fm_sidecar_bytes": 71927,
+        "total_with_persisted_fm": 140901,
+        "frames": 6,
+        "full_restore_sha256": "7467306ee0feed4971260f3c87421154a05be571d944e9cb021a5713700c38f0",
+        "full_restore_verified": true
+      },
       "direct_zstd_comparison": "C0 raw zstd payload 116018B remains smaller than the two-stage persisted-search total; two-stage path is retained for partial access and direct compressed search"
     },
     "fm_index_measurements": {
@@ -756,6 +784,7 @@
       "restart_search": {"frames_scanned": 0, "expanded_bytes": 0, "physical_bytes_read": 0, "search_mode": "fm-index", "exact": true},
       "independent_scan_comparison": "PASS_UNIT_AND_EXISTING_SEARCH_TESTS",
       "arbitrary_bit_and_frame_boundary": "PASS",
+      "C4_alice_restart_search": {"matches": 395, "frames_scanned": 0, "expanded_bytes": 0, "physical_bytes_read": 0, "exact": true},
       "index_capacity_in_total": true
     },
     "restart_and_recovery_results": {
@@ -803,6 +832,8 @@
       "old_artifact_restore": "PASS",
       "non_aligned_restore": "PASS",
       "frame_crossing_search": "PASS",
+      "canterbury_alice_public_component": "PASS_RESTORE_AND_RESTART_SEARCH",
+      "pizzachili_prefix": "NOT_RUN_INCOMPLETE_DOWNLOAD_REJECTED",
       "remote_push": "NOT_RUN_BY_POLICY"
     },
     "external_codec_measurements": {
@@ -821,7 +852,8 @@
       "additional compression algorithm research"
     ],
     "remaining_blockers": [
-      "C1-C5 approved public/real holdout corpus acquisition and license manifest",
+      "C1-C3 and full C4 approved public/real holdout corpus acquisition and license manifest",
+      "C5 Pizza&Chili complete prefix download; incomplete gzip was rejected",
       "formal approval of the FM-index persistence ABI proposal",
       "official PageIndex fixture dependency is not installed",
       "destructive forgetting test was intentionally not run to preserve original data"
@@ -830,6 +862,6 @@
     "publication_status": "LOCAL_COMMITTED_NOT_PUSHED; main/origin/main unchanged; no private source or dictionary fragments committed",
     "stop_reason": "SCOPE_PARTIAL_REQUIRED_REAL_HOLDOUT_AND_FORMAL_ABI_APPROVAL",
     "last_checkpoint": "3926ff8e230c28528c9e60359f48c12c3c0bce5f",
-    "next_safe_action": "obtain approved C1-C5 manifests or explicit exclusions, then run the same benchmark and independent search comparison; submit FM-index proposal for formal ABI approval"
+    "next_safe_action": "obtain approved C1-C3 and remaining C4/C5 manifests or explicit exclusions, then run the same benchmark and independent search comparison; submit FM-index proposal for formal ABI approval"
   }
 }

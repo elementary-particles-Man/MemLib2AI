@@ -43,16 +43,27 @@
     {
       "id": "C4",
       "name": "Silesia and Canterbury",
-      "status": "NOT_RUN",
+      "status": "MEASURED_CANTERBURY_ALICE_SAMPLE",
       "role": "approved corpus family",
-      "provenance": "not downloaded; license/source manifest remains required before evaluation"
+      "source_url": "https://corpus.canterbury.ac.nz/resources/cantrbry.tar.gz",
+      "archive_sha256": "f140e8a5b73d3f53198555a63bfb827889394a42f20825df33c810c3d5e3f8fb",
+      "sample": {
+        "name": "alice29.txt",
+        "sha256": "7467306ee0feed4971260f3c87421154a05be571d944e9cb021a5713700c38f0",
+        "byte_len": 152089,
+        "valid_bit_len": 1216712
+      },
+      "provenance": "official Canterbury archive downloaded and hashed; one public component evaluated; Silesia and remaining Canterbury components not evaluated"
     },
     {
       "id": "C5",
       "name": "Pizza and Chili",
-      "status": "NOT_RUN",
+      "status": "NOT_RUN_INCOMPLETE_DOWNLOAD_REJECTED",
       "role": "approved corpus family",
-      "provenance": "not downloaded; license/source manifest remains required before evaluation"
+      "source_url": "https://pizzachili.dcc.uchile.cl/texts/music/pitches.50MB.gz",
+      "expected_compressed_bytes": 16040370,
+      "partial_download_bytes": 10927715,
+      "provenance": "official prefix download timed out at 180s; incomplete gzip was not used for measurement"
     },
     {
       "id": "C6-A",
