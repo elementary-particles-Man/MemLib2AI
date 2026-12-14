@@ -623,7 +623,7 @@
     "status": "PARTIAL",
     "issued_by": "COSM-PIG-TECH-ACK-002",
     "branch": "codex/COSM-PIG-P0-EX-004",
-    "implementation_commit": "3926ff8e230c28528c9e60359f48c12c3c0bce5f",
+    "implementation_commit": "6aa48b742e8dd068fd77048fc22fc41f5858fa56",
     "report_commit": "0c26e7e66eb3f28c65a50e83c99766d688223889",
     "baseline": {
       "inherited_implementation_commit": "4c43216",
@@ -808,7 +808,7 @@
       "abi_proposal": "docs/fm-index-persistence-v1-proposal.md",
       "corpus_manifest": "docs/corpus-manifest-007-r1.json",
       "build": "cargo build --release --bin pig",
-      "binary_sha256_at_measurement": "7bbb4e7657b3494054ba0b99658c3bd9ad9d5e8894518a6903913f14d247afca",
+      "binary_sha256_at_measurement": "c73503aaf17f886cc54fe7f693d39c2bb5b6ecaadc128e351c17af5281ef6ec0",
       "mcp_tools": ["pig_children", "pig_read"],
       "mcpfs": "PASS inherited explicit binary-path temporary mount/read/unmount",
       "new_tool_adapter": false,
@@ -861,7 +861,7 @@
     "preserved_previous_reports": true,
     "publication_status": "LOCAL_COMMITTED_NOT_PUSHED; main/origin/main unchanged; no private source or dictionary fragments committed",
     "stop_reason": "SCOPE_PARTIAL_REQUIRED_REAL_HOLDOUT_AND_FORMAL_ABI_APPROVAL",
-    "last_checkpoint": "3926ff8e230c28528c9e60359f48c12c3c0bce5f",
+    "last_checkpoint": "6aa48b742e8dd068fd77048fc22fc41f5858fa56",
     "next_safe_action": "obtain approved C1-C3 and remaining C4/C5 manifests or explicit exclusions, then run the same benchmark and independent search comparison; submit FM-index proposal for formal ABI approval"
   }
 }
