@@ -1034,5 +1034,70 @@
     "stop_reason": "ADMIN_PENDING_FORMAL_ABI_AND_LARGE_CORPUS_SCOPE; CPU RC1 implementation and required isolated integrity evidence complete",
     "last_checkpoint": "2d1c01c8f6e12f8c77d542c0ae78b7f4c4b43e75",
     "next_safe_action": "統括がdocs/fm-index-persistence-v1-proposal.md全文を承認/差戻しする。承認後にのみ正式ABI公開を行い、必要なら大容量C4/C5を別有限benchmarkとして実施する。"
+  },
+  "current_work_publish_fix_001_r1": {
+    "task_id": "COSM-PIG-PUBLISH-FIX-001-R1",
+    "status": "PENDING_PUSH",
+    "authority": "COSM-PIG ADMIN",
+    "branch": "codex/COSM-PIG-P0-EX-004",
+    "implementation_head_before_publication": "fdaa073947584d38d7c50b887b6fccb1252facf8",
+    "implementation_scope": {
+      "feature": "deterministic THP-DICT-PACK v1 profile-0 CPU scalar reference codec",
+      "profile_0": "RAW_ID_DELTA implemented and round-trip tested",
+      "profile_1": "PIG_STORAGE reserved and rejected",
+      "mcp_contract": "unchanged; no new tool or adapter",
+      "json_artifact_abi": "unchanged",
+      "fm_index_abi": "unchanged; proposal synchronized with implementation boundary"
+    },
+    "regression_results": {
+      "cargo_fmt_all_check": "PASS",
+      "cargo_clippy_all_targets_all_features_d_warnings": "PASS",
+      "cargo_test_all_targets": "PASS_25_TESTS; 0 failed",
+      "new_thp_dict_pack_tests": [
+        "raw_pack_roundtrip_preserves_non_byte_aligned_identity",
+        "tampered_payload_and_binding_are_rejected",
+        "noncanonical_header_is_rejected_before_payload_use"
+      ],
+      "release_build_locked": "PASS",
+      "release_binary_sha256": "32a6c96e3be1c01e0d1adf78733ce9476c30cfbad8af5f07db56f46111f46222",
+      "phase0": "PASS",
+      "phase1": "PASS",
+      "phase2_198_node_source_map": "PASS_FROM_PARENT_WORKSPACE",
+      "phase3_response": "PASS_FROM_PARENT_WORKSPACE",
+      "official_pageindex_fixture": "PASS_USING_COSM_PARENT_SCRATCH_VENV",
+      "git_diff_check": "PASS",
+      "execution_note": "Phase2/Phase3 fixed-relative-path tests were rerun from the parent workspace as required; no implementation failure remained"
+    },
+    "synchronized_assets": {
+      "abi_document": "docs/fm-index-persistence-v1-proposal.md",
+      "abi_document_sha256": "3269d3d494adb6d004c7ed97c751abf05feaa3a1744bda7703f5fcf16b43a3b1",
+      "ph_handoff": "docs/ph-handoff-006.md",
+      "ph_handoff_sha256": "79904ef2bb7ae20c7054dce2c6aca9b3b95ac7a339f64d0cece55a5b2f931bb8",
+      "corpus_manifest": "docs/corpus-manifest-007-r1.json",
+      "corpus_manifest_sha256": "fc879dbe947baf341d64a4b9accf3a7211cbe0c07d25851f3fbc6d2365102797"
+    },
+    "publication": {
+      "pig_remote": "https://github.com/elementary-particles-Man/PageIndex2GPT.git",
+      "pig_branch": "codex/COSM-PIG-P0-EX-004",
+      "status": "PENDING_PUSH",
+      "main_unchanged": true,
+      "private_source_or_dictionary_bytes_committed": false
+    },
+    "parent_update": {
+      "repository": "/mnt/thpdoc/Develop/COSM-BRG-ECO",
+      "remote": "git@github.com:elementary-particles-Man/COSM-BRG-ECO.git",
+      "branch": "chore/add-pageindex2gpt-submodule",
+      "pointer_before": "db15dc3f7cd4351acac48dd95fd6437b0f2f9584",
+      "status": "PENDING_PIG_PUSH_AND_PARENT_COMMIT",
+      "unrelated_parent_changes_preserved": [".codegraph/", ".omo/", "reports/"]
+    },
+    "remaining_items": [
+      "commit and push synchronized PIG assets",
+      "update and push parent submodule pointer and ans.json",
+      "re-fetch both remotes and verify all completion gates"
+    ],
+    "publication_status": "LOCAL_SYNCED_NOT_PUSHED",
+    "stop_reason": "PENDING_REMOTE_PUBLICATION",
+    "last_checkpoint": "fdaa073947584d38d7c50b887b6fccb1252facf8"
   }
 }

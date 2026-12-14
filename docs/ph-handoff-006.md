@@ -73,6 +73,23 @@ target/release/pig forget --root "$GPTMEM_ROOT" --source-sha SHA256 \
 
 The command publishes a tombstone before removing the exact source, normalized view, and supplied artifact/sidecar. Later `children`, `read`, `compress`, and live-root `search` return `NOT_HELD`; no forgotten source is regenerated.
 
+## CPU branch synchronization note
+
+The current development branch additionally contains the library-only
+`ThpDictPack` CPU-scalar reference codec. It is a deterministic CBOR carrier
+for caller-owned semantic-dictionary deltas, with profile `0` (`RAW_ID_DELTA`)
+implemented and profile `1` (`PIG_STORAGE`) reserved and rejected. It binds the
+semantic dictionary hash, protocol specification hash, dictionary generation,
+bit order, valid bit length, payload length, payload SHA-256, and
+representation generation. Noncanonical/truncated headers, invalid lengths,
+payload tampering, and wrong semantic bindings are rejected.
+
+This codec is not a new MCP tool, does not change `pig_children` or `pig_read`,
+does not replace the JSON artifact or FM-index sidecar, and is not required for
+the PH startup/registration/read path. PH must continue to use the commands and
+schemas above. Its Rust unit coverage is included in the normal `cargo test
+--all-targets` regression.
+
 ## Dependency boundary
 
 PH does not need to wait for PHOTON, mcpfs, THP-TCP, or a GPU. The PIG CLI and MCP server are standalone. No Tool-call adapter, relay, or independent search database is part of this handoff.

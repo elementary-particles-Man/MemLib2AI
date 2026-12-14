@@ -85,3 +85,39 @@ The forgetting test uses only a disposable synthetic root. Existing real sources
 - Version-1/unknown `.fmidx` files are rejected by the v2 reader; the safe regeneration path is to rebuild the sidecar from the still-authorized source and artifact.
 - The sidecar is never an authoritative replacement for the original.
 - Formal field numbering, public registration, cross-language compatibility, and ABI publication remain `ADMIN_PENDING` until統括 approval.
+
+## 8. Related implementation: THP-DICT-PACK v1 profile 0
+
+The current CPU branch also contains `ThpDictPack`, a deterministic derived
+carrier for caller-owned semantic-dictionary deltas. It is not an FM-index,
+does not assign meaning to IDs, does not replace the authoritative source, and
+is not exposed through the `pig_children` or `pig_read` MCP contract.
+
+This section records the implementation boundary for synchronization; it does
+not publish a new formal cross-project ABI. The current implementation accepts
+only profile `0` (`RAW_ID_DELTA`). Profile `1` (`PIG_STORAGE`) is reserved and
+is rejected until a decoder contract is approved.
+
+The byte layout is `deterministic-CBOR header-map || payload`. The CBOR map has
+exactly eleven integer-keyed fields in strictly increasing canonical order:
+
+| Key | Field | Encoding / constraint |
+|---:|---|---|
+| 0 | format | unsigned integer, value `1` |
+| 1 | semantic dictionary hash | exactly 32 bytes |
+| 2 | protocol specification hash | exactly 32 bytes |
+| 3 | dictionary generation | unsigned integer |
+| 4 | entry count | unsigned integer |
+| 5 | bit order | `0 = Msb0`, `1 = Lsb0` |
+| 6 | valid bit length | unsigned integer, no greater than payload bytes × 8 |
+| 7 | raw byte length | unsigned integer, exactly the payload length |
+| 8 | pack profile | `0 = RAW_ID_DELTA`; other values rejected |
+| 9 | payload SHA-256 | exactly 32 bytes |
+| 10 | representation generation | exactly 32 bytes |
+
+Integer and byte lengths use canonical CBOR encodings. Truncation, noncanonical
+encoding, duplicate/missing/out-of-order keys, invalid bit order, length
+mismatch, payload checksum mismatch, unsupported profile, and semantic
+dictionary/protocol/generation mismatch are rejected. The implementation is
+CPU-scalar reference code only; it does not alter the existing JSON artifact
+ABI or the FM-index sidecar ABI.
