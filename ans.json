@@ -863,5 +863,176 @@
     "stop_reason": "SCOPE_PARTIAL_REQUIRED_REAL_HOLDOUT_AND_FORMAL_ABI_APPROVAL",
     "last_checkpoint": "6aa48b742e8dd068fd77048fc22fc41f5858fa56",
     "next_safe_action": "obtain approved C1-C3 and remaining C4/C5 manifests or explicit exclusions, then run the same benchmark and independent search comparison; submit FM-index proposal for formal ABI approval"
+  },
+  "current_work_rc1_001": {
+    "task_id": "COSM-PIG-P0-RC1-001",
+    "status": "PARTIAL",
+    "authority": ["COSM-PIG-TECH-ACK-002", "COSM-PIG-P0-OPT-007-R1", "ABI_FINALIZATION_AMENDMENT"],
+    "branch": "codex/COSM-PIG-P0-EX-004",
+    "baseline": {
+      "implementation_commit": "6aa48b742e8dd068fd77048fc22fc41f5858fa56",
+      "report_commit": "f6579c6dd8d659d90561d978e6b592482f14144c",
+      "head_at_start": "9131933dfaaec3ec05d7236ac1f4d278493db584"
+    },
+    "implementation_commit": "2d1c01c8f6e12f8c77d542c0ae78b7f4c4b43e75",
+    "report_commit": "2d1c01c8f6e12f8c77d542c0ae78b7f4c4b43e75",
+    "completion_gate_results": {
+      "cpu_scalar_reference": "PASS",
+      "lossless_restore": "PASS; C0 SHA-256 01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913",
+      "persistent_direct_search": "PASS; version-2 .fmidx reload",
+      "arbitrary_bit_support": "PASS; Rust regression and disposable E2E",
+      "source_index_integrity": "PASS; source identity, generation, representation, checksum, structural and reconstructed-content checks",
+      "forgetting_and_invalidation": "PASS_IN_ISOLATED_SYNTHETIC_ROOT",
+      "mcpfs_supply": "PASS_LATEST_RELEASE",
+      "regression": "PASS_EXECUTABLE_SCOPE",
+      "reproducible_handoff": "PASS_LOCAL_RELEASE_AND_DOCS",
+      "formal_abi_approval": "ADMIN_PENDING; proposal is not published as formal ABI",
+      "approved_corpus_evaluation": "PARTIAL; C0-C3 samples, Canterbury alice, Silesia xml prefix and Pizza&Chili 1MiB prefix measured; full Silesia xml and full 50MiB decompressed prefix not run",
+      "gpu_simd_asm_thp_tcp_tokenizer": "DEFERRED_BY_AUTHORITY"
+    },
+    "implemented_features": {
+      "fm_index_sidecar": {
+        "status": "IMPLEMENTED_VERSION_2",
+        "path": "PATH.fmidx",
+        "envelope": "PIGFMIDX/u32 version 2/u64 raw length/64-byte body SHA-256/zstd body",
+        "body": "Source SHA-256, Source Generation, byte length, valid bit length, BitOrder, Representation Generation, build conditions, source bit length, sentinel, zero count, BWT, rank checkpoints, sampled suffix rows and offsets",
+        "validation": ["checked integer conversion and length bounds", "zero BWT padding", "checkpoint contents", "sample order/bounds/stride", "BWT/LF reconstruction SHA-256", "artifact Source Identity", "artifact Representation Generation"],
+        "json_artifact_abi": "UNCHANGED",
+        "old_artifact_fallback": "PRESERVED_WHEN_SIDECAR_ABSENT",
+        "present_invalid_sidecar": "REJECTED_WITHOUT_SILENT_REGENERATION"
+      },
+      "generation_binding": {
+        "runtime_source_generation": "catalog-backed SourceIdentity.source_generation with serde skip; legacy fallback original:<sha256>:<valid_bit_len>",
+        "same_sha_different_generation": "REJECTED_BY_SIDECAR_AND_BOUND_RELOAD_TEST",
+        "representation_generation": "INDEPENDENTLY_BOUND_AND_STALE_VALUE_REJECTED"
+      },
+      "publication": {
+        "artifact_and_sidecar": "separate atomic files; temporary create_new, file sync_all, rename, parent-directory sync_all",
+        "publication_vs_reload": "publication validates live source correspondence; reload validates sidecar/artifact without reading or expanding original",
+        "forget_race_boundary": "source/tombstone is rechecked immediately before artifact publication; live-root search rejects forgotten generations"
+      },
+      "forgetting": {
+        "api": "SourceStore::forget_source and pig forget",
+        "contract": "tombstone first, exact source/normalized/explicit artifact-sidecar removal, re-read/re-register/re-compress refusal",
+        "scope": "disposable synthetic fixture only; no existing real source deleted"
+      }
+    },
+    "persistent_abi_proposal": {
+      "status": "IMPLEMENTATION_COMPLETE_PROPOSAL_ADMIN_PENDING",
+      "document": "docs/fm-index-persistence-v1-proposal.md",
+      "document_sha256": "a8c8c21734f114953f75c3f24cdd7c8f7066b5fa2131c22e345c5beebffb829f",
+      "full_text_returned_at": "docs/fm-index-persistence-v1-proposal.md",
+      "envelope_offsets": {"magic": [0, 8], "version_u32_le": [8, 12], "raw_length_u64_le": [12, 20], "body_sha256_ascii": [20, 84], "zstd_body": [84, "EOF"]},
+      "body_field_order": ["source_sha256 bytes", "source_generation bytes", "source_byte_len u64le", "source_valid_bit_len u64le", "bit_order u8 (0=Msb0,1=Lsb0)", "representation_generation bytes", "build_conditions bytes", "source_bit_len u64le", "sentinel_row u64le", "zero_count u64le", "bwt_bit_len u64le", "bwt_bytes bytes", "zero_checkpoints u64 count + u32le values", "sampled_rows u64 count + u32le values", "sampled_suffixes u64 count + u32le values"],
+      "constants": {"version": 2, "rank_checkpoint_stride": 512, "suffix_sample_stride": 512, "zstd_level": 3, "build_conditions": "fm-index-binary-doubling-v1;rank-checkpoint-stride=512;sample-stride=512"},
+      "approval_boundary": "Do not publish as formal persistent ABI until統括 approval"
+    },
+    "compression_measurements": {
+      "C0": {
+        "source_sha256": "01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913",
+        "raw_bytes": 318248,
+        "valid_bits": 2545984,
+        "stage2_payload_bytes": 141226,
+        "stage2_total_bytes": 149430,
+        "persisted_fmidx_bytes": 161158,
+        "logical_total_with_persisted_fmidx_bytes": 310588,
+        "actual_persisted_json_artifact_bytes": 1799576,
+        "actual_persisted_fmidx_file_bytes": 161158,
+        "actual_persisted_artifact_plus_fmidx_bytes": 1960734,
+        "runtime_fmidx_memory_bytes": 377925,
+        "frames": 13,
+        "full_restore_sha256": "01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913",
+        "full_restore_verified": true,
+        "direct_zstd_reference_payload_bytes": 116018
+      },
+      "comparison_baseline": {"previous_reported_total_bytes": 149593, "previous_legacy_total_with_sidecar_bytes": 310372, "current_logical_total_with_v2_sidecar_bytes": 310588},
+      "direct_search_cost_boundary": {"original_read_bytes_during_fm_search": 0, "frames_scanned": 0, "expanded_bytes": 0, "physical_frame_bytes_read": 0, "sidecar_file_read_bytes": 161158},
+      "measured_public_samples": "docs/corpus-manifest-007-r1.json"
+    },
+    "fm_index_measurements": {
+      "C0": {"build_ms_inherited": 837, "runtime_memory_bytes": 377925, "persisted_sidecar_bytes": 161158, "restart_search_mode": "fm-index", "frames_scanned": 0, "expanded_bytes": 0, "physical_bytes_read": 0, "exact": true},
+      "malformed_and_wrong_content": {"oversized_raw_length": "PASS_REJECTED_BEFORE_DECODE", "valid_checksum_wrong_bwt": "PASS_REJECTED_BY_RECONSTRUCTED_CONTENT", "wrong_source_identity": "PASS_REJECTED", "wrong_source_generation": "PASS_REJECTED", "wrong_representation_generation": "PASS_REJECTED", "nonzero_padding": "PASS_VALIDATED_BY_IMPLEMENTATION"},
+      "search_contract": "artifact-only reload validates derived content without original read; --root reload additionally validates live catalog generation and forgetting state"
+    },
+    "restart_and_recovery_results": {
+      "restart_direct_search": "PASS; pig search reports restart_direct_search=true",
+      "missing_sidecar": "PASS; old artifact fallback retained",
+      "corrupt_truncated_sidecar": "PASS; 3 focused persistence tests plus full suite",
+      "publication_recovery": "PASS; stale temp is not overwritten, file and parent directory are synced",
+      "artifact_sidecar_mismatch": "PASS; representation/source generation binding rejects cross-generation pairing"
+    },
+    "forgetting_and_invalidation_results": {
+      "test_scope": "isolated synthetic roots /tmp/cosm-pig-rc1-forget.yFX8kS and /tmp/cosm-pig-rc1-generation.AYGAae; existing /home/flux/GPTMem untouched",
+      "forget_tombstone": "PASS; tombstone published before source and normalized removal",
+      "after_forget_children": "PASS; separate process exit 2 NOT_HELD",
+      "after_forget_read": "PASS; separate process exit 2 NOT_HELD",
+      "after_forget_search": "PASS; artifact removed search rejected; retained artifact with --root rejected NOT_HELD",
+      "after_forget_restart": "PASS; each CLI invocation was a fresh process and tombstone survived",
+      "after_forget_index_regeneration": "PASS; pig compress refused SourceForgotten",
+      "index_only_recovery": "REJECTED_BY_DESIGN",
+      "source_read_zero_vs_sidecar_cost": "reported separately; FM search original read/expansion/physical frame read are zero, sidecar file load remains required"
+    },
+    "corpus_provenance": {
+      "manifest": "docs/corpus-manifest-007-r1.json",
+      "manifest_sha256": "fc879dbe947baf341d64a4b9accf3a7211cbe0c07d25851f3fbc6d2365102797",
+      "private_bytes_committed": false,
+      "C0": "inherited known-source full restore and 198 Source Map anchors",
+      "C1": "COSM docs/architecture.md, SHA-256 51eb86bd54cf651d37a1ec2ac6818593e49040e90dbafa6c67c050d9acf4fc92, 746B, full restore PASS",
+      "C2": "THP-TCP CBOR table, SHA-256 0421a4e43a9c19628d0976647f305786a726660ac2a044ceb96426a44744cbba, 5618B, full restore PASS",
+      "C3": "Japanese SHA-256 91baf54beb586a35e41b10d88837f4c58f6febb75195de5281e872a08df25b2e / English SHA-256 293f916f3e015901702b4b1fe537881d1da1c338b966ab309904343a877a4a9e; both full restore PASS",
+      "C4": "Canterbury alice full component inherited; official Silesia ZIP SHA-256 0626e25f45c0ffb5dc801f13b7c82a3b75743ba07e3a71835a41e3d9f63c77af, 68182744B, xml 5345280B acquired; xml 1MiB prefix SHA-256 f0e6a94c2cda4d451675ced3fb34ddc6a9186a210df053eee123905f7119c1af full restore PASS; full xml compression timeout at 120s",
+      "C5": "official pitches.50MB.gz SHA-256 a999bf820ce0791f7b40c435808c24797f0aebf088c12d7d1c88b3c815ddcb4a, 16040370B, gzip test PASS; decompressed 1MiB prefix SHA-256 514c650a4025742654f50ee61803776e5ea06e0cbe3fb117ef07749131ec4062 full restore PASS",
+      "C6": "existing synthetic holdouts retained"
+    },
+    "ph_handoff_assets": {
+      "status": "AVAILABLE_LOCAL_NOT_PUSHED",
+      "handoff_document": "docs/ph-handoff-006.md",
+      "handoff_document_sha256": "7ace0f5ea74553269d7b6375f0d4c2a437d4616378e51768c9bd2c4aa75c75dd",
+      "abi_document": "docs/fm-index-persistence-v1-proposal.md",
+      "corpus_manifest": "docs/corpus-manifest-007-r1.json",
+      "release_build_command": "cargo build --release --locked --bin pig",
+      "release_binary": "target/release/pig",
+      "release_binary_sha256": "1d633691b558c0df21cd6d1fbb327f6b062438bdd8fb9c1b306eb9d9a8c52264",
+      "mcp_schema": ["pig_children", "pig_read"],
+      "mcpfs_binary": "/mnt/thpdoc/dev_support/mcpfs/target/release/mcpfs-fusefs",
+      "mcpfs_binary_sha256": "62d9c1df4466b149960a3e2e36f0d4d1309f226ed5f29ffd611596e02b551e59",
+      "latest_release_mcpfs": "PASS mount/read receipts/unmount",
+      "private_source_in_asset": false,
+      "new_tool_adapter": false,
+      "relay": false
+    },
+    "regression_results": {
+      "cargo_test_all_targets": "PASS 22 library tests; pig binary 0 tests",
+      "cargo_fmt_all_check": "PASS",
+      "cargo_clippy_all_targets_all_features_d_warnings": "PASS",
+      "cargo_build_release_locked": "PASS",
+      "git_diff_check": "PASS",
+      "phase0": "PASS",
+      "phase1": "PASS",
+      "phase2_198_node_source_map": "PASS from parent workspace",
+      "phase3_response": "PASS from parent workspace",
+      "official_pageindex_fixture": "PASS using /mnt/thpdoc/Develop/COSM-BRG-ECO/.scratch/pageindex-venv/bin/python",
+      "old_stage1_artifact_and_fallback": "PASS existing Rust regression",
+      "non_aligned_restore_and_search": "PASS",
+      "frame_boundary_search": "PASS",
+      "source_identity_generation_fixtures": "PASS",
+      "forgetting_failure_path": "PASS isolated E2E",
+      "latest_release_mcpfs": "PASS",
+      "remote_push": "NOT_RUN_BY_POLICY",
+      "main_origin_main": "UNCHANGED"
+    },
+    "qwen4_worker": {
+      "mcp_connection": "PASS; shared qwen4_call_mcp.py and local Qwen4Call registration verified; nonempty response QWEN4_WORKER_OK",
+      "delegated_task": "source-grounded FM persistence audit",
+      "findings": ["parent directory fsync was missing", "hardcoded sidecar offsets were fragile", "raw length needed a source-bound pre-decode limit", "vector/checkpoint contents needed stronger validation"],
+      "independent_validation": ["parent directory sync added", "offsets use magic length", "raw bound added before zstd decode", "vector/checkpoint/sample/content validation added", "focused and full Rust tests pass"],
+      "worker_source_modification": false
+    },
+    "deferred_optimizations": ["COSM-GPGPU", "SIMD/ASM", "THP-TCP common core", "PHOTON direct Token ID", "additional compression research"],
+    "remaining_blockers": ["formal ADMIN approval of the ABI proposal", "full Silesia xml and full 50MiB Pizza&Chili decompressed evaluation exceed the bounded CPU reference measurement window", "report commit self-reference is finalized by the following report pointer commit"],
+    "publication_status": "LOCAL_COMMITTED_NOT_PUSHED; implementation commit exists; formal ABI remains ADMIN_PENDING; no private source/dictionary bytes committed",
+    "stop_reason": "ADMIN_PENDING_FORMAL_ABI_AND_LARGE_CORPUS_SCOPE; CPU RC1 implementation and required isolated integrity evidence complete",
+    "last_checkpoint": "2d1c01c8f6e12f8c77d542c0ae78b7f4c4b43e75",
+    "next_safe_action": "統括がdocs/fm-index-persistence-v1-proposal.md全文を承認/差戻しする。承認後にのみ正式ABI公開を行い、必要なら大容量C4/C5を別有限benchmarkとして実施する。"
   }
 }
