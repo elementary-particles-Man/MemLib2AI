@@ -624,7 +624,7 @@
     "issued_by": "COSM-PIG-TECH-ACK-002",
     "branch": "codex/COSM-PIG-P0-EX-004",
     "implementation_commit": "3926ff8e230c28528c9e60359f48c12c3c0bce5f",
-    "report_commit": "PENDING_CURRENT_REPORT_COMMIT",
+    "report_commit": "3501dcf79424fb964b1c3fc0431552bc058eda22",
     "baseline": {
       "inherited_implementation_commit": "4c43216",
       "inherited_report_commit": "bef5e8b",
