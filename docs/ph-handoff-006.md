@@ -45,7 +45,13 @@ target/release/pig experiment --root "$GPTMEM_ROOT" --source-sha SHA256
 
 `benchmark` measures 512B, 1KiB, and 4KiB ranges at the beginning, middle, and end. Use `--timing-repetitions 25` to emit the first in-process timing plus warm p50/p95/p99. These are memory-resident cold/warm timings; they are not a claim about a cold disk or FUSE mount.
 
-New compression builds a hierarchical, acyclic dictionary and a runtime FM-index. The FM-index is not persisted in the existing JSON artifact format; after artifact reload, the existing Bloom/Frame search fallback remains available. `--frame-byte-limit 4096`, `16384`, `65536`, or `262144` provides deterministic physical frame-size comparison conditions. All measurements include payload, dictionary, code table, position index, and Bloom index where applicable.
+New compression builds a hierarchical, acyclic dictionary and a runtime FM-index. With `--artifact PATH`, `pig compress` atomically publishes the unchanged JSON artifact and an identity-bound `PATH.fmidx` sidecar. The sidecar is versioned, zstd-compressed, SHA-256 checked, and contains Source Identity, BWT, rank checkpoints, and sampled suffix-array data. After a process restart, run:
+
+```sh
+target/release/pig search --artifact ./pig-artifact.json --needle-hex dead
+```
+
+The response must report `restart_direct_search: true` for a valid sidecar. A missing sidecar on an old artifact uses the existing Bloom/Frame fallback; a present but corrupt or stale sidecar is rejected and is never silently regenerated. `--frame-byte-limit 4096`, `16384`, `65536`, or `262144` provides deterministic physical frame-size comparison conditions. All measurements include payload, dictionary, code table, position index, Bloom index, and persisted FM sidecar where applicable.
 
 ## Dependency boundary
 

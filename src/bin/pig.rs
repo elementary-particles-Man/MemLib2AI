@@ -1,7 +1,7 @@
 use pageindex2gpt_core::compression::{measure, CompressionConfig, CompressionStore};
 use pageindex2gpt_core::resolution::{MemoryStore, ReadRequest, Resolution};
 use pageindex2gpt_core::source::{sha256_hex, ByteRange, SourceStore};
-use pageindex2gpt_core::{BitBuffer, BitRange};
+use pageindex2gpt_core::{BitBuffer, BitOrder, BitRange};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -53,13 +53,14 @@ impl Cli {
 }
 
 fn usage() -> String {
-    "usage: pig <register|inspect|children|read|compress|benchmark|experiment> [--source-sha SHA] [--root GPTMEM_ROOT]\n\
+    "usage: pig <register|inspect|children|read|compress|search|benchmark|experiment> [--source-sha SHA] [--root GPTMEM_ROOT]\n\
 register: --input PATH; copy one immutable source and create catalog/source-map entries\n\
 inspect: verify source identity, Source Map shape and one-pass parser anchors\n\
 children: list structural children; --node-id selects a parent\n\
 read: --resolution R0|R1|R2|R3|RAW; R2/R3 use --ordinal or --node-id; RAW needs --byte-start/--byte-end or --bit-start/--bit-end\n\
 mcp-server: read-only JSON-RPC stdio server exposing pig_children and pig_read\n\
 compress: build reference artifact; --artifact PATH, --frame-token-limit N, and --frame-byte-limit N are optional\n\
+search: restart-safe exact bit search; --artifact PATH --needle-hex HEX [--needle-bit-len N]\n\
 benchmark: compare raw zstd, fixed-byte-ID zstd, stage1 and stage1+zstd with range I/O; --timing-repetitions N is optional\n\
 experiment: run bounded EX01/EX02/EX03/PIXEL Rust comparison paths; outputs measured and NOT_RUN boundaries".to_string()
 }
@@ -137,6 +138,25 @@ fn print_json<T: Serialize>(value: &T) -> Result<(), String> {
         serde_json::to_string_pretty(value).map_err(|error| error.to_string())?
     );
     Ok(())
+}
+
+fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let file_name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or_else(|| format!("invalid output path: {}", path.display()))?;
+    let temporary = path.with_file_name(format!(".{file_name}.tmp-{}", std::process::id()));
+    let result = (|| {
+        let mut file = fs::File::create(&temporary).map_err(|error| error.to_string())?;
+        file.write_all(bytes).map_err(|error| error.to_string())?;
+        file.sync_all().map_err(|error| error.to_string())?;
+        drop(file);
+        fs::rename(&temporary, path).map_err(|error| error.to_string())
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    result
 }
 
 fn inspect(cli: &Cli) -> Result<(), String> {
@@ -503,12 +523,20 @@ fn compress(cli: &Cli, benchmark: bool) -> Result<(), String> {
     let config = compression_config(cli)?;
     let store =
         CompressionStore::compress(identity, &bits, &config).map_err(|error| error.to_string())?;
-    if let Some(path) = cli.value("artifact") {
-        fs::write(
-            path,
-            store.to_json_bytes().map_err(|error| error.to_string())?,
-        )
+    let search_index_bytes = store
+        .direct_search_index_sidecar_bytes()
         .map_err(|error| error.to_string())?;
+    let mut search_index_artifact = None;
+    if let Some(path) = cli.value("artifact") {
+        write_atomic(
+            Path::new(path),
+            &store.to_json_bytes().map_err(|error| error.to_string())?,
+        )?;
+        if !search_index_bytes.is_empty() {
+            let sidecar = format!("{path}.fmidx");
+            write_atomic(Path::new(&sidecar), &search_index_bytes)?;
+            search_index_artifact = Some(sidecar);
+        }
     }
     let restored = store.restore_all().map_err(|error| error.to_string())?;
     let stage2_total_bytes = serde_json::to_vec(&store.header)
@@ -544,17 +572,75 @@ fn compress(cli: &Cli, benchmark: bool) -> Result<(), String> {
         "stage2_frame_encoded_bytes": store.stage1_encoded_bytes(),
         "position_index_bytes": store.position_index_bytes(),
         "search_index_bytes": store.search_index_bytes(),
+        "persisted_direct_search_index_bytes": search_index_bytes.len(),
+        "total_with_persisted_direct_search_index_bytes": stage2_total_bytes + search_index_bytes.len() as u64,
         "direct_search_index": {
             "mode": if store.fm_index.is_some() { "runtime-fm-index" } else { "disabled" },
             "memory_bytes": store.fm_index.as_ref().map_or(0, |index| index.memory_bytes())
         },
         "artifact": cli.value("artifact"),
+        "search_index_artifact": search_index_artifact,
         "full_restore": {"byte_exact": restored.bits == bits, "sha256": sha256_hex(&restored.bits.to_bytes()), "frames_read": restored.frames_read, "physical_bytes_read": restored.physical_bytes_read}
     });
     if benchmark {
         return print_json(&output);
     }
     print_json(&output)
+}
+
+fn hex_bytes(value: &str) -> Result<Vec<u8>, String> {
+    if !value.len().is_multiple_of(2) {
+        return Err("--needle-hex must contain an even number of hex digits".to_string());
+    }
+    (0..value.len())
+        .step_by(2)
+        .map(|offset| {
+            u8::from_str_radix(&value[offset..offset + 2], 16)
+                .map_err(|_| format!("invalid hex at --needle-hex offset {offset}"))
+        })
+        .collect()
+}
+
+fn search(cli: &Cli) -> Result<(), String> {
+    let artifact = PathBuf::from(cli.required("artifact")?);
+    let artifact_bytes = fs::read(&artifact).map_err(|error| error.to_string())?;
+    let sidecar = cli
+        .value("search-index")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(format!("{}.fmidx", artifact.display())));
+    let sidecar_bytes = if sidecar.exists() {
+        Some(fs::read(&sidecar).map_err(|error| error.to_string())?)
+    } else {
+        None
+    };
+    let store = if let Some(index_bytes) = sidecar_bytes.as_deref() {
+        CompressionStore::from_json_bytes_with_search_index(&artifact_bytes, index_bytes)
+            .map_err(|error| error.to_string())?
+    } else {
+        CompressionStore::from_json_bytes(&artifact_bytes).map_err(|error| error.to_string())?
+    };
+    let needle_bytes = hex_bytes(cli.required("needle-hex")?)?;
+    let needle_bit_len = cli
+        .value("needle-bit-len")
+        .map(|value| {
+            value
+                .parse::<u64>()
+                .map_err(|_| "invalid --needle-bit-len".to_string())
+        })
+        .transpose()?
+        .unwrap_or((needle_bytes.len() * 8) as u64);
+    let needle = BitBuffer::from_bytes(needle_bytes, needle_bit_len, BitOrder::Msb0)
+        .map_err(|error| error.to_string())?;
+    let result = store
+        .search_bits(&needle)
+        .map_err(|error| error.to_string())?;
+    print_json(&json!({
+        "status": "OK",
+        "artifact": artifact,
+        "search_index": sidecar,
+        "restart_direct_search": result.search_mode == "fm-index",
+        "result": result
+    }))
 }
 
 fn benchmark(cli: &Cli) -> Result<(), String> {
@@ -607,6 +693,7 @@ fn run(cli: Cli) -> Result<(), String> {
         "read" => read(&cli),
         "mcp-server" => mcp_server(&cli),
         "compress" => compress(&cli, false),
+        "search" => search(&cli),
         "benchmark" => benchmark(&cli),
         "experiment" => experiment(&cli),
         _ => Err(usage()),

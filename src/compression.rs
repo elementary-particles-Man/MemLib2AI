@@ -221,6 +221,8 @@ pub struct CompressionMeasurements {
     pub bloom_statistics: BloomStatistics,
     pub direct_search_index_build_ms: u128,
     pub direct_search_index_bytes: u64,
+    pub persisted_direct_search_index_bytes: u64,
+    pub total_with_persisted_direct_search_index_bytes: u64,
     pub position_index_bytes: u64,
     pub search_index_bytes: u64,
     pub total_held_bytes: u64,
@@ -1706,6 +1708,30 @@ impl CompressionStore {
         Ok(store)
     }
 
+    pub fn from_json_bytes_with_search_index(
+        bytes: &[u8],
+        search_index_bytes: &[u8],
+    ) -> Result<Self, CompressionError> {
+        let mut store: Self = serde_json::from_slice(bytes)?;
+        store.fm_index = Some(
+            FmIndex::from_persisted_bytes(&store.source_identity, search_index_bytes)
+                .map_err(CompressionError::Invalid)?,
+        );
+        store.validate()?;
+        Ok(store)
+    }
+
+    pub fn direct_search_index_sidecar_bytes(&self) -> Result<Vec<u8>, CompressionError> {
+        self.fm_index.as_ref().map_or_else(
+            || Ok(Vec::new()),
+            |index| {
+                index
+                    .to_persisted_bytes(&self.source_identity)
+                    .map_err(CompressionError::Invalid)
+            },
+        )
+    }
+
     pub fn dictionary_bytes(&self) -> u64 {
         serde_json::to_vec(&self.header.dictionary).map_or(0, |bytes| bytes.len() as u64)
     }
@@ -2066,6 +2092,10 @@ pub fn measure(
         + position_index_bytes
         + store.search_index_bytes();
     let total_held_bytes = stage2_total_bytes;
+    let persisted_direct_search_index_bytes =
+        store.direct_search_index_sidecar_bytes()?.len() as u64;
+    let total_with_persisted_direct_search_index_bytes =
+        total_held_bytes + persisted_direct_search_index_bytes;
     Ok(CompressionMeasurements {
         raw_bytes,
         valid_bits: bits.bit_len,
@@ -2095,6 +2125,8 @@ pub fn measure(
         bloom_statistics: store.bloom_statistics(),
         direct_search_index_build_ms: timings.direct_search_index_build_ms,
         direct_search_index_bytes: timings.direct_search_index_bytes,
+        persisted_direct_search_index_bytes,
+        total_with_persisted_direct_search_index_bytes,
         position_index_bytes,
         search_index_bytes: store.search_index_bytes(),
         total_held_bytes,
@@ -2285,5 +2317,35 @@ mod tests {
         let fallback = reloaded.search_bits(&needle).unwrap();
         assert_eq!(indexed.matches_bit_starts, fallback.matches_bit_starts);
         assert_eq!(fallback.search_mode, "frame-bloom");
+    }
+
+    #[test]
+    fn persisted_search_sidecar_rehydrates_and_rejects_stale_data() {
+        let bits = BitBuffer::from_bytes(vec![0xde, 0xad, 0xde, 0xad], 32, BitOrder::Msb0).unwrap();
+        let store =
+            CompressionStore::compress(identity(&bits), &bits, &CompressionConfig::default())
+                .unwrap();
+        assert!(store.fm_index.is_some());
+        let artifact = store.to_json_bytes().unwrap();
+        let sidecar = store.direct_search_index_sidecar_bytes().unwrap();
+        let reloaded =
+            CompressionStore::from_json_bytes_with_search_index(&artifact, &sidecar).unwrap();
+        let needle = BitBuffer::from_bytes(vec![0xde], 8, BitOrder::Msb0).unwrap();
+        let result = reloaded.search_bits(&needle).unwrap();
+        assert_eq!(result.search_mode, "fm-index");
+        assert_eq!(result.matches_bit_starts, vec![0, 16]);
+
+        let mut corrupted = sidecar.clone();
+        *corrupted.last_mut().unwrap() ^= 1;
+        assert!(
+            CompressionStore::from_json_bytes_with_search_index(&artifact, &corrupted).is_err()
+        );
+
+        let mut stale = serde_json::from_slice::<serde_json::Value>(&artifact).unwrap();
+        stale["source_identity"]["sha256"] = serde_json::Value::String("0".repeat(64));
+        let stale_artifact = serde_json::to_vec(&stale).unwrap();
+        assert!(
+            CompressionStore::from_json_bytes_with_search_index(&stale_artifact, &sidecar).is_err()
+        );
     }
 }

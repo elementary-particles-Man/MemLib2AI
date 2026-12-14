@@ -1,14 +1,17 @@
 use crate::bits::{BitBuffer, BitOrder};
+use crate::source::{sha256_hex, SourceIdentity};
+use std::io::Cursor;
 
 const RANK_CHECKPOINT_STRIDE: usize = 512;
 const SAMPLE_STRIDE: usize = 512;
+const PERSISTED_MAGIC: &[u8; 8] = b"PIGFMIDX";
+const PERSISTED_VERSION: u32 = 1;
 
 /// A binary FM-index for exact bit-pattern search.
 ///
-/// The index is deliberately an in-memory derived view. It is not serialized
-/// into the existing artifact format, so old artifacts and the persistent
-/// wire contract remain unchanged. A reloaded artifact uses the safe frame
-/// search fallback until a compatible persistent index is explicitly added.
+/// The index is an in-memory derived view. It has an independent sidecar
+/// persistence format; the existing compression JSON artifact remains
+/// unchanged and remains the source of truth.
 #[derive(Clone, Debug)]
 pub struct FmIndex {
     source_bit_len: u64,
@@ -165,6 +168,117 @@ impl FmIndex {
                 as u64
     }
 
+    /// Serialize the derived index into the versioned `.fmidx` sidecar format.
+    /// The payload is compressed, identity-bound, and checksummed before it is
+    /// returned to the caller for atomic publication.
+    pub fn to_persisted_bytes(&self, identity: &SourceIdentity) -> Result<Vec<u8>, String> {
+        if self.source_bit_len != identity.valid_bit_len {
+            return Err("FM-index/source valid bit length mismatch".to_string());
+        }
+        let mut raw = Vec::new();
+        put_bytes(&mut raw, identity.sha256.as_bytes());
+        put_u64(&mut raw, identity.byte_len);
+        put_u64(&mut raw, identity.valid_bit_len);
+        raw.push(match identity.bit_order {
+            BitOrder::Msb0 => 0,
+            BitOrder::Lsb0 => 1,
+        });
+        put_u64(&mut raw, self.source_bit_len);
+        put_u64(&mut raw, self.sentinel_row);
+        put_u64(&mut raw, self.zero_count);
+        put_u64(&mut raw, self.bwt.bit_len);
+        put_bytes(&mut raw, &self.bwt.bytes);
+        put_u32_vec(&mut raw, &self.zero_checkpoints);
+        put_u32_vec(&mut raw, &self.sampled_rows);
+        put_u32_vec(&mut raw, &self.sampled_suffixes);
+        let digest = sha256_hex(&raw);
+        let compressed = zstd::stream::encode_all(Cursor::new(&raw), 3)
+            .map_err(|error| format!("FM-index sidecar compression: {error}"))?;
+        let mut result = Vec::with_capacity(8 + 4 + 8 + 64 + compressed.len());
+        result.extend_from_slice(PERSISTED_MAGIC);
+        result.extend_from_slice(&PERSISTED_VERSION.to_le_bytes());
+        result.extend_from_slice(&(raw.len() as u64).to_le_bytes());
+        result.extend_from_slice(digest.as_bytes());
+        result.extend_from_slice(&compressed);
+        Ok(result)
+    }
+
+    /// Rehydrate an index only when the sidecar identity matches the artifact
+    /// identity exactly. This is used after process restart and rejects stale,
+    /// truncated, or cross-generation indexes.
+    pub fn from_persisted_bytes(identity: &SourceIdentity, bytes: &[u8]) -> Result<Self, String> {
+        if bytes.len() < PERSISTED_MAGIC.len() + 4 + 8 + 64 {
+            return Err("FM-index sidecar is truncated".to_string());
+        }
+        if &bytes[..8] != PERSISTED_MAGIC {
+            return Err("FM-index sidecar magic mismatch".to_string());
+        }
+        let version = read_u32(bytes, 8)?;
+        if version != PERSISTED_VERSION {
+            return Err(format!("unsupported FM-index sidecar version {version}"));
+        }
+        let raw_len = read_u64(bytes, 12)? as usize;
+        let digest_start = 20;
+        let digest_end = digest_start + 64;
+        let expected_digest = std::str::from_utf8(&bytes[digest_start..digest_end])
+            .map_err(|_| "FM-index sidecar checksum is not UTF-8".to_string())?;
+        let raw = zstd::stream::decode_all(Cursor::new(&bytes[digest_end..]))
+            .map_err(|error| format!("FM-index sidecar decompression: {error}"))?;
+        if raw.len() != raw_len || sha256_hex(&raw) != expected_digest {
+            return Err("FM-index sidecar checksum or length mismatch".to_string());
+        }
+        let mut cursor = 0usize;
+        let source_sha = String::from_utf8(read_bytes(&raw, &mut cursor)?.to_vec())
+            .map_err(|_| "FM-index source identity is not UTF-8".to_string())?;
+        let byte_len = read_u64_at(&raw, &mut cursor)?;
+        let valid_bit_len = read_u64_at(&raw, &mut cursor)?;
+        let bit_order = match read_byte(&raw, &mut cursor)? {
+            0 => BitOrder::Msb0,
+            1 => BitOrder::Lsb0,
+            _ => return Err("FM-index sidecar BitOrder is invalid".to_string()),
+        };
+        if source_sha != identity.sha256
+            || byte_len != identity.byte_len
+            || valid_bit_len != identity.valid_bit_len
+            || bit_order != identity.bit_order
+        {
+            return Err("FM-index sidecar Source Identity mismatch".to_string());
+        }
+        let source_bit_len = read_u64_at(&raw, &mut cursor)?;
+        let sentinel_row = read_u64_at(&raw, &mut cursor)?;
+        let zero_count = read_u64_at(&raw, &mut cursor)?;
+        let bwt_bit_len = read_u64_at(&raw, &mut cursor)?;
+        let bwt_bytes = read_bytes(&raw, &mut cursor)?.to_vec();
+        let zero_checkpoints = read_u32_vec(&raw, &mut cursor)?;
+        let sampled_rows = read_u32_vec(&raw, &mut cursor)?;
+        let sampled_suffixes = read_u32_vec(&raw, &mut cursor)?;
+        if cursor != raw.len()
+            || source_bit_len != identity.valid_bit_len
+            || bwt_bit_len != source_bit_len.saturating_add(1)
+            || sentinel_row >= bwt_bit_len
+            || zero_count > bwt_bit_len
+            || zero_checkpoints.is_empty()
+            || sampled_rows.len() != sampled_suffixes.len()
+            || sampled_rows.windows(2).any(|pair| pair[0] >= pair[1])
+            || sampled_suffixes
+                .iter()
+                .any(|suffix| *suffix as u64 > source_bit_len)
+        {
+            return Err("FM-index sidecar structural validation failed".to_string());
+        }
+        let bwt = BitBuffer::from_bytes(bwt_bytes, bwt_bit_len, BitOrder::Msb0)
+            .map_err(|error| format!("FM-index BWT: {error}"))?;
+        Ok(Self {
+            source_bit_len,
+            bwt,
+            sentinel_row,
+            zero_count,
+            zero_checkpoints,
+            sampled_rows,
+            sampled_suffixes,
+        })
+    }
+
     fn rank_symbol(&self, symbol: u64, end: u64) -> Result<u64, String> {
         match symbol {
             1 => self.rank_zero(end),
@@ -215,6 +329,103 @@ impl FmIndex {
         let base = if symbol == 1 { 1 } else { 1 + self.zero_count };
         Ok(base + self.rank_symbol(symbol, row)?)
     }
+}
+
+fn put_u64(output: &mut Vec<u8>, value: u64) {
+    output.extend_from_slice(&value.to_le_bytes());
+}
+
+fn put_u32_vec(output: &mut Vec<u8>, values: &[u32]) {
+    put_u64(output, values.len() as u64);
+    for value in values {
+        output.extend_from_slice(&value.to_le_bytes());
+    }
+}
+
+fn put_bytes(output: &mut Vec<u8>, bytes: &[u8]) {
+    put_u64(output, bytes.len() as u64);
+    output.extend_from_slice(bytes);
+}
+
+fn read_u32(bytes: &[u8], offset: usize) -> Result<u32, String> {
+    let end = offset
+        .checked_add(4)
+        .ok_or_else(|| "FM-index sidecar offset overflow".to_string())?;
+    let value = bytes
+        .get(offset..end)
+        .ok_or_else(|| "FM-index sidecar is truncated".to_string())?;
+    value
+        .try_into()
+        .map(u32::from_le_bytes)
+        .map_err(|_| "FM-index sidecar integer width mismatch".to_string())
+}
+
+fn read_u64(bytes: &[u8], offset: usize) -> Result<u64, String> {
+    let end = offset
+        .checked_add(8)
+        .ok_or_else(|| "FM-index sidecar offset overflow".to_string())?;
+    let value = bytes
+        .get(offset..end)
+        .ok_or_else(|| "FM-index sidecar is truncated".to_string())?;
+    value
+        .try_into()
+        .map(u64::from_le_bytes)
+        .map_err(|_| "FM-index sidecar integer width mismatch".to_string())
+}
+
+fn read_u64_at(bytes: &[u8], cursor: &mut usize) -> Result<u64, String> {
+    let value = read_u64(bytes, *cursor)?;
+    *cursor = (*cursor)
+        .checked_add(8)
+        .ok_or_else(|| "FM-index sidecar cursor overflow".to_string())?;
+    Ok(value)
+}
+
+fn read_byte(bytes: &[u8], cursor: &mut usize) -> Result<u8, String> {
+    let value = *bytes
+        .get(*cursor)
+        .ok_or_else(|| "FM-index sidecar is truncated".to_string())?;
+    *cursor = (*cursor)
+        .checked_add(1)
+        .ok_or_else(|| "FM-index sidecar cursor overflow".to_string())?;
+    Ok(value)
+}
+
+fn read_bytes<'a>(bytes: &'a [u8], cursor: &mut usize) -> Result<&'a [u8], String> {
+    let length = usize::try_from(read_u64_at(bytes, cursor)?)
+        .map_err(|_| "FM-index sidecar length does not fit host memory".to_string())?;
+    let end = cursor
+        .checked_add(length)
+        .ok_or_else(|| "FM-index sidecar length overflow".to_string())?;
+    let value = bytes
+        .get(*cursor..end)
+        .ok_or_else(|| "FM-index sidecar is truncated".to_string())?;
+    *cursor = end;
+    Ok(value)
+}
+
+fn read_u32_vec(bytes: &[u8], cursor: &mut usize) -> Result<Vec<u32>, String> {
+    let length = usize::try_from(read_u64_at(bytes, cursor)?)
+        .map_err(|_| "FM-index sidecar vector length does not fit host memory".to_string())?;
+    if length > bytes.len() / 4 {
+        return Err("FM-index sidecar vector length is invalid".to_string());
+    }
+    let mut values = Vec::with_capacity(length);
+    for _ in 0..length {
+        let end = cursor
+            .checked_add(4)
+            .ok_or_else(|| "FM-index sidecar cursor overflow".to_string())?;
+        let value = bytes
+            .get(*cursor..end)
+            .ok_or_else(|| "FM-index sidecar is truncated".to_string())?;
+        let value = value
+            .try_into()
+            .map(u32::from_le_bytes)
+            .map_err(|_| "FM-index sidecar integer width mismatch".to_string())?;
+        values.push(value);
+        *cursor = end;
+    }
+    Ok(values)
 }
 
 fn rank_at(ranks: &[u32], position: usize) -> u32 {
@@ -282,5 +493,38 @@ mod tests {
             .slice(crate::bits::BitRange::new(6, 11).unwrap())
             .unwrap();
         assert_eq!(index.search(&second).unwrap(), vec![0, 3, 6]);
+    }
+
+    #[test]
+    fn persisted_fm_index_is_identity_bound_and_restart_safe() {
+        let source = BitBuffer::from_bit_values(
+            &[1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 0, 0, 1, 1],
+            BitOrder::Msb0,
+        )
+        .unwrap();
+        let identity = SourceIdentity {
+            sha256: crate::source::sha256_hex(&source.to_bytes()),
+            byte_len: source.byte_len() as u64,
+            valid_bit_len: source.bit_len,
+            bit_order: source.order,
+        };
+        let index = FmIndex::build(&source).unwrap();
+        let persisted = index.to_persisted_bytes(&identity).unwrap();
+        let restored = FmIndex::from_persisted_bytes(&identity, &persisted).unwrap();
+        let needle = source
+            .slice(crate::bits::BitRange::new(1, 5).unwrap())
+            .unwrap();
+        assert_eq!(
+            restored.search(&needle).unwrap(),
+            index.search(&needle).unwrap()
+        );
+
+        let mut corrupted = persisted.clone();
+        *corrupted.last_mut().unwrap() ^= 1;
+        assert!(FmIndex::from_persisted_bytes(&identity, &corrupted).is_err());
+
+        let mut other_identity = identity.clone();
+        other_identity.sha256 = "0".repeat(64);
+        assert!(FmIndex::from_persisted_bytes(&other_identity, &persisted).is_err());
     }
 }

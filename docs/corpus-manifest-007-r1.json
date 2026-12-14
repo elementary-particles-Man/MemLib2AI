@@ -1,0 +1,115 @@
+{
+  "manifest": "COSM-PIG-P0-OPT-007-R1",
+  "privacy": "hashes-and-measurements-only; no source bytes",
+  "evaluation_policy": {
+    "dictionary_training": "per-source deterministic training in the current PIG reference path",
+    "holdout": "C6 synthetic sources are evaluation-only; C0 is inherited known-source evidence",
+    "bit_order": "MSB0 unless stated by Source Identity",
+    "sha256": "SHA-256 of stored source bytes"
+  },
+  "corpora": [
+    {
+      "id": "C0",
+      "name": "OPT-006 original",
+      "status": "MEASURED_INHERITED",
+      "role": "known-source regression",
+      "sha256": "01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913",
+      "byte_len": 318248,
+      "valid_bit_len": 2545984,
+      "source_map_messages": 198,
+      "provenance": "inherited from committed OPT-006 evidence; original bytes remain private"
+    },
+    {
+      "id": "C1",
+      "name": "COSM public source and design documents",
+      "status": "NOT_RUN",
+      "role": "approved corpus family",
+      "provenance": "no new corpus bytes copied into this repository"
+    },
+    {
+      "id": "C2",
+      "name": "THP-TCP public communication and structured data",
+      "status": "NOT_RUN",
+      "role": "approved corpus family",
+      "provenance": "no new corpus bytes copied into this repository"
+    },
+    {
+      "id": "C3",
+      "name": "Japanese and English public documents",
+      "status": "NOT_RUN",
+      "role": "approved corpus family",
+      "provenance": "no new corpus bytes copied into this repository"
+    },
+    {
+      "id": "C4",
+      "name": "Silesia and Canterbury",
+      "status": "NOT_RUN",
+      "role": "approved corpus family",
+      "provenance": "not downloaded; license/source manifest remains required before evaluation"
+    },
+    {
+      "id": "C5",
+      "name": "Pizza and Chili",
+      "status": "NOT_RUN",
+      "role": "approved corpus family",
+      "provenance": "not downloaded; license/source manifest remains required before evaluation"
+    },
+    {
+      "id": "C6-A",
+      "name": "synthetic repeated structured stream",
+      "status": "MEASURED_HOLDOUT",
+      "role": "unseen synthetic evaluation",
+      "sha256": "18a0b876149ed36ee96cb24913f1d4df95361e617088bbfcc3718ce497797a8f",
+      "byte_len": 136800,
+      "valid_bit_len": 1094400,
+      "provenance": "deterministic synthetic generator; no private source"
+    },
+    {
+      "id": "C6-B",
+      "name": "synthetic high-entropy and repetition mix",
+      "status": "MEASURED_HOLDOUT",
+      "role": "unseen synthetic evaluation",
+      "sha256": "8a9186e953fdbef6299f3c7293a2ad115e9c60d26366bca0d64d4c42d9eec694",
+      "byte_len": 436368,
+      "valid_bit_len": 3490944,
+      "provenance": "deterministic synthetic generator; no private source"
+    }
+  ],
+  "approved_codec_assets": [
+    {
+      "name": "spiraldb/fsst",
+      "revision": "724dabd0c9690b71199578f6582f054915446985",
+      "license": "Apache-2.0",
+      "verification": "exact revision cloned and Rust round-trip measured",
+      "scope": "byte/string comparison only; not arbitrary-bit storage"
+    },
+    {
+      "name": "cwida/fsst",
+      "revision": "e638d4cf8c26129d73c242a4127b42b975de5b63",
+      "license": "repository license inspected",
+      "verification": "exact revision cloned; C/C++ implementation inspected",
+      "scope": "comparison asset; no Rust production integration"
+    },
+    {
+      "name": "gargiulofrancesco/onpair_rs",
+      "revision": "ac663abe92ef3de26a65d9684e78f2aea28366ff",
+      "license": "MIT",
+      "verification": "exact revision cloned and OnPair/OnPair16 round-trip measured",
+      "scope": "short-string/byte comparison only; not arbitrary-bit storage"
+    },
+    {
+      "name": "spiraldb/onpair",
+      "revision": "28ceffd5cb67cb9280d9a5cc140fbe1b577f5866",
+      "license": "Apache-2.0",
+      "verification": "exact revision cloned and source boundary inspected",
+      "scope": "byte/row comparison asset; no production integration"
+    },
+    {
+      "name": "Cyan4973/FiniteStateEntropy",
+      "revision": "9f30e0918f87bd835fa040d922a208d7b219e50b",
+      "license": "BSD-style repository license",
+      "verification": "exact revision cloned, C build/check and FSE round-trip measured",
+      "scope": "C comparison asset; no new Rust FFI dependency"
+    }
+  ]
+}
