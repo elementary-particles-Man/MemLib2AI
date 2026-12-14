@@ -22,28 +22,80 @@
     {
       "id": "C1",
       "name": "COSM public source and design documents",
-      "status": "NOT_RUN",
+      "status": "MEASURED_PUBLIC_HOLDOUT",
       "role": "approved corpus family",
-      "provenance": "no new corpus bytes copied into this repository"
+      "provenance": "local checkout of public COSM-BRG-ECO at revision b864c1461fc90e2eccf20b353affe39828aa57bd; bytes used only in disposable evaluation root",
+      "source_url": "https://github.com/elementary-particles-Man/COSM-BRG-ECO",
+      "samples": [
+        {
+          "path": "docs/architecture.md",
+          "sha256": "51eb86bd54cf651d37a1ec2ac6818593e49040e90dbafa6c67c050d9acf4fc92",
+          "byte_len": 746,
+          "valid_bit_len": 5968,
+          "stage2_total_bytes": 4205,
+          "persisted_fmidx_bytes": 1136,
+          "total_with_persisted_fmidx_bytes": 5341,
+          "full_restore_verified": true
+        }
+      ]
     },
     {
       "id": "C2",
       "name": "THP-TCP public communication and structured data",
-      "status": "NOT_RUN",
+      "status": "MEASURED_PUBLIC_HOLDOUT",
       "role": "approved corpus family",
-      "provenance": "no new corpus bytes copied into this repository"
+      "provenance": "local checkout of public THP-TCP at revision e9117823eda6273bd8dd215f9809d3e8593a2350; bytes used only in disposable evaluation root",
+      "source_url": "https://github.com/elementary-particles-Man/THP-TCP",
+      "samples": [
+        {
+          "path": "docs/spec/tables/thp-tcp-cbor-fields-v1.0.json",
+          "sha256": "0421a4e43a9c19628d0976647f305786a726660ac2a044ceb96426a44744cbba",
+          "byte_len": 5618,
+          "valid_bit_len": 44944,
+          "stage2_total_bytes": 2888,
+          "persisted_fmidx_bytes": 2794,
+          "total_with_persisted_fmidx_bytes": 5682,
+          "full_restore_verified": true
+        }
+      ]
     },
     {
       "id": "C3",
       "name": "Japanese and English public documents",
-      "status": "NOT_RUN",
+      "status": "MEASURED_PUBLIC_HOLDOUT",
       "role": "approved corpus family",
-      "provenance": "no new corpus bytes copied into this repository"
+      "provenance": "public COSM and THP-TCP checkout samples; bytes used only in disposable evaluation roots",
+      "samples": [
+        {
+          "language": "ja",
+          "path": "COSM-BRG-ECO/docs/Transformer-NEOアーキテクチャの評価.md",
+          "revision": "b864c1461fc90e2eccf20b353affe39828aa57bd",
+          "sha256": "91baf54beb586a35e41b10d88837f4c58f6febb75195de5281e872a08df25b2e",
+          "byte_len": 27634,
+          "valid_bit_len": 221072,
+          "stage2_total_bytes": 16507,
+          "persisted_fmidx_bytes": 18540,
+          "total_with_persisted_fmidx_bytes": 35047,
+          "full_restore_verified": true
+        },
+        {
+          "language": "en",
+          "path": "THP-TCP/docs/spec/THP-TCP-v1.0.1-Addendum.md",
+          "revision": "e9117823eda6273bd8dd215f9809d3e8593a2350",
+          "sha256": "293f916f3e015901702b4b1fe537881d1da1c338b966ab309904343a877a4a9e",
+          "byte_len": 6235,
+          "valid_bit_len": 49880,
+          "stage2_total_bytes": 6501,
+          "persisted_fmidx_bytes": 4918,
+          "total_with_persisted_fmidx_bytes": 11419,
+          "full_restore_verified": true
+        }
+      ]
     },
     {
       "id": "C4",
       "name": "Silesia and Canterbury",
-      "status": "MEASURED_CANTERBURY_ALICE_SAMPLE",
+      "status": "MEASURED_CANTERBURY_ALICE_AND_SILESIA_PREFIX",
       "role": "approved corpus family",
       "source_url": "https://corpus.canterbury.ac.nz/resources/cantrbry.tar.gz",
       "archive_sha256": "f140e8a5b73d3f53198555a63bfb827889394a42f20825df33c810c3d5e3f8fb",
@@ -53,17 +105,52 @@
         "byte_len": 152089,
         "valid_bit_len": 1216712
       },
-      "provenance": "official Canterbury archive downloaded and hashed; one public component evaluated; Silesia and remaining Canterbury components not evaluated"
+      "provenance": "official Canterbury archive downloaded and hashed; alice29.txt fully evaluated; official Silesia archive downloaded and hashed, with a 1MiB xml prefix evaluated; full 5.3MiB xml compression exceeded the bounded CPU reference budget"
+      ,"silesia": {
+        "archive_url": "https://sun.aei.polsl.pl/~sdeor/corpus/silesia.zip",
+        "archive_sha256": "0626e25f45c0ffb5dc801f13b7c82a3b75743ba07e3a71835a41e3d9f63c77af",
+        "archive_byte_len": 68182744,
+        "archive_file_count": 12,
+        "archive_total_uncompressed_bytes": 211938580,
+        "full_file": {
+          "name": "xml",
+          "sha256": "0e82e54e695c1938e4193448022543845b33020c8be6bf3bf3ead2224903e08c",
+          "byte_len": 5345280,
+          "full_compression_status": "NOT_RUN_TIMEOUT_120S"
+        },
+        "evaluated_prefix": {
+          "name": "xml.1MB",
+          "sha256": "f0e6a94c2cda4d451675ced3fb34ddc6a9186a210df053eee123905f7119c1af",
+          "byte_len": 1048576,
+          "stage2_total_bytes": 207489,
+          "full_restore_verified": true,
+          "frames": 44
+        }
+      }
     },
     {
       "id": "C5",
       "name": "Pizza and Chili",
-      "status": "NOT_RUN_INCOMPLETE_DOWNLOAD_REJECTED",
+      "status": "MEASURED_OFFICIAL_PREFIX_HOLDOUT",
       "role": "approved corpus family",
       "source_url": "https://pizzachili.dcc.uchile.cl/texts/music/pitches.50MB.gz",
       "expected_compressed_bytes": 16040370,
       "partial_download_bytes": 10927715,
-      "provenance": "official prefix download timed out at 180s; incomplete gzip was not used for measurement"
+      "provenance": "official 50MB prefix was later fully acquired and gzip-tested under a separate bounded attempt; only a 1MiB decompressed prefix was evaluated to keep CPU reference completion finite",
+      "full_download": {
+        "sha256": "a999bf820ce0791f7b40c435808c24797f0aebf088c12d7d1c88b3c815ddcb4a",
+        "compressed_byte_len": 16040370,
+        "gzip_test": "PASS"
+      },
+      "evaluated_prefix": {
+        "name": "pitches.1MB",
+        "sha256": "514c650a4025742654f50ee61803776e5ea06e0cbe3fb117ef07749131ec4062",
+        "byte_len": 1048576,
+        "valid_bit_len": 8388608,
+        "stage2_total_bytes": 568692,
+        "full_restore_verified": true,
+        "frames": 46
+      }
     },
     {
       "id": "C6-A",

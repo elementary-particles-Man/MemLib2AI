@@ -53,11 +53,12 @@ impl Cli {
 }
 
 fn usage() -> String {
-    "usage: pig <register|inspect|children|read|compress|search|benchmark|experiment> [--source-sha SHA] [--root GPTMEM_ROOT]\n\
+    "usage: pig <register|inspect|children|read|forget|compress|search|benchmark|experiment> [--source-sha SHA] [--root GPTMEM_ROOT]\n\
 register: --input PATH; copy one immutable source and create catalog/source-map entries\n\
 inspect: verify source identity, Source Map shape and one-pass parser anchors\n\
 children: list structural children; --node-id selects a parent\n\
 read: --resolution R0|R1|R2|R3|RAW; R2/R3 use --ordinal or --node-id; RAW needs --byte-start/--byte-end or --bit-start/--bit-end\n\
+forget: tombstone one source and remove only its exact source, normalized view, and optional --artifact/--search-index files\n\
 mcp-server: read-only JSON-RPC stdio server exposing pig_children and pig_read\n\
 compress: build reference artifact; --artifact PATH, --frame-token-limit N, and --frame-byte-limit N are optional\n\
 search: restart-safe exact bit search; --artifact PATH --needle-hex HEX [--needle-bit-len N]\n\
@@ -106,6 +107,24 @@ fn register(cli: &Cli) -> Result<(), String> {
     print_json(&result)
 }
 
+fn forget(cli: &Cli) -> Result<(), String> {
+    let hash = source_sha(cli)?;
+    let mut derived = Vec::new();
+    if let Some(path) = cli.value("artifact") {
+        derived.push(PathBuf::from(path));
+        if cli.value("search-index").is_none() {
+            derived.push(PathBuf::from(format!("{path}.fmidx")));
+        }
+    }
+    if let Some(path) = cli.value("search-index") {
+        derived.push(PathBuf::from(path));
+    }
+    let result = SourceStore::open(root(cli))
+        .forget_source(hash, &derived)
+        .map_err(|error| error.to_string())?;
+    print_json(&result)
+}
+
 fn compression_config(cli: &Cli) -> Result<CompressionConfig, String> {
     let mut config = CompressionConfig::default();
     if let Some(limit) = number::<usize>(cli, "frame-token-limit")? {
@@ -141,17 +160,30 @@ fn print_json<T: Serialize>(value: &T) -> Result<(), String> {
 }
 
 fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let parent = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     let file_name = path
         .file_name()
         .and_then(|name| name.to_str())
         .ok_or_else(|| format!("invalid output path: {}", path.display()))?;
     let temporary = path.with_file_name(format!(".{file_name}.tmp-{}", std::process::id()));
     let result = (|| {
-        let mut file = fs::File::create(&temporary).map_err(|error| error.to_string())?;
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temporary)
+            .map_err(|error| error.to_string())?;
         file.write_all(bytes).map_err(|error| error.to_string())?;
         file.sync_all().map_err(|error| error.to_string())?;
         drop(file);
-        fs::rename(&temporary, path).map_err(|error| error.to_string())
+        fs::rename(&temporary, path).map_err(|error| error.to_string())?;
+        fs::File::open(parent)
+            .map_err(|error| error.to_string())?
+            .sync_all()
+            .map_err(|error| error.to_string())
     })();
     if result.is_err() {
         let _ = fs::remove_file(&temporary);
@@ -521,12 +553,28 @@ fn mcp_server(cli: &Cli) -> Result<(), String> {
 fn compress(cli: &Cli, benchmark: bool) -> Result<(), String> {
     let (hash, bits, identity) = read_all_bits(cli)?;
     let config = compression_config(cli)?;
-    let store =
-        CompressionStore::compress(identity, &bits, &config).map_err(|error| error.to_string())?;
+    let store = CompressionStore::compress(identity.clone(), &bits, &config)
+        .map_err(|error| error.to_string())?;
     let search_index_bytes = store
         .direct_search_index_sidecar_bytes()
         .map_err(|error| error.to_string())?;
     let restored = store.restore_all().map_err(|error| error.to_string())?;
+    if cli.value("artifact").is_some() {
+        let current_source = SourceStore::open(root(cli))
+            .source(&hash)
+            .map_err(|error| error.to_string())?;
+        let current_identity = current_source
+            .identity()
+            .map_err(|error| error.to_string())?;
+        if current_identity.sha256 != identity.sha256
+            || current_identity.byte_len != identity.byte_len
+            || current_identity.valid_bit_len != identity.valid_bit_len
+            || current_identity.bit_order != identity.bit_order
+            || current_identity.generation_id() != identity.generation_id()
+        {
+            return Err("source generation changed before artifact publication".to_string());
+        }
+    }
     let mut search_index_artifact = None;
     if let Some(path) = cli.value("artifact") {
         write_atomic(
@@ -604,6 +652,24 @@ fn hex_bytes(value: &str) -> Result<Vec<u8>, String> {
 fn search(cli: &Cli) -> Result<(), String> {
     let artifact = PathBuf::from(cli.required("artifact")?);
     let artifact_bytes = fs::read(&artifact).map_err(|error| error.to_string())?;
+    let expected_source_generation = if cli.value("root").is_some() {
+        let artifact_store = CompressionStore::from_json_bytes(&artifact_bytes)
+            .map_err(|error| error.to_string())?;
+        let source = SourceStore::open(root(cli))
+            .source(&artifact_store.source_identity.sha256)
+            .map_err(|error| error.to_string())?;
+        let source_identity = source.identity().map_err(|error| error.to_string())?;
+        if source_identity.sha256 != artifact_store.source_identity.sha256
+            || source_identity.byte_len != artifact_store.source_identity.byte_len
+            || source_identity.valid_bit_len != artifact_store.source_identity.valid_bit_len
+            || source_identity.bit_order != artifact_store.source_identity.bit_order
+        {
+            return Err("artifact/source identity mismatch".to_string());
+        }
+        Some(source_identity.generation_id())
+    } else {
+        None
+    };
     let sidecar = cli
         .value("search-index")
         .map(PathBuf::from)
@@ -614,8 +680,12 @@ fn search(cli: &Cli) -> Result<(), String> {
         None
     };
     let store = if let Some(index_bytes) = sidecar_bytes.as_deref() {
-        CompressionStore::from_json_bytes_with_search_index(&artifact_bytes, index_bytes)
-            .map_err(|error| error.to_string())?
+        CompressionStore::from_json_bytes_with_search_index_bound(
+            &artifact_bytes,
+            index_bytes,
+            expected_source_generation.as_deref(),
+        )
+        .map_err(|error| error.to_string())?
     } else {
         CompressionStore::from_json_bytes(&artifact_bytes).map_err(|error| error.to_string())?
     };
@@ -691,6 +761,7 @@ fn run(cli: Cli) -> Result<(), String> {
         "inspect" => inspect(&cli),
         "children" => children(&cli),
         "read" => read(&cli),
+        "forget" => forget(&cli),
         "mcp-server" => mcp_server(&cli),
         "compress" => compress(&cli, false),
         "search" => search(&cli),
@@ -704,18 +775,19 @@ fn main() {
     match Cli::parse().and_then(run) {
         Ok(()) => {}
         Err(error) => {
-            let status = if error.contains("source not found") {
-                "NOT_HELD"
-            } else if error.contains("source map")
-                || error.contains("SHA-256 mismatch")
-                || error.contains("integrity")
-            {
-                "CORRUPT"
-            } else if error.contains("range") || error.contains("resolution") {
-                "INVALID_RANGE"
-            } else {
-                "CORRUPT"
-            };
+            let status =
+                if error.contains("source not found") || error.contains("source is forgotten") {
+                    "NOT_HELD"
+                } else if error.contains("source map")
+                    || error.contains("SHA-256 mismatch")
+                    || error.contains("integrity")
+                {
+                    "CORRUPT"
+                } else if error.contains("range") || error.contains("resolution") {
+                    "INVALID_RANGE"
+                } else {
+                    "CORRUPT"
+                };
             println!(
                 "{}",
                 serde_json::json!({

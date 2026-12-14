@@ -57,11 +57,17 @@ pub struct SourceIdentity {
     pub byte_len: u64,
     pub valid_bit_len: u64,
     pub bit_order: BitOrder,
+    /// Registration-generation binding is runtime/catalog metadata. It is
+    /// deliberately skipped in the existing JSON artifact ABI.
+    #[serde(skip, default)]
+    pub source_generation: Option<String>,
 }
 
 impl SourceIdentity {
     pub fn generation_id(&self) -> String {
-        format!("original:{}:{}", self.sha256, self.valid_bit_len)
+        self.source_generation
+            .clone()
+            .unwrap_or_else(|| format!("original:{}:{}", self.sha256, self.valid_bit_len))
     }
 }
 
@@ -70,6 +76,8 @@ pub struct SourceRecord {
     #[serde(default)]
     pub source_id: Option<String>,
     pub source_sha256: String,
+    #[serde(default)]
+    pub source_generation: Option<String>,
     #[serde(default)]
     pub relative_path: Option<String>,
     #[serde(default)]
@@ -97,11 +105,21 @@ pub struct RegistrationResult {
     pub already_present: bool,
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct ForgetResult {
+    pub source_sha256: String,
+    pub source_generation: String,
+    pub tombstone_path: PathBuf,
+    pub removed_paths: Vec<PathBuf>,
+    pub already_forgotten: bool,
+}
+
 #[derive(Debug)]
 pub enum SourceError {
     Io(io::Error),
     Json(serde_json::Error),
     SourceNotFound(String),
+    SourceForgotten(String),
     SourceHashMismatch { expected: String, actual: String },
     UnsupportedSourceType(String),
     InvalidByteRange { start: u64, end: u64 },
@@ -116,6 +134,7 @@ impl fmt::Display for SourceError {
             Self::Io(error) => write!(f, "I/O error: {error}"),
             Self::Json(error) => write!(f, "JSON error: {error}"),
             Self::SourceNotFound(hash) => write!(f, "source not found: {hash}"),
+            Self::SourceForgotten(hash) => write!(f, "source is forgotten: {hash}"),
             Self::SourceHashMismatch { expected, actual } => {
                 write!(
                     f,
@@ -196,6 +215,9 @@ impl SourceStore {
         if !matches!(extension.as_str(), "md" | "txt" | "json" | "html") {
             return Err(SourceError::UnsupportedSourceType(extension));
         }
+        if self.is_forgotten(&source_sha256)? {
+            return Err(SourceError::SourceForgotten(source_sha256));
+        }
         let source_root = self.root.join("sources");
         let source_dir = source_root.join(&source_sha256);
         fs::create_dir_all(&source_dir)?;
@@ -273,6 +295,7 @@ impl SourceStore {
             let record = SourceRecord {
                 source_id: Some(source_sha256.clone()),
                 source_sha256: source_sha256.clone(),
+                source_generation: Some(format!("original:{}:{}", source_sha256, bytes.len() * 8)),
                 relative_path: input
                     .file_name()
                     .map(|name| name.to_string_lossy().into_owned()),
@@ -293,8 +316,13 @@ impl SourceStore {
             file.sync_all()?;
             records.push(record);
         }
+        let source_generation = records
+            .iter()
+            .find(|record| record.source_sha256 == source_sha256)
+            .and_then(|record| record.source_generation.clone())
+            .unwrap_or_else(|| format!("original:{source_sha256}:{}", bytes.len() * 8));
         Ok(RegistrationResult {
-            source_generation: format!("original:{source_sha256}:{}", bytes.len() * 8),
+            source_generation,
             source_sha256,
             byte_len: bytes.len() as u64,
             source_path,
@@ -305,6 +333,12 @@ impl SourceStore {
     }
 
     pub fn source(&self, expected_sha256: &str) -> Result<SourceDocument, SourceError> {
+        if !is_sha256(expected_sha256) {
+            return Err(SourceError::SourceNotFound(expected_sha256.to_string()));
+        }
+        if self.is_forgotten(expected_sha256)? {
+            return Err(SourceError::SourceForgotten(expected_sha256.to_string()));
+        }
         let source_dir = self.root.join("sources").join(expected_sha256);
         let mut candidates = fs::read_dir(&source_dir)
             .map_err(|_| SourceError::SourceNotFound(expected_sha256.to_string()))?
@@ -341,6 +375,170 @@ impl SourceStore {
             root: self.root.clone(),
         })
     }
+
+    /// Irrevocably forget one source in this store and the explicitly supplied
+    /// derived files. The tombstone is published before removal so a crash
+    /// cannot make a forgotten source eligible for reads or regeneration.
+    /// Callers must pass exact artifact/sidecar paths; directories are refused.
+    pub fn forget_source(
+        &self,
+        expected_sha256: &str,
+        derived_paths: &[PathBuf],
+    ) -> Result<ForgetResult, SourceError> {
+        if !is_sha256(expected_sha256) {
+            return Err(SourceError::SourceNotFound(expected_sha256.to_string()));
+        }
+        let tombstone_path = self.tombstone_path(expected_sha256);
+        if tombstone_path.is_file() {
+            let tombstone: ForgetTombstone = serde_json::from_slice(&fs::read(&tombstone_path)?)?;
+            if tombstone.source_sha256 != expected_sha256 {
+                return Err(SourceError::SourceHashMismatch {
+                    expected: expected_sha256.to_string(),
+                    actual: tombstone.source_sha256,
+                });
+            }
+            let removed_paths = remove_exact_files(derived_paths)?;
+            return Ok(ForgetResult {
+                source_sha256: expected_sha256.to_string(),
+                source_generation: tombstone.source_generation,
+                tombstone_path,
+                removed_paths,
+                already_forgotten: true,
+            });
+        }
+
+        let source = self.source(expected_sha256)?;
+        let identity = source.identity()?;
+        validate_exact_files(derived_paths)?;
+        let normalized_dir = self
+            .root
+            .join("normalized")
+            .join(format!("pig-rust-{}", &expected_sha256[..12]));
+        if normalized_dir.exists() {
+            let source_map = normalized_dir.join("source-map.json");
+            if source_map.is_file() {
+                let map: serde_json::Value = serde_json::from_slice(&fs::read(&source_map)?)?;
+                if map.get("source_sha256").and_then(serde_json::Value::as_str)
+                    != Some(expected_sha256)
+                {
+                    return Err(SourceError::UnsafePath(normalized_dir));
+                }
+            }
+        }
+        let tombstone = ForgetTombstone {
+            source_sha256: expected_sha256.to_string(),
+            source_generation: identity.generation_id(),
+            byte_len: identity.byte_len,
+            valid_bit_len: identity.valid_bit_len,
+        };
+        let tombstone_bytes = serde_json::to_vec_pretty(&tombstone)?;
+        write_atomic_file(&tombstone_path, &tombstone_bytes)?;
+
+        let mut removed_paths = Vec::new();
+        let source_dir = self.root.join("sources").join(expected_sha256);
+        if source_dir.exists() {
+            fs::remove_dir_all(&source_dir)?;
+            removed_paths.push(source_dir);
+        }
+        if normalized_dir.exists() {
+            fs::remove_dir_all(&normalized_dir)?;
+            removed_paths.push(normalized_dir);
+        }
+        removed_paths.extend(remove_exact_files(derived_paths)?);
+        Ok(ForgetResult {
+            source_sha256: expected_sha256.to_string(),
+            source_generation: identity.generation_id(),
+            tombstone_path,
+            removed_paths,
+            already_forgotten: false,
+        })
+    }
+
+    fn tombstone_path(&self, source_sha256: &str) -> PathBuf {
+        self.root
+            .join("forgotten")
+            .join(format!("{source_sha256}.json"))
+    }
+
+    fn is_forgotten(&self, source_sha256: &str) -> Result<bool, SourceError> {
+        match fs::symlink_metadata(self.tombstone_path(source_sha256)) {
+            Ok(_) => Ok(true),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+            Err(error) => Err(SourceError::Io(error)),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+struct ForgetTombstone {
+    source_sha256: String,
+    source_generation: String,
+    byte_len: u64,
+    valid_bit_len: u64,
+}
+
+fn is_sha256(value: &str) -> bool {
+    value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+fn write_atomic_file(path: &Path, bytes: &[u8]) -> Result<(), SourceError> {
+    let parent = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    fs::create_dir_all(parent)?;
+    let file_name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or_else(|| SourceError::UnsafePath(path.to_path_buf()))?;
+    let temporary = parent.join(format!(".{file_name}.tmp-{}", std::process::id()));
+    let result = (|| {
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temporary)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        drop(file);
+        fs::rename(&temporary, path)?;
+        File::open(parent)?.sync_all()
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    result.map_err(SourceError::Io)
+}
+
+fn remove_exact_files(paths: &[PathBuf]) -> Result<Vec<PathBuf>, SourceError> {
+    validate_exact_files(paths)?;
+    let mut removed = Vec::new();
+    for path in paths {
+        match fs::symlink_metadata(path) {
+            Ok(metadata) if metadata.file_type().is_file() || metadata.file_type().is_symlink() => {
+                fs::remove_file(path)?;
+                removed.push(path.clone());
+            }
+            Ok(_) => {
+                return Err(SourceError::UnsafePath(path.clone()));
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(SourceError::Io(error)),
+        }
+    }
+    Ok(removed)
+}
+
+fn validate_exact_files(paths: &[PathBuf]) -> Result<(), SourceError> {
+    for path in paths {
+        match fs::symlink_metadata(path) {
+            Ok(metadata) if metadata.file_type().is_file() || metadata.file_type().is_symlink() => {
+            }
+            Ok(_) => return Err(SourceError::UnsafePath(path.clone())),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(SourceError::Io(error)),
+        }
+    }
+    Ok(())
 }
 
 #[derive(Clone, Debug)]
@@ -382,6 +580,10 @@ impl SourceDocument {
             byte_len: self.byte_len,
             valid_bit_len: self.byte_len * 8,
             bit_order: BitOrder::Msb0,
+            source_generation: self
+                .record
+                .as_ref()
+                .and_then(|record| record.source_generation.clone()),
         })
     }
 
@@ -479,6 +681,52 @@ mod tests {
         assert_eq!(first.source_sha256, second.source_sha256);
         assert_eq!(store.list_records().unwrap().len(), 1);
         assert_eq!(store.source(&first.source_sha256).unwrap().byte_len(), 29);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn forgetting_is_tombstoned_and_blocks_recovery_in_disposable_store() {
+        let root = std::env::temp_dir().join(format!(
+            "pageindex2gpt-source-forgetting-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let input = root.join("fixture.md");
+        fs::write(&input, b"# Forget fixture\n\n## Prompt:\n\nsecret\n").unwrap();
+        let store_root = root.join("GPTMem");
+        let store = SourceStore::open(&store_root);
+        let registration = store.register_file(&input).unwrap();
+        let artifact = root.join("fixture.json");
+        let sidecar = root.join("fixture.json.fmidx");
+        fs::write(&artifact, b"artifact").unwrap();
+        fs::write(&sidecar, b"sidecar").unwrap();
+
+        let result = store
+            .forget_source(
+                &registration.source_sha256,
+                &[artifact.clone(), sidecar.clone()],
+            )
+            .unwrap();
+        assert!(!result.already_forgotten);
+        assert!(result.tombstone_path.is_file());
+        assert!(!registration.source_path.exists());
+        assert!(!registration.source_map_path.exists());
+        assert!(!artifact.exists());
+        assert!(!sidecar.exists());
+        assert!(matches!(
+            store.source(&registration.source_sha256),
+            Err(SourceError::SourceForgotten(_))
+        ));
+        assert!(matches!(
+            store.register_file(&input),
+            Err(SourceError::SourceForgotten(_))
+        ));
+
+        let repeated = store
+            .forget_source(&registration.source_sha256, &[])
+            .unwrap();
+        assert!(repeated.already_forgotten);
         fs::remove_dir_all(root).unwrap();
     }
 }

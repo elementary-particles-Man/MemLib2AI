@@ -4,6 +4,6 @@
 
 Phase 1ではChatGPT Exporterの行頭`## Prompt:`/`## Response:`だけを認識し、Markdown fenced code block内の同名文字列は境界にしません。`source-map.json`はversion 2.0.0で、原文byte range・body range・node_id・parser warningを保持します。Prompt/Response件数が不均衡でも欠落補完は行いません。
 
-Rust P0-A/P0-B は `SourceIdentity`（完全 SHA-256、byte 長、有効 bit 長、bit 順序）と `original:<sha256>:<valid_bit_len>` の原本世代を保持します。圧縮表現は独立した representation generation であり、辞書 generation、code-table generation、Frame index generation と混同しません。原本 Anchor は全て半開区間 `[start, end)` です。
+Rust P0-A/P0-B は `SourceIdentity`（完全 SHA-256、byte 長、有効 bit 長、bit 順序）とcatalog由来の原本世代を保持します。旧catalogでは `original:<sha256>:<valid_bit_len>` を決定論的fallbackとし、登録世代が存在する場合は同一SHAでもその世代をsidecar結合に使用します。圧縮表現は独立した representation generation であり、辞書 generation、code-table generation、Frame index generation と混同しません。原本 Anchor は全て半開区間 `[start, end)` です。
 
 解像度は保存データを捨てる階層ではありません。R0 は source root、R1 は source-map の構造と原本参照、R2 は message raw range、R3 は message body range、RAW は明示された byte/bit range です。構造がない一般文書は `UNPARSED` として扱い、要約や意味的 Top-K は生成しません。

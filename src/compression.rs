@@ -1712,11 +1712,30 @@ impl CompressionStore {
         bytes: &[u8],
         search_index_bytes: &[u8],
     ) -> Result<Self, CompressionError> {
+        Self::from_json_bytes_with_search_index_bound(bytes, search_index_bytes, None)
+    }
+
+    /// Reload a sidecar and, when a live SourceStore is available, bind it to
+    /// that store's registration generation without changing the JSON artifact.
+    pub fn from_json_bytes_with_search_index_bound(
+        bytes: &[u8],
+        search_index_bytes: &[u8],
+        expected_source_generation: Option<&str>,
+    ) -> Result<Self, CompressionError> {
         let mut store: Self = serde_json::from_slice(bytes)?;
-        store.fm_index = Some(
-            FmIndex::from_persisted_bytes(&store.source_identity, search_index_bytes)
-                .map_err(CompressionError::Invalid)?,
-        );
+        if let Some(expected) = expected_source_generation {
+            store.source_identity.source_generation = Some(expected.to_string());
+        }
+        let (index, persisted_source_generation) = FmIndex::from_persisted_bytes_with_generation(
+            &store.source_identity,
+            &store.representation_generation,
+            search_index_bytes,
+        )
+        .map_err(CompressionError::Invalid)?;
+        if expected_source_generation.is_none() {
+            store.source_identity.source_generation = Some(persisted_source_generation);
+        }
+        store.fm_index = Some(index);
         store.validate()?;
         Ok(store)
     }
@@ -1726,7 +1745,7 @@ impl CompressionStore {
             || Ok(Vec::new()),
             |index| {
                 index
-                    .to_persisted_bytes(&self.source_identity)
+                    .to_persisted_bytes(&self.source_identity, &self.representation_generation)
                     .map_err(CompressionError::Invalid)
             },
         )
@@ -2169,6 +2188,7 @@ mod tests {
             byte_len: bits.byte_len() as u64,
             valid_bit_len: bits.bit_len,
             bit_order: bits.order,
+            source_generation: None,
         }
     }
 
@@ -2327,6 +2347,12 @@ mod tests {
                 .unwrap();
         assert!(store.fm_index.is_some());
         let artifact = store.to_json_bytes().unwrap();
+        let artifact_value: serde_json::Value = serde_json::from_slice(&artifact).unwrap();
+        assert!(artifact_value["source_identity"]
+            .as_object()
+            .unwrap()
+            .get("source_generation")
+            .is_none());
         let sidecar = store.direct_search_index_sidecar_bytes().unwrap();
         let reloaded =
             CompressionStore::from_json_bytes_with_search_index(&artifact, &sidecar).unwrap();
@@ -2347,5 +2373,25 @@ mod tests {
         assert!(
             CompressionStore::from_json_bytes_with_search_index(&stale_artifact, &sidecar).is_err()
         );
+
+        let mut generation_one_store = store.clone();
+        generation_one_store.source_identity.source_generation =
+            Some("original:registration-one".to_string());
+        let generation_artifact = generation_one_store.to_json_bytes().unwrap();
+        let generation_sidecar = generation_one_store
+            .direct_search_index_sidecar_bytes()
+            .unwrap();
+        assert!(CompressionStore::from_json_bytes_with_search_index_bound(
+            &generation_artifact,
+            &generation_sidecar,
+            Some("original:registration-two"),
+        )
+        .is_err());
+        assert!(CompressionStore::from_json_bytes_with_search_index_bound(
+            &generation_artifact,
+            &generation_sidecar,
+            Some("original:registration-one"),
+        )
+        .is_ok());
     }
 }

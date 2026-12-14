@@ -760,6 +760,7 @@ fn compression_operations(
         byte_len: second.len() as u64,
         valid_bit_len: (second.len() * 8) as u64,
         bit_order: BitOrder::Msb0,
+        source_generation: None,
     };
     let second_bits = BitBuffer::from_bytes(second, (raw.len() * 8) as u64, BitOrder::Msb0)?;
     let second_store = CompressionStore::compress(second_identity, &second_bits, config)?;
@@ -1049,6 +1050,7 @@ mod tests {
             byte_len: bits.byte_len() as u64,
             valid_bit_len: bits.bit_len,
             bit_order: bits.order,
+            source_generation: None,
         }
     }
 

@@ -48,13 +48,30 @@ target/release/pig experiment --root "$GPTMEM_ROOT" --source-sha SHA256
 
 `benchmark` measures 512B, 1KiB, and 4KiB ranges at the beginning, middle, and end. Use `--timing-repetitions 25` to emit the first in-process timing plus warm p50/p95/p99. These are memory-resident cold/warm timings; they are not a claim about a cold disk or FUSE mount.
 
-New compression builds a hierarchical, acyclic dictionary and a runtime FM-index. With `--artifact PATH`, `pig compress` atomically publishes the unchanged JSON artifact and an identity-bound `PATH.fmidx` sidecar. The sidecar is versioned, zstd-compressed, SHA-256 checked, and contains Source Identity, BWT, rank checkpoints, and sampled suffix-array data. After a process restart, run:
+New compression builds a hierarchical, acyclic dictionary and a runtime FM-index. With `--artifact PATH`, `pig compress` atomically publishes the unchanged JSON artifact and an identity-bound version-2 `PATH.fmidx` sidecar. The sidecar is zstd-compressed, SHA-256 checked, content-verified by BWT reconstruction, and contains Source Identity, Source Generation, Representation Generation, build conditions, BWT, rank checkpoints, and sampled suffix-array data. After a process restart, run:
 
 ```sh
 target/release/pig search --artifact ./pig-artifact.json --needle-hex dead
 ```
 
 The response must report `restart_direct_search: true` for a valid sidecar. A missing sidecar on an old artifact uses the existing Bloom/Frame fallback; a present but corrupt or stale sidecar is rejected and is never silently regenerated. `--frame-byte-limit 4096`, `16384`, `65536`, or `262144` provides deterministic physical frame-size comparison conditions. All measurements include payload, dictionary, code table, position index, Bloom index, and persisted FM sidecar where applicable.
+
+When the live source store is available, bind the restart check to its registration generation:
+
+```sh
+target/release/pig search --root "$GPTMEM_ROOT" --artifact ./pig-artifact.json --needle-hex dead
+```
+
+This rejects a forgotten source, an old registration generation, or an artifact/source identity mismatch. Without `--root`, the sidecar still validates its own source content, checksum, structure, and artifact representation; the live catalog-generation check is intentionally unavailable.
+
+For the owner-only forgetting operation, use only an isolated disposable root or an explicitly authorized source:
+
+```sh
+target/release/pig forget --root "$GPTMEM_ROOT" --source-sha SHA256 \
+  --artifact ./pig-artifact.json
+```
+
+The command publishes a tombstone before removing the exact source, normalized view, and supplied artifact/sidecar. Later `children`, `read`, `compress`, and live-root `search` return `NOT_HELD`; no forgotten source is regenerated.
 
 ## Dependency boundary
 
