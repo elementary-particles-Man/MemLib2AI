@@ -526,6 +526,7 @@ fn compress(cli: &Cli, benchmark: bool) -> Result<(), String> {
     let search_index_bytes = store
         .direct_search_index_sidecar_bytes()
         .map_err(|error| error.to_string())?;
+    let restored = store.restore_all().map_err(|error| error.to_string())?;
     let mut search_index_artifact = None;
     if let Some(path) = cli.value("artifact") {
         write_atomic(
@@ -538,7 +539,6 @@ fn compress(cli: &Cli, benchmark: bool) -> Result<(), String> {
             search_index_artifact = Some(sidecar);
         }
     }
-    let restored = store.restore_all().map_err(|error| error.to_string())?;
     let stage2_total_bytes = serde_json::to_vec(&store.header)
         .map_err(|error| error.to_string())?
         .len() as u64
