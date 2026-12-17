@@ -9,7 +9,7 @@
 | リポジトリ | Commit Hash | 備考 |
 |---|---|---|
 | PIG | `e311be9f7ca5063ae9b640f01b846d91c2e593f9` | 不変保全 |
-| 親Repository (COSM-BRG-ECO) | `fbde351c3572b6ffda4eaba0bc9b666d9158f8f1e` | - |
+| 親Repository (COSM-BRG-ECO) | `fbde351c3572b6ffda4eaba0bc9b666d158f8f1e` | - |
 
 ## 承認事項
 | 項目 | 状態 | 備考 |

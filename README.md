@@ -1,4 +1,21 @@
-# PageIndex2GPT Phase 0
+# COSM-PIG — CPU RC1 正式供給版
+
+**主利用者はAIです。** PIGはAIが認可済み原本を決定論的に取得し、自ら考察するための記憶基盤です。RAGや回答生成器ではありません。
+
+- [AI利用契約（最初に読む）](docs/ai-usage.md)
+- [機械可読MCP契約](docs/pig-ai-contract.json)
+- [ホスト導入・運用・復旧手順](docs/operator-runbook.md)
+- [正式FM-index v2 ABI](docs/fm-index-persistence-v1-proposal.md)
+- [PH正式供給](docs/ph-handoff-006.md)
+- [RC1承認記録](docs/rc1-approval-record.md) / [クロージング](docs/rc1-closure.md) / [後続工程](docs/deferred-backlog.md)
+
+AIは認可済みsource_sha256を受け取り、tools/listからpig_childrenとpig_readを発見して利用します。R0→children→R2/R3/RAWで必要範囲を取得し、世代・Receiptを検証します。登録、忘却、圧縮、検索は現在のMCPに公開されず、ホストの別途認可された経路に属します。実運用CLI検索には明示--rootが必須です。
+
+承認済み実装基準: `e311be9f7ca5063ae9b640f01b846d91c2e593f9`。開発Branch `codex/COSM-PIG-P0-EX-004` の供給成果を利用し、親gitlinkと照合してください。
+
+以下は既存Phase0〜3およびRust開発経緯の記録です。現行運用については上記RC1文書を優先します。
+
+## 歴史記録：PageIndex2GPT Phase 0
 
 会話ログを不変原文、構造化Markdown、任意のPageIndex派生物、搬送Packに分離して保存する実装です。
 
@@ -69,6 +86,6 @@ cargo run --release --bin pig -- experiment \
   --root "$GPTMEM_ROOT" --source-sha SHA256
 ```
 
-`benchmark` は同一原本について、原本直接 Zstd、固定 byte-ID + Zstd、第一段単独、統合frame経路の payload/辞書/符号表/index/実保持容量、生成・符号化・圧縮・全復元時間、range の実読取/展開量、peak RSS を出力します。`--frame-token-limit N` でフレーム条件を固定して比較できます。統合経路は旧Stage1 bit frameと、原本byte範囲をframe単位でZstd化する `raw-bytes+zstd` を総保持量で比較して選択します。旧 `pig-stage2-zstd-frames-v1` artifact（`payload_codec`なし）はStage1として復元できます。数値目標や正式永続 ABI はこの参照実装の測定前には固定しません。
+`benchmark` は同一原本について、原本直接 Zstd、固定 byte-ID + Zstd、第一段単独、統合frame経路の payload/辞書/符号表/index/実保持容量、生成・符号化・圧縮・全復元時間、range の実読取/展開量、peak RSS を出力します。`--frame-token-limit N` でフレーム条件を固定して比較できます。統合経路は旧Stage1 bit frameと、原本byte範囲をframe単位でZstd化する `raw-bytes+zstd` を総保持量で比較して選択します。旧 `pig-stage2-zstd-frames-v1` artifact（`payload_codec`なし）はStage1として復元できます。当時は数値目標や正式永続ABIを固定しませんでした。現行FM-index v2は正式承認済みです。
 
-`experiment` は既存形式を変更せず、Rust の bounded reference path として、daachorse 重複 byte 候補、非 byte 整列 bit 候補、DP と最長一致、Huffman + Zstd、rANS、fst/sbits 索引、Frame 単位完全一致検索、Frame hash 差分、RGB24/bit-plane/u32/u64 配置を比較します。DP は先頭 131072 bit の実験範囲に制限し、出力中の `MEASURED`、`MEASURED_SAMPLE`、`NOT_RUN`、`NOT_CONNECTED` を統合結果と混同しません。PHOTON tokenizer と TANS はこの環境では未接続・未実施です。新規圧縮時は循環しない階層辞書と実行時FM-indexを構築し、任意bit境界・Frame境界横断の完全一致を原本走査と照合します。`pig compress --artifact PATH` は既存JSON artifactとは別に、原本Identityへ結合した検証済み `PATH.fmidx` sidecarを原子的に公開します。`pig search --artifact PATH --needle-hex HEX` はsidecarを再読込して、再起動後も原本を展開せずに直接検索します。sidecarがない旧artifactは既存Bloom/Frame検索へ安全にfallbackし、存在するsidecarが破損・世代不一致の場合は拒否します。検索Bloomは新規frameでは256bit/frameのcompact indexを使い、旧artifactやindexなしの場合は全frame走査へfallbackします。
+`experiment` は既存形式を変更せず、Rust の bounded reference path として、daachorse 重複 byte 候補、非 byte 整列 bit 候補、DP と最長一致、Huffman + Zstd、rANS、fst/sbits 索引、Frame 単位完全一致検索、Frame hash 差分、RGB24/bit-plane/u32/u64 配置を比較します。DP は先頭 131072 bit の実験範囲に制限し、出力中の `MEASURED`、`MEASURED_SAMPLE`、`NOT_RUN`、`NOT_CONNECTED` を統合結果と混同しません。PHOTON tokenizer と TANS はこの環境では未接続・未実施です。新規圧縮時は循環しない階層辞書と実行時FM-indexを構築し、任意bit境界・Frame境界横断の完全一致を原本走査と照合します。`pig compress --artifact PATH` は既存JSON artifactとは別に、原本Identityへ結合した検証済み `PATH.fmidx` sidecarを原子的に公開します。実運用では `pig search --root "$GPTMEM_ROOT" --artifact PATH --needle-hex HEX` がsidecarを再読込して、再起動後も原本を展開せずに直接検索します。sidecarがない旧artifactは既存Bloom/Frame検索へ安全にfallbackし、存在するsidecarが破損・世代不一致の場合は拒否します。検索Bloomは新規frameでは256bit/frameのcompact indexを使い、旧artifactやindexなしの場合は全frame走査へfallbackします。

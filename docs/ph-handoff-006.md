@@ -9,6 +9,8 @@ Operational requirements:
 
 This handoff contains only commands, contracts, and synthetic fixture instructions. It does not contain a private source, dictionary fragment, or generated artifact.
 
+AI client usage: see [AI usage contract](ai-usage.md) and [machine-readable tool contract](pig-ai-contract.json). Host setup and recovery: see [operator runbook](operator-runbook.md).
+
 ## Build and register
 
 ```sh
@@ -25,7 +27,7 @@ Verify the returned `source_sha256` before use:
 target/release/pig inspect --root "$GPTMEM_ROOT" --source-sha SHA256
 target/release/pig children --root "$GPTMEM_ROOT" --source-sha SHA256 --limit 50
 target/release/pig read --root "$GPTMEM_ROOT" --source-sha SHA256 \
-  --resolution R3 --ordinal 0 --budget-bytes 4096
+  --resolution R3 --node-id NODE_ID_FROM_CHILDREN --budget-bytes 4096
 ```
 
 ## MCP connection contract
@@ -48,7 +50,7 @@ Example tool calls:
 ```sh
 target/release/pig compress --root "$GPTMEM_ROOT" --source-sha SHA256 \
   --artifact ./pig-artifact.json
-target/release/pig search --artifact ./pig-artifact.json --needle-hex dead
+target/release/pig search --root "$GPTMEM_ROOT" --artifact ./pig-artifact.json --needle-hex dead
 target/release/pig benchmark --root "$GPTMEM_ROOT" --source-sha SHA256
 target/release/pig experiment --root "$GPTMEM_ROOT" --source-sha SHA256
 ```

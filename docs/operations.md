@@ -1,5 +1,7 @@
 # Operations
 
+現行RC1のAI利用は[AI利用契約](ai-usage.md)、ホスト導入・復旧は[運用手順](operator-runbook.md)を優先する。以下は旧Phase0〜3の運用および参照実装の履歴を含む。実運用CLI検索では明示--rootでlive SourceStoreと結合し、MCPはread-onlyの2 Toolに限定する。
+
 `bootstrap.sh`を先に実行し、`GPTMEM_ROOT`を私的データ専用ディレクトリに設定します。入力はUTF-8のmd/txt/json/htmlだけです。`import-logs.py`→`build-index.py --all`→`pack-memory.py --all`の順に実行します。PageIndex未設定時の`SKIPPED_BLOCKED`は成功ではありません。ZIPは展開後に`integrity/SHA256SUMS`を照合してください。tar.zstのGPT読込は未確認のため採用しません。
 
 公式PageIndexを再生成するには、`pageindex 0.7.4`を含む隔離Python環境で次を実行します。
