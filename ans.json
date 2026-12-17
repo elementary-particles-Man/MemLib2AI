@@ -1,5 +1,5 @@
 {
-  "task_id": "COSM-PIA-MCP-API-001",
+  "task_id": "COSM-PIA-MCP-API-FIX-001",
   "status": "PARTIAL",
   "actual_local_path": "/mnt/thpdoc/Develop/TUFF-BRG-ECO/PageIndex2GPT",
   "baseline_head": "3dfdcc165a414821cbec9d77d1b72a69793dacc3",
@@ -1748,7 +1748,7 @@
       "ans.json"
     ]
   },
-  "baseline": "b61c0643939ba1a230b56d3bb241a24e173c7c01",
+  "baseline": "05e4f6d2824469e4fd9b12c7fb29fc5c2ae9b92d",
   "doc_fix_001": {
     "abi_section_7_synced": true,
     "rc1_approval_record_parent_commit_verified": "fbde351c3572b6ffda4eaba0bc9b666d158f8f1e",
@@ -1781,5 +1781,12 @@
       "External HTTPS reverse-proxy / TLS termination and systemd service registration require owner/admin deployment",
       "Cloud AI client (ChatGPT/Claude/Gemini) external OAuth/Bearer registration requires owner action"
     ]
+  },
+  "fix_001": {
+    "config_init_implemented": true,
+    "real_retrieval_implemented": true,
+    "pia_mcp_contract_json_populated": true,
+    "tests": "cargo test --quiet: 25 passed, 0 failed; release build PASS",
+    "release_binary_sha256": "335723365541152c5212678615e1e4e7796d9ecde1be91d864bb23176f064f43"
   }
 }

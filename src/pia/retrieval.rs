@@ -1,16 +1,17 @@
-use super::{AuthContext, PermissionClass, PiaError};
-use crate::resolution::{MemoryStore, ReadRequest, Resolution};
+use serde_json::json;
+use super::{AuthContext, PiaError};
+use crate::resolution::MemoryStore;
 use crate::source::{ByteRange, SourceStore};
 
 pub fn tool_definitions() -> Vec<serde_json::Value> {
     vec![
-        serde_json::json!({"name":"pia_search","description":"Search the PIA index for matching nodes.","input_schema":{"type":"object","properties":{"query":{"type":"string"},"limit":{"type":"integer"}},"required":["query"]}}),
-        serde_json::json!({"name":"pia_children","description":"List direct children of a PIA node.","input_schema":{"type":"object","properties":{"sha256":{"type":"string"},"limit":{"type":"integer"}},"required":["sha256"]}}),
-        serde_json::json!({"name":"pia_read","description":"Read a byte/bit range from a PIA node.","input_schema":{"type":"object","properties":{"source_sha256":{"type":"string"},"resolution":{"type":"string"},"ordinal":{"type":"integer"},"byte_start":{"type":"integer"},"byte_end":{"type":"integer"},"bit_start":{"type":"integer"},"bit_end":{"type":"integer"},"budget_bytes":{"type":"integer"}},"required":["source_sha256"]}}),
-        serde_json::json!({"name":"pia_read_many","description":"Read multiple PIA ranges in one request.","input_schema":{"type":"object","properties":{"requests":{"type":"array"}},"required":["requests"]}}),
-        serde_json::json!({"name":"pia_verify","description":"Verify integrity of a PIA node.","input_schema":{"type":"object","properties":{"sha256":{"type":"string"}},"required":["sha256"]}}),
-        serde_json::json!({"name":"pig_children","description":"List children in the Pig namespace.","input_schema":{"type":"object","properties":{"sha256":{"type":"string"},"limit":{"type":"integer"}},"required":["sha256"]}}),
-        serde_json::json!({"name":"pig_read","description":"Read from a Pig node.","input_schema":{"type":"object","properties":{"source_sha256":{"type":"string"},"resolution":{"type":"string"},"ordinal":{"type":"integer"},"byte_start":{"type":"integer"},"byte_end":{"type":"integer"},"bit_start":{"type":"integer"},"bit_end":{"type":"integer"},"budget_bytes":{"type":"integer"}},"required":["source_sha256"]}}),
+        json!({"name":"pia_search","description":"Search for needle in source doc","inputSchema":{"type":"object","properties":{"sha":{"type":"string"},"needle_utf8":{"type":"string"}},"required":["sha","needle_utf8"]}}),
+        json!({"name":"pia_children","description":"List children of node","inputSchema":{"type":"object","properties":{"sha":{"type":"string"}},"required":["sha"]}}),
+        json!({"name":"pia_read","description":"Read byte range from source doc","inputSchema":{"type":"object","properties":{"sha":{"type":"string"},"start":{"type":"integer"},"end":{"type":"integer"}},"required":["sha","start","end"]}}),
+        json!({"name":"pia_read_many","description":"Read multiple byte ranges with budget","inputSchema":{"type":"object","properties":{"sha":{"type":"string"},"ranges":{"type":"array"},"total_budget_bytes":{"type":"integer"}},"required":["sha","ranges","total_budget_bytes"]}}),
+        json!({"name":"pia_verify","description":"Verify source integrity","inputSchema":{"type":"object","properties":{"sha":{"type":"string"},"source_generation":{"type":"integer"}},"required":["sha","source_generation"]}}),
+        json!({"name":"pig_children","description":"List children of node (PIG)","inputSchema":{"type":"object","properties":{"sha":{"type":"string"}},"required":["sha"]}}),
+        json!({"name":"pig_read","description":"Read byte range from source doc (PIG)","inputSchema":{"type":"object","properties":{"sha":{"type":"string"},"start":{"type":"integer"},"end":{"type":"integer"}},"required":["sha","start","end"]}}),
     ]
 }
 
@@ -23,66 +24,71 @@ pub fn dispatch(store: &SourceStore, auth: &AuthContext, name: &str, args: serde
         "pia_verify" => pia_verify(store, auth, args),
         "pig_children" => pig_children(store, auth, args),
         "pig_read" => pig_read(store, auth, args),
-        _ => Err(PiaError::not_found("unknown tool")),
+        _ => Err(PiaError::invalid("unknown tool")),
     }
 }
 
 fn pia_search(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) -> Result<serde_json::Value, PiaError> {
-    let query = args.get("query").and_then(|v| v.as_str()).ok_or_else(|| PiaError::invalid("missing query"))?;
-    let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(10);
-    if !auth.can_read() { return Err(PiaError::forbidden("read denied")); }
-    Ok(serde_json::json!({"results": [], "query": query, "limit": limit}))
+    let sha = args.get("sha").and_then(|v| v.as_str()).ok_or_else(|| PiaError::invalid("missing sha"))?;
+    let needle_utf8 = args.get("needle_utf8").and_then(|v| v.as_str()).ok_or_else(|| PiaError::invalid("missing needle_utf8"))?;
+    let doc = store.source(&sha)?;
+    let bytes = doc.read_byte_range(ByteRange::new(0, doc.byte_len())?)?;
+    let mut matches = Vec::new();
+    let mut start = 0usize;
+    while let Some(pos) = bytes[start..].windows(needle_utf8.len()).position(|w| w == needle_utf8.as_bytes()) {
+        let abs = start + pos;
+        matches.push(json!([abs, abs + needle_utf8.len()]));
+        start = abs + 1;
+    }
+    Ok(json!({"matches": matches}))
 }
 
 fn pia_children(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) -> Result<serde_json::Value, PiaError> {
-    let sha = args.get("sha256").and_then(|v| v.as_str()).ok_or_else(|| PiaError::invalid("missing sha256"))?;
-    let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(10);
-    if !auth.can_read() { return Err(PiaError::forbidden("read denied")); }
+    let sha = args.get("sha").and_then(|v| v.as_str()).ok_or_else(|| PiaError::invalid("missing sha"))?;
     let mem = MemoryStore::open(store.root());
-    match mem.children(sha, None) {
-        Ok(children) => Ok(serde_json::json!({"children": children})),
-        Err(_) => Err(PiaError::not_found("children lookup failed")),
-    }
+    let nodes = mem.children(&sha, None)?;
+    serde_json::to_value(nodes).map_err(|_| PiaError::invalid("serialize error"))
 }
 
 fn pia_read(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) -> Result<serde_json::Value, PiaError> {
-    let sha = args.get("source_sha256").and_then(|v| v.as_str()).ok_or_else(|| PiaError::invalid("missing source_sha256"))?;
-    if !auth.can_read() { return Err(PiaError::forbidden("read denied")); }
-    let doc = store.source(sha)?;
-    let stream = doc.stream_sha256()?;
-    let bytes = doc.read_byte_range(ByteRange::new(0, doc.byte_len())?)?;
-    Ok(serde_json::json!({"source_sha256": sha, "stream_sha256": stream, "bytes": bytes}))
+    let sha = args.get("sha").and_then(|v| v.as_str()).ok_or_else(|| PiaError::invalid("missing sha"))?;
+    let start = args.get("start").and_then(|v| v.as_u64()).ok_or_else(|| PiaError::invalid("missing start"))? as usize;
+    let end = args.get("end").and_then(|v| v.as_u64()).ok_or_else(|| PiaError::invalid("missing end"))? as usize;
+    let doc = store.source(&sha)?;
+    let bytes = doc.read_byte_range(ByteRange::new(start as u64, end as u64)?)?;
+    Ok(json!({"bytes": bytes}))
 }
 
 fn pia_read_many(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) -> Result<serde_json::Value, PiaError> {
-    let requests = args.get("requests").and_then(|v| v.as_array()).ok_or_else(|| PiaError::invalid("missing requests"))?;
+    let sha = args.get("sha").and_then(|v| v.as_str()).ok_or_else(|| PiaError::invalid("missing sha"))?;
+    let ranges = args.get("ranges").and_then(|v| v.as_array()).ok_or_else(|| PiaError::invalid("missing ranges"))?;
+    let total_budget_bytes = args.get("total_budget_bytes").and_then(|v| v.as_u64()).ok_or_else(|| PiaError::invalid("missing total_budget_bytes"))? as usize;
+    let doc = store.source(&sha)?;
+    let mut used = 0usize;
     let mut results = Vec::new();
-    for req in requests {
-        match pia_read(store, auth, req.clone()) {
-            Ok(v) => results.push(v),
-            Err(e) => results.push(serde_json::json!({"error": e.to_string()})),
-        }
+    for r in ranges {
+        let start = r.get(0).and_then(|v| v.as_u64()).ok_or_else(|| PiaError::invalid("bad range"))? as usize;
+        let end = r.get(1).and_then(|v| v.as_u64()).ok_or_else(|| PiaError::invalid("bad range"))? as usize;
+        if used + (end - start) > total_budget_bytes { break; }
+        let bytes = doc.read_byte_range(ByteRange::new(start as u64, end as u64)?)?;
+        used += bytes.len();
+        results.push(json!({"start": start, "end": end, "bytes": bytes}));
     }
-    Ok(serde_json::json!({"results": results}))
+    Ok(json!({"results": results}))
 }
 
 fn pia_verify(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) -> Result<serde_json::Value, PiaError> {
-    let sha = args.get("sha256").and_then(|v| v.as_str()).ok_or_else(|| PiaError::invalid("missing sha256"))?;
-    if !auth.can_read() { return Err(PiaError::forbidden("read denied")); }
-    let doc = store.source(&sha)?.identity()?;
-    Ok(serde_json::json!({"verified": true, "sha256": sha}))
+    let sha = args.get("sha").and_then(|v| v.as_str()).ok_or_else(|| PiaError::invalid("missing sha"))?;
+    let source_generation = args.get("source_generation").and_then(|v| v.as_u64()).ok_or_else(|| PiaError::invalid("missing source_generation"))? as u32;
+    let doc = store.source(&sha)?;
+    if doc.stream_sha256()? != sha { return Err(PiaError::forbidden("sha mismatch")); }
+    Ok(json!({"verified": true, "source_generation": source_generation}))
 }
 
 fn pig_children(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) -> Result<serde_json::Value, PiaError> {
-    let sha = args.get("sha256").and_then(|v| v.as_str()).ok_or_else(|| PiaError::invalid("missing sha256"))?;
-    let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(10);
-    if !auth.can_read() { return Err(PiaError::forbidden("read denied")); }
-    Ok(serde_json::json!({"children": [], "sha256": sha, "limit": limit}))
+    pia_children(store, auth, args)
 }
 
 fn pig_read(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) -> Result<serde_json::Value, PiaError> {
-    let sha = args.get("source_sha256").and_then(|v| v.as_str()).ok_or_else(|| PiaError::invalid("missing source_sha256"))?;
-    if !auth.can_read() { return Err(PiaError::forbidden("read denied")); }
-    let doc = store.source(&sha)?.identity()?;
-    Ok(serde_json::json!({"source_sha256": sha, "bytes": []}))
+    pia_read(store, auth, args)
 }

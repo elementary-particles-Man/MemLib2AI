@@ -1,0 +1,22 @@
+{
+  "api_version": "cosm-pia-mcp-api-v1",
+  "product_name": "PIA (PageIndex2AI)",
+  "legacy_name": "PIG (PageIndex2GPT)",
+  "transports": ["stdio", "streamable-http"],
+  "protocol_versions": ["2025-11-25", "2026-07-28"],
+  "tools": [
+    {"name": "pia_capabilities", "permission": "READ"},
+    {"name": "pia_status", "permission": "READ"},
+    {"name": "pia_list_sources", "permission": "READ"},
+    {"name": "pia_find_sources", "permission": "READ"},
+    {"name": "pia_inspect", "permission": "READ"},
+    {"name": "pia_search", "permission": "READ"},
+    {"name": "pia_children", "permission": "READ"},
+    {"name": "pia_read", "permission": "READ"},
+    {"name": "pia_read_many", "permission": "READ"},
+    {"name": "pia_verify", "permission": "READ"},
+    {"name": "pig_children", "permission": "READ"},
+    {"name": "pig_read", "permission": "READ"},
+    {"name": "pia_register", "permission": "REGISTER"}
+  ]
+}

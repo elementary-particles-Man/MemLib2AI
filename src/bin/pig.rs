@@ -762,13 +762,30 @@ fn run(cli: Cli) -> Result<(), String> {
         "children" => children(&cli),
         "read" => read(&cli),
         "forget" => forget(&cli),
+        "config-init" => {
+            let cfg_path = std::path::PathBuf::from(
+                cli.values.get("config").map(|s| s.as_str()).unwrap_or("pia-config.json"),
+            );
+            let mut cfg = pageindex2gpt_core::pia::config::PiaConfig::default();
+            if let Some(r) = cli.values.get("root") {
+                cfg.root = std::path::PathBuf::from(r);
+            }
+            pageindex2gpt_core::pia::config::save(&cfg_path, &cfg)?;
+            println!("{}", serde_json::json!({"config_path": cfg_path, "root": cfg.root, "http_bind": cfg.http_bind}));
+            Ok(())
+        }
         "mcp-server" => mcp_server(&cli),
         "mcp-http" => {
-            let root = std::path::PathBuf::from(
-                cli.values.get("root").ok_or_else(|| "missing --root".to_string())?,
-            );
-            let bind = std::env::var("PIA_HTTP_BIND").unwrap_or_else(|_| "127.0.0.1:18130".to_string());
-            let token = std::env::var("PIA_HTTP_TOKEN").map_err(|_| "missing PIA_HTTP_TOKEN env var".to_string())?;
+            let cfg = if let Some(p) = cli.values.get("config") {
+                pageindex2gpt_core::pia::config::load(std::path::Path::new(p))?
+            } else if let Ok(p) = std::env::var("PIA_CONFIG") {
+                pageindex2gpt_core::pia::config::load(std::path::Path::new(&p))?
+            } else {
+                pageindex2gpt_core::pia::config::PiaConfig::default()
+            };
+            let root = cli.values.get("root").map(std::path::PathBuf::from).unwrap_or(cfg.root);
+            let bind = std::env::var("PIA_HTTP_BIND").unwrap_or(cfg.http_bind);
+            let token = std::env::var(&cfg.bearer_token_env).map_err(|_| format!("missing {} env var", cfg.bearer_token_env))?;
             let auth = pageindex2gpt_core::pia::AuthContext {
                 subject: "http-client".to_string(),
                 permissions: vec![
