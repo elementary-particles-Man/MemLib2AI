@@ -84,7 +84,7 @@ The forgetting test uses only a disposable synthetic root. Existing real sources
 - Old artifacts without a sidecar retain the existing exact frame-search fallback.
 - Version-1/unknown `.fmidx` files are rejected by the v2 reader; the safe regeneration path is to rebuild the sidecar from the still-authorized source and artifact.
 - The sidecar is never an authoritative replacement for the original.
-- Formal field numbering, public registration, cross-language compatibility, and ABI publication remain `ADMIN_PENDING` until統括 approval.
+- Formal field numbering, public registration, cross-language compatibility, and ABI publication are **APPROVED** by COSM統括03 ADMIN (`COSM-PIG-RC1-ACCEPTANCE-001 Rev.1` / `COSM-PIG-RC1-RELEASE-001`). `THP-DICT-PACK Profile 0` is preserved as an additional implementation and is excluded from the formal common ABI approval.
 
 ## 8. Related implementation: THP-DICT-PACK v1 profile 0
 

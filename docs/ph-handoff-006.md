@@ -57,6 +57,8 @@ target/release/pig experiment --root "$GPTMEM_ROOT" --source-sha SHA256
 
 New compression builds a hierarchical, acyclic dictionary and a runtime FM-index. With `--artifact PATH`, `pig compress` atomically publishes the unchanged JSON artifact and an identity-bound version-2 `PATH.fmidx` sidecar. The sidecar is zstd-compressed, SHA-256 checked, content-verified by BWT reconstruction, and contains Source Identity, Source Generation, Representation Generation, build conditions, BWT, rank checkpoints, and sampled suffix-array data. After a process restart, run:
 
+> **Note:** This example is for verification only; in production always bind to the live SourceStore with `--root`.
+
 ```sh
 target/release/pig search --artifact ./pig-artifact.json --needle-hex dead
 ```

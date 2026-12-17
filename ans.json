@@ -1,5 +1,5 @@
 {
-  "task_id": "COSM-PIG-RC1-RELEASE-001",
+  "task_id": "COSM-PIG-RC1-DOC-FIX-001",
   "status": "PASS",
   "actual_local_path": "/mnt/thpdoc/Develop/TUFF-BRG-ECO/PageIndex2GPT",
   "baseline_head": "3dfdcc165a414821cbec9d77d1b72a69793dacc3",
@@ -1747,5 +1747,11 @@
       "docs/deferred-backlog.md",
       "ans.json"
     ]
+  },
+  "baseline": "b61c0643939ba1a230b56d3bb241a24e173c7c01",
+  "doc_fix_001": {
+    "abi_section_7_synced": true,
+    "rc1_approval_record_parent_commit_verified": "fbde351c3572b6ffda4eaba0bc9b666d158f8f1e",
+    "ph_handoff_artifact_only_search_marked_verification_only": true
   }
 }
