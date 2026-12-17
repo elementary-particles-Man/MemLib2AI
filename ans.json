@@ -1756,7 +1756,7 @@
   },
   "rc1_closure_001": {
     "task_id": "COSM-PIG-RC1-CLOSURE-001",
-    "status": "DOCUMENTATION_PREPARED",
+    "status": "PASS_DOCUMENTATION_PUBLICATION",
     "authority": "COSM-PIG ADMIN",
     "baseline": "82a08a1bdbeb1a152e840d7da33bcf559dd264e2",
     "approved_implementation": "e311be9f7ca5063ae9b640f01b846d91c2e593f9",
@@ -1776,7 +1776,23 @@
     "approval_record_typo_corrected": true,
     "tool_schema_source": "src/bin/pig.rs:mcp_tool_schema",
     "runtime_tests": "NOT_RUN_IN_THIS_ADMIN_DOCUMENTATION_WORK; inherited 25 PASS",
-    "publication": "parent gitlink and remote verification recorded separately in parent ans.json",
-    "deferred_work": "unchanged"
+    "publication": "Documentation verified at pinned commits above; final report-only commit synchronized through parent gitlink. Runtime reexecution is not claimed.",
+    "deferred_work": "unchanged",
+    "remote_verified_document_commit": "23487a6c1a804d416b1042bf28c1052411a8c040",
+    "remote_verified_parent_commit": "dbb879c4ca3d45e185bd547e4058b928d624855e",
+    "static_remote_checks": {
+      "pig_head": "PASS",
+      "parent_head": "PASS",
+      "pointer": "PASS",
+      "main_unchanged": "PASS",
+      "report_alignment": "PASS",
+      "exact_tool_schema": "PASS",
+      "runtime_unchanged": "PASS",
+      "approval_hash_correct": "PASS",
+      "abi_approved": "PASS",
+      "documents_retrieved": "PASS",
+      "readme_links": "PASS",
+      "deferred_preserved": "PASS"
+    }
   }
 }
