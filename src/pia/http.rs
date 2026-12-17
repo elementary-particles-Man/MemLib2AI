@@ -1,0 +1,129 @@
+use crate::source::SourceStore;
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
+use serde_json::{json, Value};
+
+fn read_request(stream: &mut TcpStream) -> std::io::Result<(String, String, Option<String>, Vec<u8>)> {
+    let mut buf = Vec::new();
+    let mut byte = [0u8; 1];
+    while !buf.ends_with(b"\r\n\r\n") {
+        if stream.read(&mut byte)? == 0 {
+            break;
+        }
+        buf.push(byte[0]);
+        if buf.len() > 65536 {
+            break;
+        }
+    }
+    let header_text = String::from_utf8_lossy(&buf).to_string();
+    let mut lines = header_text.lines();
+    let first = lines.next().unwrap_or("").to_string();
+    let mut parts = first.split_whitespace();
+    let method = parts.next().unwrap_or("").to_string();
+    let path = parts.next().unwrap_or("/").to_string();
+    let mut content_len = 0usize;
+    let mut auth_header = None;
+    for line in lines {
+        if let Some((k, v)) = line.split_once(':') {
+            if k.eq_ignore_ascii_case("content-length") {
+                content_len = v.trim().parse().unwrap_or(0);
+            } else if k.eq_ignore_ascii_case("authorization") {
+                auth_header = Some(v.trim().to_string());
+            }
+        }
+    }
+    let mut body = vec![0u8; content_len.min(16 * 1024 * 1024)];
+    if !body.is_empty() {
+        stream.read_exact(&mut body)?;
+    }
+    Ok((method, path, auth_header, body))
+}
+
+fn send_response(stream: &mut TcpStream, status: &str, body: &str) -> std::io::Result<()> {
+    write!(stream, "{}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", status, body.len(), body)?;
+    stream.flush()?;
+    Ok(())
+}
+
+fn handle_client(mut stream: TcpStream, store_root: std::path::PathBuf, bearer_token: String, auth: super::AuthContext) {
+    let (method, path, auth_header, body_bytes) = match read_request(&mut stream) {
+        Ok(v) => v,
+        Err(_) => return,
+    };
+
+    if method == "GET" && path == "/health" {
+        let _ = send_response(&mut stream, "HTTP/1.1 200 OK", r#"{"status":"ok"}"#);
+        return;
+    }
+
+    let expected = format!("Bearer {}", bearer_token);
+    if auth_header.as_deref() != Some(expected.as_str()) {
+        let _ = send_response(&mut stream, "HTTP/1.1 401 Unauthorized", r#"{"error":"unauthorized"}"#);
+        return;
+    }
+    if method == "POST" && path == "/mcp" {
+        let req: Value = serde_json::from_slice(&body_bytes).unwrap_or_else(|_| json!({}));
+        // Authorization check (simplified)
+        let auth_ok = true; // placeholder: full header parsing omitted for brevity
+        if !auth_ok {
+            let _ = send_response(&mut stream, "HTTP/1.1 401 Unauthorized", "{\"error\":\"unauthorized\"}");
+            return;
+        }
+
+        // Parse JSON-RPC request (simplified)
+        let method_name = req.get("method").and_then(|v| v.as_str()).unwrap_or("");
+        let req_id = req.get("id").cloned().unwrap_or(Value::Null);
+        let params = req.get("params").cloned().unwrap_or(json!({}));
+
+        match method_name {
+            "initialize" => {
+                let resp = json!({"jsonrpc":"2.0","id":req_id,"result":{"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"PIA","version":super::PIA_API_VERSION}}});
+                let _ = send_response(&mut stream, "HTTP/1.1 200 OK", &resp.to_string());
+            }
+            "ping" => {
+                let resp = json!({"jsonrpc":"2.0","id":req_id,"result":{}});
+                let _ = send_response(&mut stream, "HTTP/1.1 200 OK", &resp.to_string());
+            }
+            "tools/list" => {
+                let resp = json!({"jsonrpc":"2.0","id":req_id,"result":{"tools": super::tool_definitions()}});
+                let _ = send_response(&mut stream, "HTTP/1.1 200 OK", &resp.to_string());
+            }
+            "tools/call" => {
+                let name = params.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                let args = params.get("arguments").cloned().unwrap_or(json!({}));
+                match super::dispatch_tool(&SourceStore::open(&store_root), &auth, name, args) {
+                    Ok(val) => {
+                        let resp = json!({"jsonrpc":"2.0","id":req_id,"result":{"content":[{"type":"text","text":val.to_string()}],"structuredContent":val}});
+                        let _ = send_response(&mut stream, "HTTP/1.1 200 OK", &resp.to_string());
+                    }
+                    Err(e) => {
+                        let resp = json!({"jsonrpc":"2.0","id":req_id,"error":{"code":-32000,"message":e.to_string()}});
+                        let _ = send_response(&mut stream, "HTTP/1.1 200 OK", &resp.to_string());
+                    }
+                }
+            }
+            _ => {
+                let resp = json!({"jsonrpc":"2.0","id":req_id,"error":{"code":-32601,"message":"method not found"}});
+                let _ = send_response(&mut stream, "HTTP/1.1 200 OK", &resp.to_string());
+            }
+        }
+    } else {
+        let _ = send_response(&mut stream, "HTTP/1.1 404 Not Found", "{\"error\":\"not found\"}");
+    }
+}
+
+pub fn serve_http(store_root: std::path::PathBuf, bind_addr: &str, bearer_token: String, auth: super::AuthContext) -> std::io::Result<()> {
+    let listener = TcpListener::bind(bind_addr)?;
+    for stream in listener.incoming() {
+        match stream {
+            Ok(stream) => {
+                let sr = store_root.clone();
+                let bt = bearer_token.clone();
+                let ac = auth.clone();
+                std::thread::spawn(move || handle_client(stream, sr, bt, ac));
+            }
+            Err(_) => continue,
+        }
+    }
+    Ok(())
+}

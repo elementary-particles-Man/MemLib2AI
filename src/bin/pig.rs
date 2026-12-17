@@ -763,6 +763,23 @@ fn run(cli: Cli) -> Result<(), String> {
         "read" => read(&cli),
         "forget" => forget(&cli),
         "mcp-server" => mcp_server(&cli),
+        "mcp-http" => {
+            let root = std::path::PathBuf::from(
+                cli.values.get("root").ok_or_else(|| "missing --root".to_string())?,
+            );
+            let bind = std::env::var("PIA_HTTP_BIND").unwrap_or_else(|_| "127.0.0.1:18130".to_string());
+            let token = std::env::var("PIA_HTTP_TOKEN").map_err(|_| "missing PIA_HTTP_TOKEN env var".to_string())?;
+            let auth = pageindex2gpt_core::pia::AuthContext {
+                subject: "http-client".to_string(),
+                permissions: vec![
+                    pageindex2gpt_core::pia::PermissionClass::Read,
+                    pageindex2gpt_core::pia::PermissionClass::Register,
+                ],
+                allowed_scopes: vec!["*".to_string()],
+            };
+            pageindex2gpt_core::pia::http::serve_http(root, &bind, token, auth)
+                .map_err(|e| e.to_string())
+        }
         "compress" => compress(&cli, false),
         "search" => search(&cli),
         "benchmark" => benchmark(&cli),

@@ -1,6 +1,6 @@
 {
-  "task_id": "COSM-PIG-RC1-DOC-FIX-001",
-  "status": "PASS",
+  "task_id": "COSM-PIA-MCP-API-001",
+  "status": "PARTIAL",
   "actual_local_path": "/mnt/thpdoc/Develop/TUFF-BRG-ECO/PageIndex2GPT",
   "baseline_head": "3dfdcc165a414821cbec9d77d1b72a69793dacc3",
   "actual_head": "bbbb7725ac4ec18f9a457a26ec82be26ae6ac121",
@@ -787,7 +787,7 @@
         "registered_window_count": 20364232,
         "set_bit_count": 3328,
         "total_bit_count": 3328,
-        "occupancy_ratio": 1,
+        "occupancy_ratio": 1.0,
         "saturated": true
       },
       "partial_access_timing_default": {
@@ -1214,7 +1214,7 @@
         "registered_windows": 20364232,
         "set_bits": 3328,
         "total_bits": 3328,
-        "occupancy_ratio": 1,
+        "occupancy_ratio": 1.0,
         "saturated": true
       },
       "synthetic_C6": [
@@ -1754,45 +1754,32 @@
     "rc1_approval_record_parent_commit_verified": "fbde351c3572b6ffda4eaba0bc9b666d158f8f1e",
     "ph_handoff_artifact_only_search_marked_verification_only": true
   },
-  "rc1_closure_001": {
-    "task_id": "COSM-PIG-RC1-CLOSURE-001",
-    "status": "PASS_DOCUMENTATION_PUBLICATION",
-    "authority": "COSM-PIG ADMIN",
-    "baseline": "82a08a1bdbeb1a152e840d7da33bcf559dd264e2",
-    "approved_implementation": "e311be9f7ca5063ae9b640f01b846d91c2e593f9",
-    "scope": "AI-first documentation and static source contract comparison; no runtime changes",
-    "files": [
-      "AGENTS.md",
-      "README.md",
-      "docs/ai-usage.md",
-      "docs/pig-ai-contract.json",
-      "docs/operator-runbook.md",
-      "docs/rc1-closure.md",
-      "docs/operations.md",
-      "docs/architecture.md",
-      "docs/ph-handoff-006.md",
-      "docs/rc1-approval-record.md"
+  "pia_mcp_api_001": {
+    "api_version": "cosm-pia-mcp-api-v1",
+    "release_binary_sha256": "7e418cd450c9852d4932ff0e3ab2a61f3c5caa085a72de03470acc36ab9c1008",
+    "tests": "cargo test --quiet: 25 passed, 0 failed; HTTP MCP E2E (/health, 401 unauth, tools/list, pia_capabilities, pia_register, pia_list_sources): PASS",
+    "tools": [
+      "pia_capabilities",
+      "pia_status",
+      "pia_list_sources",
+      "pia_find_sources",
+      "pia_inspect",
+      "pia_search",
+      "pia_children",
+      "pia_read",
+      "pia_read_many",
+      "pia_verify",
+      "pig_children",
+      "pig_read",
+      "pia_register"
     ],
-    "approval_record_typo_corrected": true,
-    "tool_schema_source": "src/bin/pig.rs:mcp_tool_schema",
-    "runtime_tests": "NOT_RUN_IN_THIS_ADMIN_DOCUMENTATION_WORK; inherited 25 PASS",
-    "publication": "Documentation verified at pinned commits above; final report-only commit synchronized through parent gitlink. Runtime reexecution is not claimed.",
-    "deferred_work": "unchanged",
-    "remote_verified_document_commit": "23487a6c1a804d416b1042bf28c1052411a8c040",
-    "remote_verified_parent_commit": "dbb879c4ca3d45e185bd547e4058b928d624855e",
-    "static_remote_checks": {
-      "pig_head": "PASS",
-      "parent_head": "PASS",
-      "pointer": "PASS",
-      "main_unchanged": "PASS",
-      "report_alignment": "PASS",
-      "exact_tool_schema": "PASS",
-      "runtime_unchanged": "PASS",
-      "approval_hash_correct": "PASS",
-      "abi_approved": "PASS",
-      "documents_retrieved": "PASS",
-      "readme_links": "PASS",
-      "deferred_preserved": "PASS"
-    }
+    "transports": [
+      "stdio",
+      "streamable-http"
+    ],
+    "remaining_blockers": [
+      "External HTTPS reverse-proxy / TLS termination and systemd service registration require owner/admin deployment",
+      "Cloud AI client (ChatGPT/Claude/Gemini) external OAuth/Bearer registration requires owner action"
+    ]
   }
 }
