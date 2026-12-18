@@ -59,3 +59,31 @@ $Principal = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccou
 Register-ScheduledTask -TaskName "PIA-HTTP-MCP" -Action $Action -Trigger $Trigger -Principal $Principal -Description "PageIndex2AI (PIA) HTTP MCP Server"
 ```
 ※ 既存の `systemd` 手順は Linux 用としてそのまま維持します。
+
+
+---
+
+## Cloudflare Tunnel による HTTPS 公開手順（PIA Remote MCP）
+
+### 1. `cloudflared` の導入
+```powershell
+Invoke-WebRequest -Uri "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe" -OutFile "C:\Work\PIA\cloudflared.exe" -UseBasicParsing
+```
+
+### 2. トンネル起動と HTTPS URL 取得
+1. `PIA-MCP`（`http://127.0.0.1:18130`）を起動した状態で、以下を実行します。
+   ```powershell
+   C:\Work\PIA\cloudflared.exe tunnel --url http://127.0.0.1:18130
+   ```
+2. コンソール（または `--logfile`）に出力される `https://<subdomain>.trycloudflare.com` を確認します。
+3. クラウドGPT側の Remote MCP Endpoint に `https://<subdomain>.trycloudflare.com/mcp` と `Authorization: Bearer <PIA_HTTP_TOKEN>` を設定します。
+
+
+### 4. 各クライアント別 Remote MCP 接続設定（GPT / Claude / Gemini / Grok）
+発行された HTTPS URL（例: `https://<subdomain>.trycloudflare.com/mcp`）と Bearer トークンを各クライアントの Remote MCP 設定へ登録します。
+
+- **ChatGPT / Claude / Gemini / Grok 共通設定値:**
+  - **Transport**: Streamable HTTP / Remote MCP
+  - **Endpoint URL**: `https://<subdomain>.trycloudflare.com/mcp`
+  - **Authentication**: Bearer Token (`Authorization: Bearer <PIA_HTTP_TOKEN>`)
+  - **公開範囲**: `C:\Work\PIA\世界考察` のみ
