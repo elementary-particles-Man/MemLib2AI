@@ -40,3 +40,22 @@
 
 ### ログ管理
 stdio モードでは標準出力・標準エラーを適切にリダイレクトしてログとして保存する。HTTP モードではサーバーが提供するログ機能を使用するか、リバースプロキシ経由でアクセスログを取得する。
+
+
+---
+
+## Windows 常駐運用（Task Scheduler スタートアップ自動起動）
+
+> **注記（コード署名について）**: Windows 実行バイナリおよびスクリプトの署名問題は別プロジェクト（別PJ）で解決済みです。本手順では署名済みバイナリ／許可済み環境を前提とします。
+
+### 1. 起動スクリプト
+[scripts/pia-startup.ps1](../scripts/pia-startup.ps1) を使用します。`mcp-http` の起動、ログ記録（`logs/pia-http.log`）、異常終了時の自動再起動を行います。
+
+### 2. タスクスケジューラ登録例（PowerShell管理者実行）
+```powershell
+$Action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -File T:\Develop\COSM-BRG-ECO\PageIndex2GPT\scripts\pia-startup.ps1"
+$Trigger = New-ScheduledTaskTrigger -AtStartup
+$Principal = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
+Register-ScheduledTask -TaskName "PIA-HTTP-MCP" -Action $Action -Trigger $Trigger -Principal $Principal -Description "PageIndex2AI (PIA) HTTP MCP Server"
+```
+※ 既存の `systemd` 手順は Linux 用としてそのまま維持します。
