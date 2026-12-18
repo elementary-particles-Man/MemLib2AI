@@ -2,7 +2,9 @@ use std::fs;
 use std::path::Path;
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct PiaConfig {
+    pub config_version: u32,
     pub root: std::path::PathBuf,
     pub http_bind: String,
     pub bearer_token_env: String,
@@ -14,6 +16,7 @@ pub struct PiaConfig {
 impl Default for PiaConfig {
     fn default() -> Self {
         Self {
+            config_version: 1,
             root: "GPTMem".into(),
             http_bind: "127.0.0.1:18130".into(),
             bearer_token_env: "PIA_HTTP_TOKEN".into(),

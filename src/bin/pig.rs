@@ -467,8 +467,37 @@ fn mcp_tool_result(id: &Value, cli: &Cli, name: &str, arguments: &Value) -> Valu
     }
 }
 
+fn resolve_mcp_root(cli: &Cli) -> Result<PathBuf, String> {
+    if let Some(r) = cli.values.get("root") {
+        return Ok(PathBuf::from(r));
+    }
+    if let Some(p) = cli.values.get("config") {
+        let cfg = pageindex2gpt_core::pia::config::load(Path::new(p))?;
+        return Ok(cfg.root);
+    }
+    if let Ok(p) = std::env::var("PIA_CONFIG") {
+        let cfg = pageindex2gpt_core::pia::config::load(Path::new(&p))?;
+        return Ok(cfg.root);
+    }
+    let default_cfg = Path::new("pia-config.json");
+    if default_cfg.exists() {
+        let cfg = pageindex2gpt_core::pia::config::load(default_cfg)?;
+        return Ok(cfg.root);
+    }
+    Ok(root(cli))
+}
+
 fn mcp_server(cli: &Cli) -> Result<(), String> {
-    let root_path = root(cli);
+    let root_path = resolve_mcp_root(cli)?;
+    let store = SourceStore::open(&root_path);
+    let auth = pageindex2gpt_core::pia::AuthContext {
+        subject: "stdio-client".to_string(),
+        permissions: vec![
+            pageindex2gpt_core::pia::PermissionClass::Read,
+            pageindex2gpt_core::pia::PermissionClass::Register,
+        ],
+        allowed_scopes: vec!["*".to_string()],
+    };
     let stdin = io::stdin();
     let mut stdout = io::BufWriter::new(io::stdout());
     for line in stdin.lock().lines() {
@@ -517,7 +546,7 @@ fn mcp_server(cli: &Cli) -> Result<(), String> {
                     "serverInfo": {"name": "pageindex2gpt-pig", "version": pageindex2gpt_core::IMPLEMENTATION_VERSION}
                 }),
             ),
-            "tools/list" => mcp_response(id, mcp_tool_schema()),
+            "tools/list" => mcp_response(id, json!({ "tools": pageindex2gpt_core::pia::tool_definitions() })),
             "tools/call" => {
                 let params = request.get("params").cloned().unwrap_or_else(|| json!({}));
                 let name = params.get("name").and_then(Value::as_str);
@@ -526,17 +555,20 @@ fn mcp_server(cli: &Cli) -> Result<(), String> {
                     .cloned()
                     .unwrap_or_else(|| json!({}));
                 match name {
-                    Some(name) => {
-                        let server_cli = Cli {
-                            command: "mcp-server".to_string(),
-                            values: HashMap::from([(
-                                String::from("root"),
-                                root_path.to_string_lossy().into_owned(),
-                            )]),
-                            flags: HashSet::new(),
-                        };
-                        mcp_tool_result(id, &server_cli, name, &arguments)
-                    }
+                    Some(name) => match pageindex2gpt_core::pia::dispatch_tool(&store, &auth, name, arguments) {
+                        Ok(result) => {
+                            let text = serde_json::to_string_pretty(&result).unwrap_or_else(|_| result.to_string());
+                            mcp_response(id, json!({
+                                "content": [{"type": "text", "text": text}],
+                                "structuredContent": result,
+                                "isError": false
+                            }))
+                        }
+                        Err(err) => mcp_response(id, json!({
+                            "content": [{"type": "text", "text": err.to_string()}],
+                            "isError": true
+                        })),
+                    },
                     None => mcp_error(id, -32602, "tools/call requires params.name"),
                 }
             }
@@ -783,8 +815,8 @@ fn run(cli: Cli) -> Result<(), String> {
             } else {
                 pageindex2gpt_core::pia::config::PiaConfig::default()
             };
-            let root = cli.values.get("root").map(std::path::PathBuf::from).unwrap_or(cfg.root);
-            let bind = std::env::var("PIA_HTTP_BIND").unwrap_or(cfg.http_bind);
+            let root = cli.values.get("root").map(std::path::PathBuf::from).unwrap_or_else(|| cfg.root.clone());
+            let bind = std::env::var("PIA_HTTP_BIND").unwrap_or_else(|_| cfg.http_bind.clone());
             let token = std::env::var(&cfg.bearer_token_env).map_err(|_| format!("missing {} env var", cfg.bearer_token_env))?;
             let auth = pageindex2gpt_core::pia::AuthContext {
                 subject: "http-client".to_string(),
@@ -794,7 +826,7 @@ fn run(cli: Cli) -> Result<(), String> {
                 ],
                 allowed_scopes: vec!["*".to_string()],
             };
-            pageindex2gpt_core::pia::http::serve_http(root, &bind, token, auth)
+            pageindex2gpt_core::pia::http::serve_http_with_config(root, &bind, token, auth, &cfg)
                 .map_err(|e| e.to_string())
         }
         "compress" => compress(&cli, false),

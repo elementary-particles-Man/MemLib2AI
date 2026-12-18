@@ -1,6 +1,6 @@
 # PIA API リファレンス
 
-`cosm-pia-mcp-api-v1` は、PIA（Privacy Intelligence Agent）のMCP Tool群を定義する。
+`cosm-pia-mcp-api-v1` は、PIA（PageIndex2AI）のMCP Tool群を定義する。
 
 ## 共通エラーコード
 

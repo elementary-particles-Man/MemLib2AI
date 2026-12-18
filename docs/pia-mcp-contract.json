@@ -1,22 +1,182 @@
 {
-  "api_version": "cosm-pia-mcp-api-v1",
-  "product_name": "PIA (PageIndex2AI)",
-  "legacy_name": "PIG (PageIndex2GPT)",
-  "transports": ["stdio", "streamable-http"],
-  "protocol_versions": ["2025-11-25", "2026-07-28"],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PIA MCP Tool Contract",
+  "version": "cosm-pia-mcp-api-v1",
+  "commonErrors": [
+    { "code": "FORBIDDEN", "message": "権限不足またはスコープ外アクセス" },
+    { "code": "NOT_FOUND", "message": "対象原本・リソースが見つからない" },
+    { "code": "INVALID_INPUT", "message": "不正な入力パラメータ" },
+    { "code": "INTERNAL_ERROR", "message": "内部エラー" }
+  ],
   "tools": [
-    {"name": "pia_capabilities", "permission": "READ"},
-    {"name": "pia_status", "permission": "READ"},
-    {"name": "pia_list_sources", "permission": "READ"},
-    {"name": "pia_find_sources", "permission": "READ"},
-    {"name": "pia_inspect", "permission": "READ"},
-    {"name": "pia_search", "permission": "READ"},
-    {"name": "pia_children", "permission": "READ"},
-    {"name": "pia_read", "permission": "READ"},
-    {"name": "pia_read_many", "permission": "READ"},
-    {"name": "pia_verify", "permission": "READ"},
-    {"name": "pig_children", "permission": "READ"},
-    {"name": "pig_read", "permission": "READ"},
-    {"name": "pia_register", "permission": "REGISTER"}
+    {
+      "name": "pia_capabilities",
+      "description": "List supported PIA capabilities",
+      "inputSchema": { "type": "object", "properties": {} },
+      "outputSchema": { "type": "object", "properties": { "version": { "type": "string" }, "tools": { "type": "array" } } }
+    },
+    {
+      "name": "pia_status",
+      "description": "Get PIA runtime status",
+      "inputSchema": { "type": "object", "properties": {} },
+      "outputSchema": { "type": "object", "properties": { "status": { "type": "string" }, "source_count": { "type": "integer" } } }
+    },
+    {
+      "name": "pia_list_sources",
+      "description": "List registered sources",
+      "inputSchema": { "type": "object", "properties": {} },
+      "outputSchema": { "type": "object", "properties": { "sources": { "type": "array" } } }
+    },
+    {
+      "name": "pia_find_sources",
+      "description": "Find sources matching query",
+      "inputSchema": { "type": "object", "properties": { "query": { "type": "string" } }, "required": ["query"] },
+      "outputSchema": { "type": "object", "properties": { "sources": { "type": "array" } } }
+    },
+    {
+      "name": "pia_inspect",
+      "description": "Inspect source metadata",
+      "inputSchema": { "type": "object", "properties": { "sha": { "type": "string" } }, "required": ["sha"] },
+      "outputSchema": { "type": "object" }
+    },
+    {
+      "name": "pia_search",
+      "description": "Search for needle in source doc",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sha": { "type": "string" },
+          "needle_utf8": { "type": "string" },
+          "needle_hex": { "type": "string" },
+          "bit_len": { "type": "integer" },
+          "cursor": { "type": "integer" },
+          "limit": { "type": "integer" },
+          "budget_bytes": { "type": "integer" }
+        },
+        "required": ["sha"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "matches": { "type": "array" },
+          "next_cursor": { "type": ["integer", "null"] },
+          "source_generation": { "type": ["string", "null"] },
+          "receipt": { "type": "object" }
+        }
+      }
+    },
+    {
+      "name": "pia_children",
+      "description": "List children of node",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "sha": { "type": "string" }, "limit": { "type": "integer" } },
+        "required": ["sha"]
+      },
+      "outputSchema": { "type": "array" }
+    },
+    {
+      "name": "pia_read",
+      "description": "Read byte or bit range from source doc",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sha": { "type": "string" },
+          "start": { "type": "integer" },
+          "end": { "type": "integer" },
+          "bit_start": { "type": "integer" },
+          "bit_end": { "type": "integer" },
+          "resolution": { "type": "string", "enum": ["R0", "R1", "R2", "R3", "RAW"] }
+        },
+        "required": ["sha"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "resolution": { "type": "string" },
+          "start": { "type": "integer" },
+          "end": { "type": "integer" },
+          "bytes": { "type": "array" },
+          "receipt": { "type": "object" }
+        }
+      }
+    },
+    {
+      "name": "pia_read_many",
+      "description": "Read multiple byte ranges with budget",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sha": { "type": "string" },
+          "ranges": { "type": "array" },
+          "total_budget_bytes": { "type": "integer" }
+        },
+        "required": ["sha", "ranges", "total_budget_bytes"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "string", "enum": ["complete", "partial"] },
+          "used_bytes": { "type": "integer" },
+          "results": { "type": "array" }
+        }
+      }
+    },
+    {
+      "name": "pia_verify",
+      "description": "Verify source integrity and generation",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sha": { "type": "string" },
+          "expected_generation": { "type": ["string", "integer"] },
+          "source_generation": { "type": ["string", "integer"] }
+        },
+        "required": ["sha"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "verified": { "type": "boolean" },
+          "expected_generation": { "type": "string" },
+          "actual_generation": { "type": "string" }
+        }
+      }
+    },
+    {
+      "name": "pig_children",
+      "description": "List children of node (PIG)",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "sha": { "type": "string" }, "limit": { "type": "integer" } },
+        "required": ["sha"]
+      },
+      "outputSchema": { "type": "array" }
+    },
+    {
+      "name": "pig_read",
+      "description": "Read byte range from source doc (PIG)",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sha": { "type": "string" },
+          "start": { "type": "integer" },
+          "end": { "type": "integer" },
+          "resolution": { "type": "string" }
+        },
+        "required": ["sha"]
+      },
+      "outputSchema": { "type": "object" }
+    },
+    {
+      "name": "pia_register",
+      "description": "Register a source document",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "path": { "type": "string" } },
+        "required": ["path"]
+      },
+      "outputSchema": { "type": "object" }
+    }
   ]
 }

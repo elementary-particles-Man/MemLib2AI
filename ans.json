@@ -1788,5 +1788,10 @@
     "pia_mcp_contract_json_populated": true,
     "tests": "cargo test --quiet: 25 passed, 0 failed; release build PASS",
     "release_binary_sha256": "335723365541152c5212678615e1e4e7796d9ecde1be91d864bb23176f064f43"
+  },
+  "COSM-PIG-RC1-CLOSURE-001": {
+    "status": "RESTORED",
+    "restored_by": "COSM-PIA-MCP-API-FIX-001 Rev.2",
+    "baseline_parent": "c552ac535af1a34974f455b1e41a38da534250f4"
   }
 }
