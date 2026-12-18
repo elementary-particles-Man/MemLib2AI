@@ -541,12 +541,13 @@ fn mcp_server(cli: &Cli) -> Result<(), String> {
             "initialize" => mcp_response(
                 id,
                 json!({
+                    "resultType": "complete",
                     "protocolVersion": "2025-11-25",
                     "capabilities": {"tools": {}},
                     "serverInfo": {"name": "pageindex2gpt-pig", "version": pageindex2gpt_core::IMPLEMENTATION_VERSION}
                 }),
             ),
-            "tools/list" => mcp_response(id, json!({ "tools": pageindex2gpt_core::pia::tool_definitions() })),
+            "tools/list" => mcp_response(id, json!({ "resultType": "complete", "tools": pageindex2gpt_core::pia::tool_definitions() })),
             "tools/call" => {
                 let params = request.get("params").cloned().unwrap_or_else(|| json!({}));
                 let name = params.get("name").and_then(Value::as_str);
@@ -559,12 +560,14 @@ fn mcp_server(cli: &Cli) -> Result<(), String> {
                         Ok(result) => {
                             let text = serde_json::to_string_pretty(&result).unwrap_or_else(|_| result.to_string());
                             mcp_response(id, json!({
+                                "resultType": "complete",
                                 "content": [{"type": "text", "text": text}],
                                 "structuredContent": result,
                                 "isError": false
                             }))
                         }
                         Err(err) => mcp_response(id, json!({
+                            "resultType": "complete",
                             "content": [{"type": "text", "text": err.to_string()}],
                             "isError": true
                         })),
@@ -572,7 +575,7 @@ fn mcp_server(cli: &Cli) -> Result<(), String> {
                     None => mcp_error(id, -32602, "tools/call requires params.name"),
                 }
             }
-            "ping" => mcp_response(id, json!({})),
+            "ping" => mcp_response(id, json!({"resultType": "complete"})),
             _ => mcp_error(id, -32601, format!("unsupported MCP method: {method}")),
         };
         serde_json::to_writer(&mut stdout, &response).map_err(|error| error.to_string())?;

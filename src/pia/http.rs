@@ -88,15 +88,15 @@ fn handle_client(
 
         match method_name {
             "initialize" => {
-                let resp = json!({"jsonrpc":"2.0","id":req_id,"result":{"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"PIA","version":super::PIA_API_VERSION}}});
+                let resp = json!({"jsonrpc":"2.0","id":req_id,"result":{"resultType":"complete","protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"PIA","version":super::PIA_API_VERSION}}});
                 let _ = send_response(&mut stream, "HTTP/1.1 200 OK", &resp.to_string());
             }
             "ping" => {
-                let resp = json!({"jsonrpc":"2.0","id":req_id,"result":{}});
+                let resp = json!({"jsonrpc":"2.0","id":req_id,"result":{"resultType":"complete"}});
                 let _ = send_response(&mut stream, "HTTP/1.1 200 OK", &resp.to_string());
             }
             "tools/list" => {
-                let resp = json!({"jsonrpc":"2.0","id":req_id,"result":{"tools": super::tool_definitions()}});
+                let resp = json!({"jsonrpc":"2.0","id":req_id,"result":{"resultType":"complete","tools": super::tool_definitions()}});
                 let _ = send_response(&mut stream, "HTTP/1.1 200 OK", &resp.to_string());
             }
             "tools/call" => {
@@ -104,7 +104,7 @@ fn handle_client(
                 let args = params.get("arguments").cloned().unwrap_or(json!({}));
                 match super::dispatch_tool(&SourceStore::open(&store_root), &auth, name, args) {
                     Ok(val) => {
-                        let resp = json!({"jsonrpc":"2.0","id":req_id,"result":{"content":[{"type":"text","text":val.to_string()}],"structuredContent":val}});
+                        let resp = json!({"jsonrpc":"2.0","id":req_id,"result":{"resultType":"complete","content":[{"type":"text","text":val.to_string()}],"structuredContent":val}});
                         let _ = send_response(&mut stream, "HTTP/1.1 200 OK", &resp.to_string());
                     }
                     Err(e) => {
