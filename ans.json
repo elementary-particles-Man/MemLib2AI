@@ -1793,5 +1793,16 @@
     "status": "RESTORED",
     "restored_by": "COSM-PIA-MCP-API-FIX-001 Rev.2",
     "baseline_parent": "c552ac535af1a34974f455b1e41a38da534250f4"
+  },
+  "COSM-PIA-WIN-RELEASE-001": {
+    "binary": "pia.exe",
+    "signed": false,
+    "release_binary_sha256": "b926bcdacbfe4712707432f0d082890b8a6a46010886efb1d7c2a0c4086db087"
+  },
+  "COSM-PIA-WIN-SIGN-001": {
+    "binary": "pia.exe",
+    "signed": true,
+    "sha512": "26b63d811e5ab0134dee889c4a07df64a47e4fb439bf27ebb938ffddbaec12a93c8ae326ec43edf5204f655ad3e68b3bfd59646858d973c0777a60a17c02a41a",
+    "sha3_512": "7281f63be6f77e08641d448887798701ac72a712a056046d00db322c9336f1cd60e16a65b9bafa6956f8e7cbcde63e5b15714a48ebf8ef90d7621ef2cc089ec6"
   }
 }

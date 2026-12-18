@@ -29,3 +29,7 @@ debug = 1
 # This repository is a standalone work lane nested under a larger development
 # directory.  Keep the parent workspace out of the crate's build boundary.
 [workspace]
+
+[[bin]]
+name = "pia"
+path = "src/bin/pig.rs"
