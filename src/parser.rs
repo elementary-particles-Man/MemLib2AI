@@ -160,7 +160,7 @@ fn parse_timestamp(line: &str) -> Option<(String, Option<String>)> {
     if trimmed.len() < 19 {
         return None;
     }
-    let date = &trimmed[..19];
+    let date = trimmed.get(..19)?;
     let valid_date = date.as_bytes().iter().enumerate().all(|(i, byte)| {
         if [4, 7].contains(&i) {
             *byte == b'/'
@@ -175,7 +175,7 @@ fn parse_timestamp(line: &str) -> Option<(String, Option<String>)> {
     if !valid_date {
         return None;
     }
-    let rest = trimmed[19..].trim();
+    let rest = trimmed.get(19..)?.trim();
     if rest.is_empty() {
         return Some((date.to_string(), None));
     }
@@ -382,5 +382,12 @@ mod tests {
         let parsed = parse_source(&[0, 0xff, b'\n']).unwrap();
         assert_eq!(parsed.detected_format, "generic-markdown");
         assert_eq!(parsed.source_size, 3);
+    }
+
+    #[test]
+    fn parse_timestamp_does_not_panic_on_non_ascii_char_boundary() {
+        // U+00B7 ('·') is 2 bytes in UTF-8; placing it at byte 18 puts byte 19 inside the char.
+        let line = "123456789012345678\u{00b7}rest";
+        assert_eq!(parse_timestamp(line), None);
     }
 }
