@@ -16,7 +16,7 @@
   "http_bind": "127.0.0.1:18130",
   "bearer_token_env": "PIA_HTTP_TOKEN",
   "max_request_bytes": 4194304,
-  "timeout_secs": 30,
+  "timeout_secs": 604800,
   "max_concurrent_conns": 64
 }
 ```
@@ -27,5 +27,5 @@
 - `http_bind`: HTTP MCPサーバーのバインドアドレス
 - `bearer_token_env`: Bearer認証トークンを取得する環境変数名
 - `max_request_bytes`: リクエストボディの最大バイト数
-- `timeout_secs`: リクエスト処理タイムアウト（秒）
+- `timeout_secs`: リクエスト処理タイムアウト（秒、デフォルト `604800` = 7日間）
 - `max_concurrent_conns`: HTTP最大同時接続数
