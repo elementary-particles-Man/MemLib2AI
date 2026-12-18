@@ -3,7 +3,7 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use serde_json::{json, Value};
 
-fn read_request(stream: &mut TcpStream, max_request_bytes: usize) -> std::io::Result<(String, String, Option<String>, Vec<u8>)> {
+fn read_request(stream: &mut TcpStream, max_request_bytes: usize) -> std::io::Result<(String, String, Option<String>, Option<String>, Vec<u8>)> {
     let mut buf = Vec::new();
     let mut byte = [0u8; 1];
     while !buf.ends_with(b"\r\n\r\n") {
@@ -23,12 +23,15 @@ fn read_request(stream: &mut TcpStream, max_request_bytes: usize) -> std::io::Re
     let path = parts.next().unwrap_or("/").to_string();
     let mut content_len = 0usize;
     let mut auth_header = None;
+    let mut host_header = None;
     for line in lines {
         if let Some((k, v)) = line.split_once(':') {
             if k.eq_ignore_ascii_case("content-length") {
                 content_len = v.trim().parse().unwrap_or(0);
             } else if k.eq_ignore_ascii_case("authorization") {
                 auth_header = Some(v.trim().to_string());
+            } else if k.eq_ignore_ascii_case("host") {
+                host_header = Some(v.trim().to_string());
             }
         }
     }
@@ -39,13 +42,54 @@ fn read_request(stream: &mut TcpStream, max_request_bytes: usize) -> std::io::Re
     if !body.is_empty() {
         stream.read_exact(&mut body)?;
     }
-    Ok((method, path, auth_header, body))
+    Ok((method, path, auth_header, host_header, body))
+}
+
+fn send_response_with_headers(stream: &mut TcpStream, status: &str, extra_headers: &str, body: &str) -> std::io::Result<()> {
+    write!(
+        stream,
+        "{}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n{}\r\n{}",
+        status,
+        body.len(),
+        extra_headers,
+        body
+    )?;
+    stream.flush()?;
+    Ok(())
 }
 
 fn send_response(stream: &mut TcpStream, status: &str, body: &str) -> std::io::Result<()> {
-    write!(stream, "{}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", status, body.len(), body)?;
-    stream.flush()?;
-    Ok(())
+    send_response_with_headers(stream, status, "", body)
+}
+
+#[derive(Default)]
+struct OAuthState {
+    codes: std::sync::Mutex<std::collections::HashMap<String, String>>,
+    tokens: std::sync::Mutex<std::collections::HashSet<String>>,
+}
+
+fn gen_id(prefix: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let mut h = Sha256::new();
+    h.update(prefix.as_bytes());
+    h.update(now.to_le_bytes());
+    let hex: String = h.finalize().iter().take(16).map(|b| format!("{:02x}", b)).collect();
+    format!("{}_{}", prefix, hex)
+}
+
+fn parse_query_param(query: &str, key: &str) -> Option<String> {
+    for pair in query.split('&') {
+        if let Some((k, v)) = pair.split_once('=') {
+            if k == key {
+                return Some(v.replace("%3A", ":").replace("%2F", "/").replace("%3F", "?").replace("%3D", "=").replace("%26", "&"));
+            }
+        }
+    }
+    None
 }
 
 fn handle_client(
@@ -55,11 +99,12 @@ fn handle_client(
     auth: super::AuthContext,
     max_request_bytes: usize,
     timeout_secs: u64,
+    oauth: std::sync::Arc<OAuthState>,
 ) {
     let timeout = Some(std::time::Duration::from_secs(timeout_secs));
     let _ = stream.set_read_timeout(timeout);
     let _ = stream.set_write_timeout(timeout);
-    let (method, path, auth_header, body_bytes) = match read_request(&mut stream, max_request_bytes) {
+    let (method, raw_path, auth_header, host_header, body_bytes) = match read_request(&mut stream, max_request_bytes) {
         Ok(v) => v,
         Err(e) if e.kind() == std::io::ErrorKind::InvalidInput => {
             let _ = send_response(&mut stream, "HTTP/1.1 413 Payload Too Large", r#"{"error":"payload too large"}"#);
@@ -68,14 +113,109 @@ fn handle_client(
         Err(_) => return,
     };
 
+    let (path, query) = raw_path.split_once('?').unwrap_or((&raw_path, ""));
+    let origin = match host_header.as_deref() {
+        Some(h) if h.starts_with("127.0.0.1") || h.starts_with("localhost") => format!("http://{}", h),
+        Some(h) => format!("https://{}", h),
+        None => "http://127.0.0.1:18130".to_string(),
+    };
+
     if method == "GET" && path == "/health" {
         let _ = send_response(&mut stream, "HTTP/1.1 200 OK", r#"{"status":"ok"}"#);
         return;
     }
 
-    let expected = format!("Bearer {}", bearer_token);
-    if auth_header.as_deref() != Some(expected.as_str()) {
-        let _ = send_response(&mut stream, "HTTP/1.1 401 Unauthorized", r#"{"error":"unauthorized"}"#);
+    if method == "GET" && (path == "/.well-known/oauth-protected-resource" || path == "/.well-known/oauth-protected-resource/mcp") {
+        let meta = json!({
+            "resource": format!("{}/mcp", origin),
+            "authorization_servers": [origin]
+        });
+        let _ = send_response(&mut stream, "HTTP/1.1 200 OK", &meta.to_string());
+        return;
+    }
+
+    if method == "GET" && path == "/.well-known/oauth-authorization-server" {
+        let meta = json!({
+            "issuer": origin,
+            "authorization_endpoint": format!("{}/oauth/authorize", origin),
+            "token_endpoint": format!("{}/oauth/token", origin),
+            "registration_endpoint": format!("{}/oauth/register", origin),
+            "response_types_supported": ["code"],
+            "grant_types_supported": ["authorization_code"],
+            "code_challenge_methods_supported": ["S256", "plain"],
+            "token_endpoint_auth_methods_supported": ["none", "client_secret_post"]
+        });
+        let _ = send_response(&mut stream, "HTTP/1.1 200 OK", &meta.to_string());
+        return;
+    }
+
+    if method == "POST" && path == "/oauth/register" {
+        let req: Value = serde_json::from_slice(&body_bytes).unwrap_or_else(|_| json!({}));
+        let client_id = gen_id("pia_client");
+        let resp = json!({
+            "client_id": client_id,
+            "client_name": req.get("client_name").cloned().unwrap_or_else(|| json!("PIA Remote MCP Client")),
+            "redirect_uris": req.get("redirect_uris").cloned().unwrap_or_else(|| json!([])),
+            "token_endpoint_auth_method": "none"
+        });
+        let _ = send_response(&mut stream, "HTTP/1.1 201 Created", &resp.to_string());
+        return;
+    }
+
+    if method == "GET" && path == "/oauth/authorize" {
+        let redirect_uri = parse_query_param(query, "redirect_uri").unwrap_or_default();
+        let state = parse_query_param(query, "state").unwrap_or_default();
+        if redirect_uri.is_empty() {
+            let _ = send_response(&mut stream, "HTTP/1.1 400 Bad Request", r#"{"error":"invalid_request"}"#);
+            return;
+        }
+        let code = gen_id("pia_code");
+        if let Ok(mut codes) = oauth.codes.lock() {
+            codes.insert(code.clone(), redirect_uri.clone());
+        }
+        let sep = if redirect_uri.contains('?') { "&" } else { "?" };
+        let loc = if state.is_empty() {
+            format!("{}{}code={}", redirect_uri, sep, code)
+        } else {
+            format!("{}{}code={}&state={}", redirect_uri, sep, code, state)
+        };
+        let _ = write!(stream, "HTTP/1.1 302 Found\r\nLocation: {}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", loc);
+        let _ = stream.flush();
+        return;
+    }
+
+    if method == "POST" && path == "/oauth/token" {
+        let body_str = String::from_utf8_lossy(&body_bytes);
+        let code = if let Ok(v) = serde_json::from_slice::<Value>(&body_bytes) {
+            v.get("code").and_then(|c| c.as_str()).unwrap_or("").to_string()
+        } else {
+            parse_query_param(&body_str, "code").unwrap_or_default()
+        };
+        let valid = oauth.codes.lock().map(|mut c| c.remove(&code).is_some()).unwrap_or(false);
+        if !valid {
+            let _ = send_response(&mut stream, "HTTP/1.1 400 Bad Request", r#"{"error":"invalid_grant"}"#);
+            return;
+        }
+        let token = gen_id("pia_tok");
+        if let Ok(mut toks) = oauth.tokens.lock() {
+            toks.insert(token.clone());
+        }
+        let resp = json!({
+            "access_token": token,
+            "token_type": "Bearer",
+            "expires_in": 3600
+        });
+        let _ = send_response(&mut stream, "HTTP/1.1 200 OK", &resp.to_string());
+        return;
+    }
+
+    let token_ok = match auth_header.as_deref().and_then(|h| h.strip_prefix("Bearer ")) {
+        Some(t) => t == bearer_token || oauth.tokens.lock().map(|toks| toks.contains(t)).unwrap_or(false),
+        None => false,
+    };
+    if !token_ok {
+        let www_auth = format!("WWW-Authenticate: Bearer resource_metadata=\"{}/.well-known/oauth-protected-resource\"\r\n", origin);
+        let _ = send_response_with_headers(&mut stream, "HTTP/1.1 401 Unauthorized", &www_auth, r#"{"error":"unauthorized"}"#);
         return;
     }
     if method == "POST" && path == "/mcp" {
@@ -137,6 +277,7 @@ pub fn serve_http_with_config(
     use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
     let listener = TcpListener::bind(bind_addr)?;
     let active = Arc::new(AtomicUsize::new(0));
+    let oauth = Arc::new(OAuthState::default());
     let max_conns = cfg.max_concurrent_conns.max(1);
     let max_req = cfg.max_request_bytes;
     let timeout_secs = cfg.timeout_secs;
@@ -152,8 +293,9 @@ pub fn serve_http_with_config(
                 let sr = store_root.clone();
                 let bt = bearer_token.clone();
                 let ac = auth.clone();
+                let oa = Arc::clone(&oauth);
                 std::thread::spawn(move || {
-                    handle_client(stream, sr, bt, ac, max_req, timeout_secs);
+                    handle_client(stream, sr, bt, ac, max_req, timeout_secs, oa);
                     active_c.fetch_sub(1, Ordering::SeqCst);
                 });
             }

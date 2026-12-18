@@ -55,3 +55,16 @@ Start-ScheduledTask -TaskName "PIA-MCP"
 cloudflared tunnel --url http://127.0.0.1:18130
 ```
 発行された `https://<subdomain>.trycloudflare.com/mcp` をクラウドGPT側の Remote MCP Endpoint として登録し、`Authorization: Bearer <PIA_HTTP_TOKEN>` を設定してください。
+
+
+### 4. OAuth 2.1 自動検出・認証（ChatGPT カスタムMCP向け）
+`pia.exe mcp-http` は MCP Authorization (OAuth 2.1 + Dynamic Client Registration) に対応しています。
+- `/.well-known/oauth-protected-resource`
+- `/.well-known/oauth-authorization-server`
+- `/oauth/register` / `/oauth/authorize` / `/oauth/token`
+- 未認証アクセス時は `401 Unauthorized` と `WWW-Authenticate: Bearer resource_metadata="..."` を返却します。
+
+#### ChatGPT 登録画面への入力値
+- **名前**: `PIA-World-Review`
+- **MCP サーバー URL**: `https://<subdomain>.trycloudflare.com/mcp`
+- **認証**: **OAuth** を選択（自動検出により OAuth クライアント登録〜認可コード交換が自動実行されます）
