@@ -24,3 +24,34 @@ Start-ScheduledTask -TaskName "PIA-HTTP-MCP"
 ```powershell
 Get-Content "T:\Develop\COSM-BRG-ECO\PageIndex2GPT\logs\pia-http.log" -Tail 50 -Wait
 ```
+
+
+---
+
+## PIA-MCP 常駐デーモン運用（世界考察限定・リモートMCP向け）
+
+### 1. 設定分離
+- ローカル用（既存）: `C:\Work\PIA\pia-config.json` (`root: C:\Work\PIA\GPTMem`)
+- リモートMCP用（世界考察限定）: `C:\Work\PIA\pia-remote-config.json` (`root: C:\Work\PIA\世界考察`)
+
+### 2. 起動・停止・再起動手順（Task Scheduler: `PIA-MCP`）
+```powershell
+# 起動（事前に環境変数 PIA_HTTP_TOKEN を設定）
+Start-ScheduledTask -TaskName "PIA-MCP"
+
+# 停止
+Stop-ScheduledTask -TaskName "PIA-MCP"
+Stop-Process -Name "pia" -Force -ErrorAction SilentlyContinue
+
+# 再起動
+Stop-ScheduledTask -TaskName "PIA-MCP"
+Stop-Process -Name "pia" -Force -ErrorAction SilentlyContinue
+Start-ScheduledTask -TaskName "PIA-MCP"
+```
+
+### 3. HTTPS リモート公開（Cloudflare Tunnel 例）
+ローカル待受 `http://127.0.0.1:18130/mcp` に対し、`cloudflared` 等で HTTPS 終端を行います。
+```powershell
+cloudflared tunnel --url http://127.0.0.1:18130
+```
+発行された `https://<subdomain>.trycloudflare.com/mcp` をクラウドGPT側の Remote MCP Endpoint として登録し、`Authorization: Bearer <PIA_HTTP_TOKEN>` を設定してください。
