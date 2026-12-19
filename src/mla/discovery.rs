@@ -1,5 +1,5 @@
 use super::{AuthContext, PermissionClass, MlaError, MLA_API_VERSION};
-use crate::source::{SourceRecord, SourceStore};
+use crate::source::SourceStore;
 
 pub fn tool_definitions() -> Vec<serde_json::Value> {
     vec![
