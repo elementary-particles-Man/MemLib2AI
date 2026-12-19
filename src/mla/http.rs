@@ -68,12 +68,17 @@ struct OAuthState {
     clients: std::sync::Mutex<std::collections::HashMap<String, Vec<String>>>,
     codes: std::sync::Mutex<std::collections::HashMap<String, (String, String)>>,
     tokens: std::sync::Mutex<std::collections::HashSet<String>>,
+    refresh_tokens: std::sync::Mutex<std::collections::HashMap<String, String>>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Default)]
 struct OAuthSnapshot {
+    #[serde(default)]
     clients: std::collections::HashMap<String, Vec<String>>,
+    #[serde(default)]
     tokens: std::collections::HashSet<String>,
+    #[serde(default)]
+    refresh_tokens: std::collections::HashMap<String, String>,
 }
 
 impl OAuthState {
@@ -88,6 +93,7 @@ impl OAuthState {
             clients: std::sync::Mutex::new(snap.clients),
             codes: std::sync::Mutex::new(std::collections::HashMap::new()),
             tokens: std::sync::Mutex::new(snap.tokens),
+            refresh_tokens: std::sync::Mutex::new(snap.refresh_tokens),
         }
     }
 
@@ -95,7 +101,8 @@ impl OAuthState {
         let Some(ref path) = self.path else { return };
         let clients = self.clients.lock().map(|c| c.clone()).unwrap_or_default();
         let tokens = self.tokens.lock().map(|t| t.clone()).unwrap_or_default();
-        let Ok(data) = serde_json::to_string(&OAuthSnapshot { clients, tokens }) else { return };
+        let refresh_tokens = self.refresh_tokens.lock().map(|r| r.clone()).unwrap_or_default();
+        let Ok(data) = serde_json::to_string(&OAuthSnapshot { clients, tokens, refresh_tokens }) else { return };
         let tmp = path.with_extension("json.tmp");
         if std::fs::write(&tmp, data).is_ok() {
             #[cfg(unix)]
@@ -219,7 +226,7 @@ fn handle_client(
             "token_endpoint": format!("{}/oauth/token", origin),
             "registration_endpoint": format!("{}/oauth/register", origin),
             "response_types_supported": ["code"],
-            "grant_types_supported": ["authorization_code"],
+            "grant_types_supported": ["authorization_code", "refresh_token"],
             "code_challenge_methods_supported": ["S256", "plain"],
             "token_endpoint_auth_methods_supported": ["none", "client_secret_post"]
         });
@@ -293,38 +300,60 @@ fn handle_client(
 
     if method == "POST" && path == "/oauth/token" {
         let body_str = String::from_utf8_lossy(&body_bytes);
-        let (code, req_client_id, req_redirect_uri) = if let Ok(v) = serde_json::from_slice::<Value>(&body_bytes) {
+        let (grant_type, code, refresh_tok, req_client_id, req_redirect_uri) = if let Ok(v) = serde_json::from_slice::<Value>(&body_bytes) {
             (
+                v.get("grant_type").and_then(|c| c.as_str()).unwrap_or("authorization_code").to_string(),
                 v.get("code").and_then(|c| c.as_str()).unwrap_or("").to_string(),
+                v.get("refresh_token").and_then(|c| c.as_str()).unwrap_or("").to_string(),
                 v.get("client_id").and_then(|c| c.as_str()).map(|s| s.to_string()),
                 v.get("redirect_uri").and_then(|c| c.as_str()).map(|s| s.to_string()),
             )
         } else {
             (
+                parse_query_param(&body_str, "grant_type").unwrap_or_else(|| "authorization_code".to_string()),
                 parse_query_param(&body_str, "code").unwrap_or_default(),
+                parse_query_param(&body_str, "refresh_token").unwrap_or_default(),
                 parse_query_param(&body_str, "client_id"),
                 parse_query_param(&body_str, "redirect_uri"),
             )
         };
-        let entry = oauth.codes.lock().ok().and_then(|mut c| c.remove(&code));
-        let valid = match entry {
-            Some((cid, ruri)) => {
-                req_client_id.as_deref().map(|c| c == cid).unwrap_or(true)
-                    && req_redirect_uri.as_deref().map(|r| r == ruri).unwrap_or(true)
+        let issued_client_id = if grant_type == "refresh_token" {
+            let stored_cid = oauth.refresh_tokens.lock().ok().and_then(|r| r.get(&refresh_tok).cloned());
+            match stored_cid {
+                Some(cid) if req_client_id.as_deref().map(|c| c == cid).unwrap_or(true) => cid,
+                _ => {
+                    let _ = send_response(&mut stream, "HTTP/1.1 400 Bad Request", r#"{"error":"invalid_grant"}"#);
+                    return;
+                }
             }
-            None => false,
+        } else {
+            let entry = oauth.codes.lock().ok().and_then(|mut c| c.remove(&code));
+            match entry {
+                Some((cid, ruri))
+                    if req_client_id.as_deref().map(|c| c == cid).unwrap_or(true)
+                        && req_redirect_uri.as_deref().map(|r| r == ruri).unwrap_or(true) => cid,
+                _ => {
+                    let _ = send_response(&mut stream, "HTTP/1.1 400 Bad Request", r#"{"error":"invalid_grant"}"#);
+                    return;
+                }
+            }
         };
-        if !valid {
-            let _ = send_response(&mut stream, "HTTP/1.1 400 Bad Request", r#"{"error":"invalid_grant"}"#);
-            return;
-        }
         let token = gen_id("mla_tok");
+        let new_refresh = if grant_type == "refresh_token" {
+            refresh_tok
+        } else {
+            gen_id("mla_rtok")
+        };
         if let Ok(mut toks) = oauth.tokens.lock() {
             toks.insert(token.clone());
+        }
+        if let Ok(mut rtoks) = oauth.refresh_tokens.lock() {
+            rtoks.insert(new_refresh.clone(), issued_client_id);
         }
         oauth.persist();
         let resp = json!({
             "access_token": token,
+            "refresh_token": new_refresh,
             "token_type": "Bearer",
             "expires_in": 3600
         });

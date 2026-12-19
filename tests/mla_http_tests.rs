@@ -226,7 +226,7 @@ fn http_mcp_and_oauth_full_flow() {
         .unwrap()
         .to_string();
 
-    // TC-09: OAuth step 3 - exchange code for token
+    // TC-09: OAuth step 3 - exchange code for token + refresh_token
     let resp = request(
         port,
         "POST",
@@ -237,6 +237,8 @@ fn http_mcp_and_oauth_full_flow() {
     assert!(resp.contains("200 OK"));
     let body: serde_json::Value = serde_json::from_str(&body_of(&resp)).unwrap();
     let access_token = body["access_token"].as_str().unwrap().to_string();
+    let refresh_token = body["refresh_token"].as_str().unwrap().to_string();
+    assert!(!refresh_token.is_empty());
     assert_eq!(body["token_type"], "Bearer");
 
     // TC-09: OAuth step 4 - access /mcp with issued access_token
@@ -313,6 +315,38 @@ fn http_mcp_and_oauth_full_flow() {
         None,
     );
     assert!(resp.contains("302 Found"));
+
+    // refresh_token works across restart and issues a usable access_token
+    let resp = request(
+        port2,
+        "POST",
+        "/oauth/token",
+        Some(&json!({"grant_type": "refresh_token", "refresh_token": refresh_token, "client_id": client_id}).to_string()),
+        None,
+    );
+    assert!(resp.contains("200 OK"));
+    let body: serde_json::Value = serde_json::from_str(&body_of(&resp)).unwrap();
+    let refreshed_token = body["access_token"].as_str().unwrap().to_string();
+    let resp = request(
+        port2,
+        "POST",
+        "/mcp",
+        Some(&json!({"jsonrpc":"2.0","id":7,"method":"tools/list"}).to_string()),
+        Some(&refreshed_token),
+    );
+    assert!(resp.contains("200 OK"));
+
+    // invalid refresh_token is rejected
+    let resp = request(
+        port2,
+        "POST",
+        "/oauth/token",
+        Some(&json!({"grant_type": "refresh_token", "refresh_token": "bad-rtok", "client_id": client_id}).to_string()),
+        None,
+    );
+    assert!(resp.contains("400 Bad Request"));
+    let body: serde_json::Value = serde_json::from_str(&body_of(&resp)).unwrap();
+    assert_eq!(body["error"], "invalid_grant");
 
     let _ = std::fs::remove_dir_all(&dir);
 }
