@@ -35,7 +35,7 @@ for f in $ROOT/*.bin; do
   sha=$(sha256sum "$f" | cut -d' ' -f1)
   $MLA inspect --source-sha $sha --root $ROOT > /dev/null
   $MLA read --source-sha $sha --resolution RAW --root $ROOT > /tmp/read-$sha.bin
-  cmp $ROOT/src$i.bin /tmp/read-$sha.bin
+  cmp "$f" /tmp/read-$sha.bin
 done
 ```
 期待値：すべてのファイルが完全一致。
