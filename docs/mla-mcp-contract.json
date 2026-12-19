@@ -73,7 +73,7 @@
         "properties": { "sha": { "type": "string" }, "limit": { "type": "integer" } },
         "required": ["sha"]
       },
-      "outputSchema": { "type": "array" }
+      "outputSchema": { "type": "object", "properties": { "children": { "type": "array" } } }
     },
     {
       "name": "mla_read",

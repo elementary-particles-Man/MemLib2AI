@@ -113,7 +113,7 @@ fn mla_children(store: &SourceStore, auth: &AuthContext, args: serde_json::Value
     if let Some(lim) = limit {
         nodes.truncate(lim);
     }
-    serde_json::to_value(nodes).map_err(|_| MlaError::invalid("serialize error"))
+    Ok(json!({ "children": nodes }))
 }
 
 fn mla_read(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) -> Result<serde_json::Value, MlaError> {

@@ -207,12 +207,12 @@ fn discovery_enforces_allowed_scope() {
     };
 
     let list = dispatch_tool(&store, &auth_a_only, "mla_list_sources", json!({})).unwrap();
-    let arr = list.as_array().unwrap();
+    let arr = list["sources"].as_array().unwrap();
     assert_eq!(arr.len(), 1);
     assert_eq!(arr[0]["source_sha256"], rec_a.source_sha256);
 
     let found_b = dispatch_tool(&store, &auth_a_only, "mla_find_sources", json!({"query": &rec_b.source_sha256})).unwrap();
-    assert_eq!(found_b.as_array().unwrap().len(), 0);
+    assert_eq!(found_b["sources"].as_array().unwrap().len(), 0);
 
     let err = dispatch_tool(&store, &auth_a_only, "mla_inspect", json!({"source_sha256": &rec_b.source_sha256})).unwrap_err();
     assert_eq!(err.code, "FORBIDDEN");

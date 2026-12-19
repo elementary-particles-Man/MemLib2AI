@@ -67,7 +67,7 @@ pub fn dispatch(
             let mut records = store.list_records()?;
             records.retain(|r| auth.allows_scope(&r.source_sha256));
             records.sort_by(|a, b| a.source_sha256.cmp(&b.source_sha256));
-            Ok(serde_json::to_value(records)?)
+            Ok(serde_json::json!({ "sources": records }))
         }
         "mla_find_sources" => {
             require(auth, PermissionClass::Read)?;
@@ -79,7 +79,7 @@ pub fn dispatch(
                         r.relative_path.as_deref().unwrap_or("").contains(query))
             });
             records.sort_by(|a, b| a.source_sha256.cmp(&b.source_sha256));
-            Ok(serde_json::to_value(records)?)
+            Ok(serde_json::json!({ "sources": records }))
         }
         "mla_inspect" => {
             require(auth, PermissionClass::Read)?;
