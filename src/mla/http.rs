@@ -120,6 +120,11 @@ fn handle_client(
         None => "http://127.0.0.1:18130".to_string(),
     };
 
+    if method == "GET" && path == "/openapi.json" {
+        let _ = send_response(&mut stream, "HTTP/1.1 200 OK", &openapi_document(&origin).to_string());
+        return;
+    }
+
     if method == "GET" && path == "/health" {
         let _ = send_response(&mut stream, "HTTP/1.1 200 OK", r#"{"status":"ok"}"#);
         return;
@@ -213,11 +218,27 @@ fn handle_client(
         Some(t) => t == bearer_token || oauth.tokens.lock().map(|toks| toks.contains(t)).unwrap_or(false),
         None => false,
     };
+
     if !token_ok {
         let www_auth = format!("WWW-Authenticate: Bearer resource_metadata=\"{}/.well-known/oauth-protected-resource\"\r\n", origin);
         let _ = send_response_with_headers(&mut stream, "HTTP/1.1 401 Unauthorized", &www_auth, r#"{"error":"unauthorized"}"#);
         return;
     }
+    if method == "POST" && path.starts_with("/mla/") {
+        let raw = path.trim_start_matches("/mla/").to_string();
+        let tool = if raw.starts_with("mla_") { raw } else { format!("mla_{}", raw) };
+        let req: Value = serde_json::from_slice(&body_bytes).unwrap_or_else(|_| json!({}));
+        match super::dispatch_tool(&SourceStore::open(&store_root), &auth, &tool, req) {
+            Ok(val) => {
+                let _ = send_response(&mut stream, "HTTP/1.1 200 OK", &val.to_string());
+            }
+            Err(e) => {
+                let _ = send_response(&mut stream, "HTTP/1.1 400 Bad Request", &json!({"error": e.to_string()}).to_string());
+            }
+        }
+        return;
+    }
+
     if method == "POST" && path == "/mcp" {
         let req: Value = serde_json::from_slice(&body_bytes).unwrap_or_else(|_| json!({}));
 
@@ -261,6 +282,32 @@ fn handle_client(
     } else {
         let _ = send_response(&mut stream, "HTTP/1.1 404 Not Found", "{\"error\":\"not found\"}");
     }
+}
+
+fn openapi_path(path: &str) -> serde_json::Value {
+    json!({
+        "post": {
+            "operationId": path.trim_start_matches('/'),
+            "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": true}}}},
+            "responses": {"200": {"description": "MLA response"}}
+        }
+    })
+}
+
+fn openapi_document(origin: &str) -> serde_json::Value {
+    json!({
+        "openapi": "3.1.0",
+        "info": {"title": "MLA Memory API", "version": super::MLA_API_VERSION},
+        "servers": [{"url": origin}],
+        "paths": {
+            "/mla/register": openapi_path("register"),
+            "/mla/search": openapi_path("search"),
+            "/mla/list_sources": openapi_path("list_sources"),
+            "/mla/children": openapi_path("children"),
+            "/mla/read": openapi_path("read")
+        },
+        "components": {"securitySchemes": {"bearerAuth": {"type": "http", "scheme": "bearer"}}}
+    })
 }
 
 pub fn serve_http(store_root: std::path::PathBuf, bind_addr: &str, bearer_token: String, auth: super::AuthContext) -> std::io::Result<()> {
