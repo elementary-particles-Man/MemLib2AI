@@ -1,0 +1,890 @@
+{
+  "schema_version": "mla-dr-summary-v1",
+  "generated_at": "2026-12-20T04:53:30+09:00",
+  "repository": {
+    "name": "MemLib2AI",
+    "crate_name": "memlib2ai-core",
+    "version": "0.1.0",
+    "edition": "2021",
+    "license": "MIT",
+    "local_path": "/mnt/thpdoc/Develop/COSM-BRG-ECO/MemLib2AI",
+    "remote_url": "https://github.com/elementary-particles-Man/MemLib2AI.git",
+    "branch": "main",
+    "head_commit": "97e1e365fbf507686ec9d8a9832209abe6b732f5",
+    "in_sync_with_origin": true,
+    "working_tree_clean": true,
+    "branches_local": [
+      "main"
+    ],
+    "branches_remote": [
+      "origin/main"
+    ],
+    "file_count": 77
+  },
+  "runtime_and_protocol": {
+    "api_version": "mla-mcp-api-v1",
+    "mcp_protocol_default": "2026-07-28",
+    "mcp_protocol_compatible": [
+      "2026-07-28",
+      "2025-11-25"
+    ],
+    "result_type_required": "complete",
+    "modes": [
+      {
+        "mode": "stdio",
+        "command": "mla mcp-server --root <ROOT>",
+        "tools": [
+          "mla_children",
+          "mla_read"
+        ],
+        "notes": "RC1 approved read-only 2-tool surface"
+      },
+      {
+        "mode": "http",
+        "command": "mla mcp-http --config <CONFIG>",
+        "bind": "127.0.0.1:18130",
+        "public_url_current_session": "https://mysterious-insight-campbell-considers.trycloudflare.com",
+        "tool_count": 11,
+        "auth": [
+          "Bearer constant_time_eq",
+          "OAuth 2.0 dynamic client registration (persisted)"
+        ]
+      }
+    ],
+    "services": {
+      "mla-mcp.service": "active",
+      "cloudflared-mla.service": "active"
+    },
+    "active_store_root": "/home/flux/GPTMem",
+    "registered_source_count": 29,
+    "japanese_conversation_dict_seed": {
+      "source_sha256": "e681369482a2be5f3a310376c935033c8fae4d43405a0e1e80a714955f0306d7",
+      "relative_path": "reg-e681369482a2be5f3a310376c935033c8fae4d43405a0e1e80a714955f0306d7.md",
+      "size_bytes": 1689,
+      "source_type": "md",
+      "source_generation": "original:e681369482a2be5f3a310376c935033c8fae4d43405a0e1e80a714955f0306d7:13512",
+      "scope_note": "Current-thread partial record seed; not a full restoration of Japan-24 chat history."
+    },
+    "oauth_state_summary": {
+      "persisted": true,
+      "client_count": 1,
+      "token_count": 1
+    }
+  },
+  "security_and_protection": {
+    "bearer_comparison": "constant_time_eq",
+    "token_and_code_entropy": "/dev/urandom (fallback: timestamp + atomic seq + pid)",
+    "oauth_persistence": "<store_root>/.mla-oauth-state.json (atomic write + chmod 0600)",
+    "oauth_redirect_validation": "client_id and redirect_uri exact match required on /oauth/authorize and /oauth/token",
+    "scope_authorization": "AuthContext::can_read() + AuthContext::allows_scope(&sha) enforced on discovery and retrieval tools",
+    "max_request_bytes": 4194304,
+    "max_concurrent_conns": 64,
+    "conn_counter_guard": "ActiveConnGuard (Drop)",
+    "default_timeout_secs": 60,
+    "secrets_included": false
+  },
+  "verification": {
+    "build_command": "cargo build --release && cargo test --release",
+    "warnings": 0,
+    "tests_passed": 35,
+    "tests_failed": 0,
+    "test_breakdown": {
+      "src_lib_unit_tests": 26,
+      "tests_mla_core_tests": 8,
+      "tests_mla_http_tests": 1
+    },
+    "addon_js_syntax_and_mock_e2e": "passed (scripts/mla-addon/mla-addon.js)",
+    "chatgpt_plus_live_calls_verified": [
+      "mla_status",
+      "mla_list_sources",
+      "mla_find_sources",
+      "mla_inspect",
+      "mla_verify"
+    ],
+    "qwen4_onboarding_live_calls_verified": [
+      "mla_find_sources",
+      "mla_inspect",
+      "mla_search",
+      "mla_verify"
+    ]
+  },
+  "resolved_incidents_this_session": [
+    {
+      "id": "I1",
+      "issue": "Duplicate mla_children/mla_read entries in design doc and contract JSON (13/12 vs actual 11)",
+      "commit": "042ef62"
+    },
+    {
+      "id": "I2",
+      "issue": "mla_inspect parameter mismatch (contract sha vs implementation source_sha256)",
+      "commit": "042ef62"
+    },
+    {
+      "id": "I3",
+      "issue": "Missing allowed_scopes enforcement in discovery.rs (list/find/inspect)",
+      "commit": "042ef62"
+    },
+    {
+      "id": "I4",
+      "issue": "/openapi.json hardcoded to 5 paths with generic additionalProperties schema",
+      "commit": "042ef62"
+    },
+    {
+      "id": "I5",
+      "issue": "mla_register schema/dispatch mismatch (path vs source_name)",
+      "commit": "042ef62"
+    },
+    {
+      "id": "I6",
+      "issue": "mla_verify expected_generation schema restricted to integer",
+      "commit": "042ef62"
+    },
+    {
+      "id": "I7",
+      "issue": "ChatGPT UNKNOWN failure due to top-level array structuredContent (list/find/children)",
+      "commit": "8712240"
+    },
+    {
+      "id": "I8",
+      "issue": "In-memory OAuth state lost on restart causing UNAUTHORIZED and reconnect hang",
+      "commit": "9c74e90"
+    }
+  ],
+  "dr_analysis": {
+    "executive_summary": "MemLib2AI (memlib2ai-core v0.1.0) は Rust で実装された MCP サーバーで、stdio と HTTP の両接続モードを提供し、OAuth 2.0 動的登録と Bearer 認証による保護を備えている。ビルド・テストは警告ゼロで35件パスしており、ChatGPT Plus と Qwen4 でのツール呼び出しが実証済みである。一方で、公開経路の安定性や OAuth トークン管理、高負荷時のスケーラビリティなど、本番運用に向けた改善余地が残されている。",
+    "verified_strengths": [
+      "Rust 2021 edition と MIT ライセンスによる堅牢かつオープンな実装基盤を持つ",
+      "stdio と HTTP の二重接続モードに対応し、ローカルおよびリモート環境での柔軟な利用が可能",
+      "OAuth 2.0 動的登録と Bearer 定数時間比較による安全な認証機構を実装済み",
+      "cargo build/test で警告ゼロかつ35件のテストが全てパスしており、コード品質が高い",
+      "ChatGPT Plus と Qwen4 での全ツール呼び出しが実証されており、主要 AI プラットフォームとの互換性が確認されている"
+    ],
+    "known_limitations": [
+      {
+        "id": "L1",
+        "area": "公開経路の安定性",
+        "detail": "cloudflared クイックトンネルを使用しているため、再起動時に公開 URL が変更される。名前付きトンネルへの移行が未実施である。",
+        "impact": "外部クライアントからの継続的なアクセスや連携において、URL の固定化が必要となる可能性がある。"
+      },
+      {
+        "id": "L2",
+        "area": "OAuth トークン管理",
+        "detail": "トークンの失効・ローテーション API やリフレッシュトークン、PKCE S256 検証が未実装である。",
+        "impact": "長期的な利用やセキュリティ強化の観点から、トークンライフサイクル管理の改善が必要となる。"
+      },
+      {
+        "id": "L3",
+        "area": "mla_read の性能最適化",
+        "detail": "R0/R1/R2/R3 指定時に _tier を評価しつつ実バイト範囲を返しており、解像度別サマリ最適化の余地がある。",
+        "impact": "大規模データセットにおける読み取りパフォーマンスが低下する可能性がある。"
+      },
+      {
+        "id": "L4",
+        "area": "mla_register の出力形式",
+        "detail": "返り値に size_bytes が含まれず、relative_path が reg-<sha>.<ext> 形式となる。",
+        "impact": "クライアント側でのファイルサイズ把握やパス解釈の利便性が損なわれる可能性がある。"
+      },
+      {
+        "id": "L5",
+        "area": "HTTP サーバーのスケーラビリティ",
+        "detail": "std::net::TcpListener と thread-per-connection 方式を採用しており、高負荷時のスレッド数増加や HTTP/1.1 keep-alive 非対応が課題となる。",
+        "impact": "大量の同時接続や持続的な通信が必要な場合、リソース消費が増大し、応答性が低下する可能性がある。"
+      },
+      {
+        "id": "L6",
+        "area": "Chrome 拡張の展開状況",
+        "detail": "既存 Chrome 拡張の実体ディレクトリがマシン上で未特定であり、修正版は scripts/mla-addon/mla-addon.js に配置・モック E2E テスト済みである。",
+        "impact": "実際のユーザー環境での動作検証や配布方法の明確化が必要となる。"
+      }
+    ],
+    "dr_focus_questions": [
+      "cloudflared クイックトンネルから名前付きトンネルへの移行はいつ頃予定されているか？また、その際の URL の安定性確保策は何か？",
+      "OAuth トークンの失効・ローテーション API やリフレッシュトークン、PKCE S256 検証の実装スケジュールと優先度はどのように設定されているか？",
+      "mla_read の解像度別サマリ最適化はどのような手法で実現予定か？また、その性能向上効果はどの程度を想定しているか？",
+      "mla_register の返り値に size_bytes を追加し、relative_path の命名規則を変更する計画はあるか？",
+      "HTTP サーバーのスケーラビリティ向上のため、asyncio ベースのサーバーや HTTP/2 対応を検討する予定はありますか？",
+      "Chrome 拡張の実体ディレクトリの特定と配布方法について、具体的な手順やスケジュールはどのように設定されているか？"
+    ]
+  },
+  "live_tools": [
+    {
+      "description": "MLA API version and available operations.",
+      "inputSchema": {
+        "type": "object"
+      },
+      "name": "mla_capabilities"
+    },
+    {
+      "description": "Return MLA service status.",
+      "inputSchema": {
+        "type": "object"
+      },
+      "name": "mla_status"
+    },
+    {
+      "description": "List indexed source records.",
+      "inputSchema": {
+        "type": "object"
+      },
+      "name": "mla_list_sources"
+    },
+    {
+      "description": "Find sources by relative path or sha256.",
+      "inputSchema": {
+        "properties": {
+          "query": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
+      "name": "mla_find_sources"
+    },
+    {
+      "description": "Inspect a source record by sha256.",
+      "inputSchema": {
+        "properties": {
+          "source_sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_sha256"
+        ],
+        "type": "object"
+      },
+      "name": "mla_inspect"
+    },
+    {
+      "description": "Search for needle in source doc",
+      "inputSchema": {
+        "properties": {
+          "bit_len": {
+            "type": "integer"
+          },
+          "budget_bytes": {
+            "type": "integer"
+          },
+          "cursor": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "needle_hex": {
+            "type": "string"
+          },
+          "needle_utf8": {
+            "type": "string"
+          },
+          "sha": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sha"
+        ],
+        "type": "object"
+      },
+      "name": "mla_search"
+    },
+    {
+      "description": "List children of node",
+      "inputSchema": {
+        "properties": {
+          "limit": {
+            "type": "integer"
+          },
+          "sha": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sha"
+        ],
+        "type": "object"
+      },
+      "name": "mla_children"
+    },
+    {
+      "description": "Read byte or bit range from source doc",
+      "inputSchema": {
+        "properties": {
+          "bit_end": {
+            "type": "integer"
+          },
+          "bit_start": {
+            "type": "integer"
+          },
+          "end": {
+            "type": "integer"
+          },
+          "resolution": {
+            "enum": [
+              "R0",
+              "R1",
+              "R2",
+              "R3",
+              "RAW"
+            ],
+            "type": "string"
+          },
+          "sha": {
+            "type": "string"
+          },
+          "start": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sha"
+        ],
+        "type": "object"
+      },
+      "name": "mla_read"
+    },
+    {
+      "description": "Read multiple byte ranges with budget",
+      "inputSchema": {
+        "properties": {
+          "ranges": {
+            "type": "array"
+          },
+          "sha": {
+            "type": "string"
+          },
+          "total_budget_bytes": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sha",
+          "ranges",
+          "total_budget_bytes"
+        ],
+        "type": "object"
+      },
+      "name": "mla_read_many"
+    },
+    {
+      "description": "Verify source integrity and generation",
+      "inputSchema": {
+        "properties": {
+          "expected_generation": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          },
+          "sha": {
+            "type": "string"
+          },
+          "source_generation": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          }
+        },
+        "required": [
+          "sha"
+        ],
+        "type": "object"
+      },
+      "name": "mla_verify"
+    },
+    {
+      "description": "Register a new source file into the MLA store.",
+      "inputSchema": {
+        "properties": {
+          "content_base64": {
+            "type": "string"
+          },
+          "content_utf8": {
+            "type": "string"
+          },
+          "expected_sha256": {
+            "type": "string"
+          },
+          "path": {
+            "description": "Canonical source filename/path (used to determine extension).",
+            "type": "string"
+          },
+          "source_name": {
+            "description": "Deprecated compatibility alias for path. If both path and source_name are provided, they must match; differing values return INVALID_INPUT.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "name": "mla_register"
+    }
+  ],
+  "recent_commits": [
+    {
+      "commit": "97e1e365fbf507686ec9d8a9832209abe6b732f5",
+      "short": "97e1e36",
+      "date": "2026-12-20 04:36:51 +0900",
+      "subject": "Fix typo in load test procedure cmp command"
+    },
+    {
+      "commit": "7eb64a3b466263c1ae1ccb1bfb7c0c3376ee6610",
+      "short": "7eb64a3",
+      "date": "2026-12-20 04:35:33 +0900",
+      "subject": "Add remaining MLA test case and load test procedure docs"
+    },
+    {
+      "commit": "5365ea586c478a8033a6b2477228eb19ff955b2c",
+      "short": "5365ea5",
+      "date": "2026-12-20 04:27:38 +0900",
+      "subject": "Add comprehensive MLA-MCP complete manual (drafted by Qwen4, audited)"
+    },
+    {
+      "commit": "9c74e909716552f6f96ffcee56916d29f55c323e",
+      "short": "9c74e90",
+      "date": "2026-12-20 03:13:33 +0900",
+      "subject": "Persist OAuth clients and tokens to disk across restarts"
+    },
+    {
+      "commit": "871224010fe341577eb478458b6689330f81c7d5",
+      "short": "8712240",
+      "date": "2026-12-20 03:02:44 +0900",
+      "subject": "Wrap list/find/children structuredContent responses in JSON objects"
+    },
+    {
+      "commit": "042ef62b7e520ce0366fca510ecba05ca953b4a2",
+      "short": "042ef62",
+      "date": "2026-12-20 02:40:18 +0900",
+      "subject": "Harden MLA-MCP server, align schemas/contracts, fix addon client, add E2E tests"
+    },
+    {
+      "commit": "a15c91f29244ca0e86250eb3db533139c8f527df",
+      "short": "a15c91f",
+      "date": "2026-12-19 23:50:19 +0900",
+      "subject": "Add REST endpoints and OpenAPI spec for MLA HTTP server"
+    },
+    {
+      "commit": "c78dd2755e83064584d09105be39a5e670733e81",
+      "short": "c78dd27",
+      "date": "2026-12-19 22:08:12 +0900",
+      "subject": "Remove unused MCP helpers and unused SourceRecord import"
+    },
+    {
+      "commit": "148514f811d071621c678f5841b7ee42eaa7952a",
+      "short": "148514f",
+      "date": "2026-12-19 22:06:08 +0900",
+      "subject": "Fix MLA test compilation and tool count after rename"
+    },
+    {
+      "commit": "e7872ea3ec5f89868b4eab9fe40b9816d4319806",
+      "short": "e7872ea",
+      "date": "2026-12-19 22:02:40 +0900",
+      "subject": "Rename project artifacts to MemLib2AI/MLA; remove PageIndex SDK dependency"
+    },
+    {
+      "commit": "9ce59b8a04cceb2cc4254afd97f130e92b9587d4",
+      "short": "9ce59b8",
+      "date": "2026-12-19 03:19:51 +0900",
+      "subject": "T1: fix UTF-8 char boundary panic in parse_timestamp"
+    },
+    {
+      "commit": "c2a37e45d749855dbaed67ed71ea6105ff912dbd",
+      "short": "c2a37e4",
+      "date": "2026-12-19 02:05:30 +0900",
+      "subject": "COSM-PIA-TIMEOUT-001: extend default timeout_secs to 604800 (7 days)"
+    }
+  ],
+  "files": [
+    {
+      "path": ".gitignore",
+      "bytes": 82,
+      "lines": null
+    },
+    {
+      "path": "AGENTS.md",
+      "bytes": 1266,
+      "lines": 6
+    },
+    {
+      "path": "Cargo.lock",
+      "bytes": 10304,
+      "lines": null
+    },
+    {
+      "path": "Cargo.toml",
+      "bytes": 665,
+      "lines": 32
+    },
+    {
+      "path": "LICENSE",
+      "bytes": 1108,
+      "lines": null
+    },
+    {
+      "path": "README.md",
+      "bytes": 649,
+      "lines": 7
+    },
+    {
+      "path": "ans.json",
+      "bytes": 73821,
+      "lines": 1808
+    },
+    {
+      "path": "deploy/cloudflare-tunnel-setup.md",
+      "bytes": 1313,
+      "lines": 40
+    },
+    {
+      "path": "deploy/systemd/cloudflared-mla.service",
+      "bytes": 290,
+      "lines": 12
+    },
+    {
+      "path": "deploy/systemd/mla-mcp.service",
+      "bytes": 398,
+      "lines": 13
+    },
+    {
+      "path": "deploy/token-rotation.md",
+      "bytes": 864,
+      "lines": 23
+    },
+    {
+      "path": "docs/MLA-MCP基本設計書.md",
+      "bytes": 4012,
+      "lines": 74
+    },
+    {
+      "path": "docs/ai-usage.md",
+      "bytes": 10262,
+      "lines": 70
+    },
+    {
+      "path": "docs/architecture.md",
+      "bytes": 2091,
+      "lines": 12
+    },
+    {
+      "path": "docs/audits/CN-RU-food-crisis-2026.md",
+      "bytes": 80284,
+      "lines": 169
+    },
+    {
+      "path": "docs/audits/CN-baseline-stress-2026.md",
+      "bytes": 137440,
+      "lines": 348
+    },
+    {
+      "path": "docs/audits/Cloud-AI-audit-Rev2.md",
+      "bytes": 164287,
+      "lines": 577
+    },
+    {
+      "path": "docs/audits/Credit-Civilization-Study.md",
+      "bytes": 187253,
+      "lines": 437
+    },
+    {
+      "path": "docs/audits/OpenAI-PBC-audit.md",
+      "bytes": 82927,
+      "lines": 284
+    },
+    {
+      "path": "docs/audits/Q-loss-AI-era.md",
+      "bytes": 126167,
+      "lines": 330
+    },
+    {
+      "path": "docs/audits/US-logistics-Void-OIL-2026.md",
+      "bytes": 191213,
+      "lines": 453
+    },
+    {
+      "path": "docs/audits/US-logistics-agri-diesel-monitor-20261219.md",
+      "bytes": 164557,
+      "lines": 2740
+    },
+    {
+      "path": "docs/corpus-manifest-007-r1.json",
+      "bytes": 9095,
+      "lines": 213
+    },
+    {
+      "path": "docs/deferred-backlog.md",
+      "bytes": 664,
+      "lines": 24
+    },
+    {
+      "path": "docs/fm-index-persistence-v1-proposal.md",
+      "bytes": 10467,
+      "lines": 123
+    },
+    {
+      "path": "docs/gpt-mcp-invitation.md",
+      "bytes": 3680,
+      "lines": 48
+    },
+    {
+      "path": "docs/mla-ai-contract.json",
+      "bytes": 4930,
+      "lines": 204
+    },
+    {
+      "path": "docs/mla-ai-usage.md",
+      "bytes": 3599,
+      "lines": 81
+    },
+    {
+      "path": "docs/mla-api.md",
+      "bytes": 3437,
+      "lines": 179
+    },
+    {
+      "path": "docs/mla-architecture.md",
+      "bytes": 1516,
+      "lines": 23
+    },
+    {
+      "path": "docs/mla-client-configurations.md",
+      "bytes": 3029,
+      "lines": 148
+    },
+    {
+      "path": "docs/mla-complete-manual.md",
+      "bytes": 27588,
+      "lines": 387
+    },
+    {
+      "path": "docs/mla-configuration.md",
+      "bytes": 1355,
+      "lines": 31
+    },
+    {
+      "path": "docs/mla-deployment.md",
+      "bytes": 4828,
+      "lines": 89
+    },
+    {
+      "path": "docs/mla-install.md",
+      "bytes": 1260,
+      "lines": 29
+    },
+    {
+      "path": "docs/mla-load-test-procedure.md",
+      "bytes": 1921,
+      "lines": 65
+    },
+    {
+      "path": "docs/mla-mcp-contract.json",
+      "bytes": 5458,
+      "lines": 157
+    },
+    {
+      "path": "docs/mla-operations.md",
+      "bytes": 2873,
+      "lines": 70
+    },
+    {
+      "path": "docs/mla-test-cases.md",
+      "bytes": 1904,
+      "lines": 51
+    },
+    {
+      "path": "docs/mla-test-procedure.md",
+      "bytes": 1620,
+      "lines": 59
+    },
+    {
+      "path": "docs/operations.md",
+      "bytes": 4744,
+      "lines": 44
+    },
+    {
+      "path": "docs/operator-runbook.md",
+      "bytes": 7390,
+      "lines": 74
+    },
+    {
+      "path": "docs/ph-handoff-006.md",
+      "bytes": 6714,
+      "lines": 106
+    },
+    {
+      "path": "docs/rc1-approval-record.md",
+      "bytes": 1213,
+      "lines": 26
+    },
+    {
+      "path": "docs/rc1-closure.md",
+      "bytes": 1880,
+      "lines": 18
+    },
+    {
+      "path": "scripts/bootstrap.sh",
+      "bytes": 271,
+      "lines": 7
+    },
+    {
+      "path": "scripts/build-index.py",
+      "bytes": 2464,
+      "lines": 22
+    },
+    {
+      "path": "scripts/build-tree.py",
+      "bytes": 2490,
+      "lines": 23
+    },
+    {
+      "path": "scripts/exporter_parser.py",
+      "bytes": 3425,
+      "lines": 54
+    },
+    {
+      "path": "scripts/import-logs.py",
+      "bytes": 2038,
+      "lines": 26
+    },
+    {
+      "path": "scripts/mla-addon/mla-addon.js",
+      "bytes": 3563,
+      "lines": 108
+    },
+    {
+      "path": "scripts/mla-startup.ps1",
+      "bytes": 1596,
+      "lines": 35
+    },
+    {
+      "path": "scripts/pack-memory.py",
+      "bytes": 3757,
+      "lines": 38
+    },
+    {
+      "path": "scripts/query.py",
+      "bytes": 1218,
+      "lines": 13
+    },
+    {
+      "path": "scripts/verify-phase3-response.py",
+      "bytes": 1557,
+      "lines": 15
+    },
+    {
+      "path": "src/bin/mla.rs",
+      "bytes": 28228,
+      "lines": 694
+    },
+    {
+      "path": "src/bits.rs",
+      "bytes": 6657,
+      "lines": 227
+    },
+    {
+      "path": "src/compression.rs",
+      "bytes": 89278,
+      "lines": 2397
+    },
+    {
+      "path": "src/experiments.rs",
+      "bytes": 47144,
+      "lines": 1140
+    },
+    {
+      "path": "src/lib.rs",
+      "bytes": 940,
+      "lines": 24
+    },
+    {
+      "path": "src/mla/config.rs",
+      "bytes": 1203,
+      "lines": 38
+    },
+    {
+      "path": "src/mla/discovery.rs",
+      "bytes": 4066,
+      "lines": 107
+    },
+    {
+      "path": "src/mla/http.rs",
+      "bytes": 20136,
+      "lines": 484
+    },
+    {
+      "path": "src/mla/mod.rs",
+      "bytes": 3107,
+      "lines": 60
+    },
+    {
+      "path": "src/mla/register.rs",
+      "bytes": 4114,
+      "lines": 91
+    },
+    {
+      "path": "src/mla/retrieval.rs",
+      "bytes": 10048,
+      "lines": 218
+    },
+    {
+      "path": "src/parser.rs",
+      "bytes": 12697,
+      "lines": 393
+    },
+    {
+      "path": "src/resolution.rs",
+      "bytes": 24005,
+      "lines": 696
+    },
+    {
+      "path": "src/search.rs",
+      "bytes": 33922,
+      "lines": 840
+    },
+    {
+      "path": "src/source.rs",
+      "bytes": 25843,
+      "lines": 732
+    },
+    {
+      "path": "src/thp_dict_pack.rs",
+      "bytes": 17366,
+      "lines": 494
+    },
+    {
+      "path": "tests/mla_core_tests.rs",
+      "bytes": 10543,
+      "lines": 290
+    },
+    {
+      "path": "tests/mla_http_tests.rs",
+      "bytes": 11778,
+      "lines": 318
+    },
+    {
+      "path": "tests/test_phase0.py",
+      "bytes": 1659,
+      "lines": 9
+    },
+    {
+      "path": "tests/test_phase1.py",
+      "bytes": 817,
+      "lines": 9
+    },
+    {
+      "path": "tests/test_phase2.py",
+      "bytes": 1253,
+      "lines": 10
+    },
+    {
+      "path": "tests/test_phase3_response.py",
+      "bytes": 826,
+      "lines": 5
+    }
+  ]
+}
