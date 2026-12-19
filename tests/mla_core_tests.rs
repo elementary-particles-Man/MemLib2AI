@@ -1,4 +1,4 @@
-use memlib2ai_core::mla::config::{load, save, PiaConfig};
+use memlib2ai_core::mla::config::{load, save, MlaConfig};
 use memlib2ai_core::mla::{dispatch_tool, tool_definitions, AuthContext, PermissionClass};
 use memlib2ai_core::source::SourceStore;
 use serde_json::json;
@@ -16,7 +16,7 @@ fn fix01_config_version_and_different_roots() {
     let dir_b = temp_dir("root_b");
     let cfg_path = dir_a.join("mla-config.json");
 
-    let mut cfg = PiaConfig::default();
+    let mut cfg = MlaConfig::default();
     assert_eq!(cfg.config_version, 1);
     cfg.root = dir_a.clone();
     save(&cfg_path, &cfg).unwrap();
@@ -84,7 +84,7 @@ fn fix02_and_fix04_retrieval_and_auth_checks() {
     assert_eq!(ver_ng["verified"], false);
 
     // tool_definitions count
-    assert_eq!(tool_definitions().len(), 13);
+    assert_eq!(tool_definitions().len(), 11);
 
     let _ = std::fs::remove_dir_all(&root);
 }
