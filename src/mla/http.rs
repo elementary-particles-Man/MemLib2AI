@@ -64,9 +64,48 @@ fn send_response(stream: &mut TcpStream, status: &str, body: &str) -> std::io::R
 
 #[derive(Default)]
 struct OAuthState {
+    path: Option<std::path::PathBuf>,
     clients: std::sync::Mutex<std::collections::HashMap<String, Vec<String>>>,
     codes: std::sync::Mutex<std::collections::HashMap<String, (String, String)>>,
     tokens: std::sync::Mutex<std::collections::HashSet<String>>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Default)]
+struct OAuthSnapshot {
+    clients: std::collections::HashMap<String, Vec<String>>,
+    tokens: std::collections::HashSet<String>,
+}
+
+impl OAuthState {
+    fn load(store_root: &std::path::Path) -> Self {
+        let path = store_root.join(".mla-oauth-state.json");
+        let snap: OAuthSnapshot = std::fs::read_to_string(&path)
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default();
+        Self {
+            path: Some(path),
+            clients: std::sync::Mutex::new(snap.clients),
+            codes: std::sync::Mutex::new(std::collections::HashMap::new()),
+            tokens: std::sync::Mutex::new(snap.tokens),
+        }
+    }
+
+    fn persist(&self) {
+        let Some(ref path) = self.path else { return };
+        let clients = self.clients.lock().map(|c| c.clone()).unwrap_or_default();
+        let tokens = self.tokens.lock().map(|t| t.clone()).unwrap_or_default();
+        let Ok(data) = serde_json::to_string(&OAuthSnapshot { clients, tokens }) else { return };
+        let tmp = path.with_extension("json.tmp");
+        if std::fs::write(&tmp, data).is_ok() {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+            }
+            let _ = std::fs::rename(&tmp, path);
+        }
+    }
 }
 
 fn gen_id(prefix: &str) -> String {
@@ -208,6 +247,7 @@ fn handle_client(
         if let Ok(mut clients) = oauth.clients.lock() {
             clients.insert(client_id.clone(), redirect_uris.clone());
         }
+        oauth.persist();
         let resp = json!({
             "client_id": client_id,
             "client_name": req.get("client_name").cloned().unwrap_or_else(|| json!("MLA Remote MCP Client")),
@@ -282,6 +322,7 @@ fn handle_client(
         if let Ok(mut toks) = oauth.tokens.lock() {
             toks.insert(token.clone());
         }
+        oauth.persist();
         let resp = json!({
             "access_token": token,
             "token_type": "Bearer",
@@ -414,7 +455,7 @@ pub fn serve_http_with_config(
     use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
     let listener = TcpListener::bind(bind_addr)?;
     let active = Arc::new(AtomicUsize::new(0));
-    let oauth = Arc::new(OAuthState::default());
+    let oauth = Arc::new(OAuthState::load(&store_root));
     let max_conns = cfg.max_concurrent_conns.max(1);
     let max_req = cfg.max_request_bytes;
     let timeout_secs = cfg.timeout_secs;

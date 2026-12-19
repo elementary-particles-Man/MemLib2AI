@@ -291,5 +291,28 @@ fn http_mcp_and_oauth_full_flow() {
     let body: serde_json::Value = serde_json::from_str(&body_of(&resp)).unwrap();
     assert_eq!(body["error"], "invalid_grant");
 
+    // Persistence across server restart: new server instance on same root accepts existing token & client_id
+    let port2 = free_port();
+    start_server(port2, dir.clone());
+    let resp = request(
+        port2,
+        "POST",
+        "/mcp",
+        Some(&json!({"jsonrpc":"2.0","id":6,"method":"tools/list"}).to_string()),
+        Some(&access_token),
+    );
+    assert!(resp.contains("200 OK"));
+    let body: serde_json::Value = serde_json::from_str(&body_of(&resp)).unwrap();
+    assert_eq!(body["result"]["tools"].as_array().unwrap().len(), 11);
+
+    let resp = request(
+        port2,
+        "GET",
+        &format!("/oauth/authorize?client_id={}&redirect_uri=http://127.0.0.1/cb&state=s2", client_id),
+        None,
+        None,
+    );
+    assert!(resp.contains("302 Found"));
+
     let _ = std::fs::remove_dir_all(&dir);
 }
