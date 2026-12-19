@@ -64,21 +64,55 @@ fn send_response(stream: &mut TcpStream, status: &str, body: &str) -> std::io::R
 
 #[derive(Default)]
 struct OAuthState {
-    codes: std::sync::Mutex<std::collections::HashMap<String, String>>,
+    clients: std::sync::Mutex<std::collections::HashMap<String, Vec<String>>>,
+    codes: std::sync::Mutex<std::collections::HashMap<String, (String, String)>>,
     tokens: std::sync::Mutex<std::collections::HashSet<String>>,
 }
 
 fn gen_id(prefix: &str) -> String {
     use sha2::{Digest, Sha256};
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let mut h = Sha256::new();
-    h.update(prefix.as_bytes());
-    h.update(now.to_le_bytes());
-    let hex: String = h.finalize().iter().take(16).map(|b| format!("{:02x}", b)).collect();
+    let mut rnd = [0u8; 32];
+    let got_os_rand = std::fs::File::open("/dev/urandom")
+        .and_then(|mut f| f.read_exact(&mut rnd))
+        .is_ok();
+    let hex: String = if got_os_rand {
+        rnd.iter().take(16).map(|b| format!("{:02x}", b)).collect()
+    } else {
+        static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let mut h = Sha256::new();
+        h.update(prefix.as_bytes());
+        h.update(now.to_le_bytes());
+        h.update(seq.to_le_bytes());
+        h.update(std::process::id().to_le_bytes());
+        h.finalize().iter().take(16).map(|b| format!("{:02x}", b)).collect()
+    };
     format!("{}_{}", prefix, hex)
+}
+
+fn constant_time_eq(a: &str, b: &str) -> bool {
+    let ab = a.as_bytes();
+    let bb = b.as_bytes();
+    if ab.len() != bb.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (&x, &y) in ab.iter().zip(bb.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
+struct ActiveConnGuard(std::sync::Arc<std::sync::atomic::AtomicUsize>);
+
+impl Drop for ActiveConnGuard {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    }
 }
 
 fn parse_query_param(query: &str, key: &str) -> Option<String> {
@@ -156,11 +190,28 @@ fn handle_client(
 
     if method == "POST" && path == "/oauth/register" {
         let req: Value = serde_json::from_slice(&body_bytes).unwrap_or_else(|_| json!({}));
+        let redirect_uris: Vec<String> = req
+            .get("redirect_uris")
+            .and_then(|v| v.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|u| u.as_str().map(|s| s.to_string()))
+                    .filter(|s| !s.is_empty())
+                    .collect()
+            })
+            .unwrap_or_default();
+        if redirect_uris.is_empty() {
+            let _ = send_response(&mut stream, "HTTP/1.1 400 Bad Request", r#"{"error":"invalid_redirect_uri"}"#);
+            return;
+        }
         let client_id = gen_id("mla_client");
+        if let Ok(mut clients) = oauth.clients.lock() {
+            clients.insert(client_id.clone(), redirect_uris.clone());
+        }
         let resp = json!({
             "client_id": client_id,
             "client_name": req.get("client_name").cloned().unwrap_or_else(|| json!("MLA Remote MCP Client")),
-            "redirect_uris": req.get("redirect_uris").cloned().unwrap_or_else(|| json!([])),
+            "redirect_uris": redirect_uris,
             "token_endpoint_auth_method": "none"
         });
         let _ = send_response(&mut stream, "HTTP/1.1 201 Created", &resp.to_string());
@@ -168,15 +219,26 @@ fn handle_client(
     }
 
     if method == "GET" && path == "/oauth/authorize" {
+        let client_id = parse_query_param(query, "client_id").unwrap_or_default();
         let redirect_uri = parse_query_param(query, "redirect_uri").unwrap_or_default();
         let state = parse_query_param(query, "state").unwrap_or_default();
-        if redirect_uri.is_empty() {
+        if client_id.is_empty() || redirect_uri.is_empty() {
             let _ = send_response(&mut stream, "HTTP/1.1 400 Bad Request", r#"{"error":"invalid_request"}"#);
+            return;
+        }
+        let allowed = oauth
+            .clients
+            .lock()
+            .ok()
+            .and_then(|clients| clients.get(&client_id).map(|uris| uris.iter().any(|u| u == &redirect_uri)))
+            .unwrap_or(false);
+        if !allowed {
+            let _ = send_response(&mut stream, "HTTP/1.1 400 Bad Request", r#"{"error":"invalid_client"}"#);
             return;
         }
         let code = gen_id("mla_code");
         if let Ok(mut codes) = oauth.codes.lock() {
-            codes.insert(code.clone(), redirect_uri.clone());
+            codes.insert(code.clone(), (client_id, redirect_uri.clone()));
         }
         let sep = if redirect_uri.contains('?') { "&" } else { "?" };
         let loc = if state.is_empty() {
@@ -191,12 +253,27 @@ fn handle_client(
 
     if method == "POST" && path == "/oauth/token" {
         let body_str = String::from_utf8_lossy(&body_bytes);
-        let code = if let Ok(v) = serde_json::from_slice::<Value>(&body_bytes) {
-            v.get("code").and_then(|c| c.as_str()).unwrap_or("").to_string()
+        let (code, req_client_id, req_redirect_uri) = if let Ok(v) = serde_json::from_slice::<Value>(&body_bytes) {
+            (
+                v.get("code").and_then(|c| c.as_str()).unwrap_or("").to_string(),
+                v.get("client_id").and_then(|c| c.as_str()).map(|s| s.to_string()),
+                v.get("redirect_uri").and_then(|c| c.as_str()).map(|s| s.to_string()),
+            )
         } else {
-            parse_query_param(&body_str, "code").unwrap_or_default()
+            (
+                parse_query_param(&body_str, "code").unwrap_or_default(),
+                parse_query_param(&body_str, "client_id"),
+                parse_query_param(&body_str, "redirect_uri"),
+            )
         };
-        let valid = oauth.codes.lock().map(|mut c| c.remove(&code).is_some()).unwrap_or(false);
+        let entry = oauth.codes.lock().ok().and_then(|mut c| c.remove(&code));
+        let valid = match entry {
+            Some((cid, ruri)) => {
+                req_client_id.as_deref().map(|c| c == cid).unwrap_or(true)
+                    && req_redirect_uri.as_deref().map(|r| r == ruri).unwrap_or(true)
+            }
+            None => false,
+        };
         if !valid {
             let _ = send_response(&mut stream, "HTTP/1.1 400 Bad Request", r#"{"error":"invalid_grant"}"#);
             return;
@@ -215,7 +292,7 @@ fn handle_client(
     }
 
     let token_ok = match auth_header.as_deref().and_then(|h| h.strip_prefix("Bearer ")) {
-        Some(t) => t == bearer_token || oauth.tokens.lock().map(|toks| toks.contains(t)).unwrap_or(false),
+        Some(t) => constant_time_eq(t, &bearer_token) || oauth.tokens.lock().map(|toks| toks.contains(t)).unwrap_or(false),
         None => false,
     };
 
@@ -249,7 +326,12 @@ fn handle_client(
 
         match method_name {
             "initialize" => {
-                let resp = json!({"jsonrpc":"2.0","id":req_id,"result":{"resultType":"complete","protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"MLA","version":super::MLA_API_VERSION}}});
+                let requested = params.get("protocolVersion").and_then(|v| v.as_str());
+                let protocol_version = match requested {
+                    Some("2025-11-25") => "2025-11-25",
+                    _ => "2026-07-28",
+                };
+                let resp = json!({"jsonrpc":"2.0","id":req_id,"result":{"resultType":"complete","protocolVersion":protocol_version,"capabilities":{"tools":{}},"serverInfo":{"name":"MLA","version":super::MLA_API_VERSION}}});
                 let _ = send_response(&mut stream, "HTTP/1.1 200 OK", &resp.to_string());
             }
             "ping" => {
@@ -284,28 +366,36 @@ fn handle_client(
     }
 }
 
-fn openapi_path(path: &str) -> serde_json::Value {
+fn openapi_path(path: &str, description: &str, schema: serde_json::Value) -> serde_json::Value {
     json!({
         "post": {
             "operationId": path.trim_start_matches('/'),
-            "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": true}}}},
+            "summary": description,
+            "security": [{"bearerAuth": []}],
+            "requestBody": {"required": true, "content": {"application/json": {"schema": schema}}},
             "responses": {"200": {"description": "MLA response"}}
         }
     })
 }
 
 fn openapi_document(origin: &str) -> serde_json::Value {
+    let mut paths = serde_json::Map::new();
+    for def in super::tool_definitions() {
+        if let Some(name) = def.get("name").and_then(|v| v.as_str()) {
+            let short = name.strip_prefix("mla_").unwrap_or(name);
+            let desc = def.get("description").and_then(|v| v.as_str()).unwrap_or("");
+            let schema = def
+                .get("inputSchema")
+                .cloned()
+                .unwrap_or_else(|| json!({"type": "object", "additionalProperties": true}));
+            paths.insert(format!("/mla/{}", short), openapi_path(short, desc, schema));
+        }
+    }
     json!({
         "openapi": "3.1.0",
         "info": {"title": "MLA Memory API", "version": super::MLA_API_VERSION},
         "servers": [{"url": origin}],
-        "paths": {
-            "/mla/register": openapi_path("register"),
-            "/mla/search": openapi_path("search"),
-            "/mla/list_sources": openapi_path("list_sources"),
-            "/mla/children": openapi_path("children"),
-            "/mla/read": openapi_path("read")
-        },
+        "paths": paths,
         "components": {"securitySchemes": {"bearerAuth": {"type": "http", "scheme": "bearer"}}}
     })
 }
@@ -342,8 +432,8 @@ pub fn serve_http_with_config(
                 let ac = auth.clone();
                 let oa = Arc::clone(&oauth);
                 std::thread::spawn(move || {
+                    let _guard = ActiveConnGuard(active_c);
                     handle_client(stream, sr, bt, ac, max_req, timeout_secs, oa);
-                    active_c.fetch_sub(1, Ordering::SeqCst);
                 });
             }
             Err(_) => continue,

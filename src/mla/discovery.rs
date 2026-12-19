@@ -65,6 +65,7 @@ pub fn dispatch(
         "mla_list_sources" => {
             require(auth, PermissionClass::Read)?;
             let mut records = store.list_records()?;
+            records.retain(|r| auth.allows_scope(&r.source_sha256));
             records.sort_by(|a, b| a.source_sha256.cmp(&b.source_sha256));
             Ok(serde_json::to_value(records)?)
         }
@@ -73,8 +74,9 @@ pub fn dispatch(
             let query = args.get("query").and_then(|v| v.as_str()).ok_or_else(|| MlaError::invalid("query is required"))?;
             let mut records = store.list_records()?;
             records.retain(|r| {
-                r.source_sha256.contains(query) ||
-                    r.relative_path.as_deref().unwrap_or("").contains(query)
+                auth.allows_scope(&r.source_sha256) &&
+                    (r.source_sha256.contains(query) ||
+                        r.relative_path.as_deref().unwrap_or("").contains(query))
             });
             records.sort_by(|a, b| a.source_sha256.cmp(&b.source_sha256));
             Ok(serde_json::to_value(records)?)
@@ -82,6 +84,9 @@ pub fn dispatch(
         "mla_inspect" => {
             require(auth, PermissionClass::Read)?;
             let sha = args.get("source_sha256").and_then(|v| v.as_str()).ok_or_else(|| MlaError::invalid("source_sha256 is required"))?;
+            if !auth.allows_scope(sha) {
+                return Err(MlaError::forbidden("source outside allowed scope"));
+            }
             let mut records = store.list_records()?;
             records.retain(|r| r.source_sha256 == sha);
             if records.is_empty() {

@@ -8,7 +8,8 @@ pub fn tool_definitions() -> Vec<serde_json::Value> {
         "inputSchema": {
             "type": "object",
             "properties": {
-                "path": { "type": "string" },
+                "path": { "type": "string", "description": "Canonical source filename/path (used to determine extension)." },
+                "source_name": { "type": "string", "description": "Deprecated compatibility alias for path. If both path and source_name are provided, they must match; differing values return INVALID_INPUT." },
                 "content_utf8": { "type": "string" },
                 "content_base64": { "type": "string" },
                 "expected_sha256": { "type": "string" }
@@ -22,7 +23,18 @@ pub fn dispatch(store: &SourceStore, auth: &AuthContext, name: &str, args: serde
     if name != "mla_register" { return Err(MlaError::not_found("unknown tool")); }
     if !auth.has_permission(PermissionClass::Register) { return Err(MlaError::forbidden("register permission required")); }
 
-    let path = args.get("source_name").and_then(|v| v.as_str()).unwrap_or("inline.txt");
+    let arg_path = args.get("path").and_then(|v| v.as_str()).filter(|s| !s.is_empty());
+    let arg_source_name = args.get("source_name").and_then(|v| v.as_str()).filter(|s| !s.is_empty());
+    let canonical_path = match (arg_path, arg_source_name) {
+        (Some(p), Some(s)) if p != s => {
+            return Err(MlaError::invalid("conflicting path and source_name"));
+        }
+        (Some(p), _) => p,
+        (None, Some(s)) => s,
+        (None, None) => {
+            return Err(MlaError::invalid("path is required"));
+        }
+    };
     let bytes: Vec<u8> = if let Some(s) = args.get("content_utf8").and_then(|v| v.as_str()) {
         s.as_bytes().to_vec()
     } else if let Some(s) = args.get("content_base64").and_then(|v| v.as_str()) {
@@ -38,7 +50,7 @@ pub fn dispatch(store: &SourceStore, auth: &AuthContext, name: &str, args: serde
         }
     }
 
-    let ext = std::path::Path::new(path).extension().and_then(|e| e.to_str()).unwrap_or("bin").to_string();
+    let ext = std::path::Path::new(canonical_path).extension().and_then(|e| e.to_str()).unwrap_or("bin").to_string();
     let tmp_dir = store.root().join(".mla-tmp");
     std::fs::create_dir_all(&tmp_dir).map_err(|e| MlaError::internal(e.to_string()))?;
     let tmp_path = tmp_dir.join(format!("reg-{}.{}", actual_sha, ext));

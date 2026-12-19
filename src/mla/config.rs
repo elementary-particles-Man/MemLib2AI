@@ -21,7 +21,7 @@ impl Default for MlaConfig {
             http_bind: "127.0.0.1:18130".into(),
             bearer_token_env: "MLA_HTTP_TOKEN".into(),
             max_request_bytes: 4 * 1024 * 1024,
-            timeout_secs: 604_800,
+            timeout_secs: 60,
             max_concurrent_conns: 64,
         }
     }

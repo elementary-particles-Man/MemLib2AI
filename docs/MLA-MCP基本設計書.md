@@ -59,11 +59,11 @@
 
 ---
 
-## 5. 提供ツール（全13 Tool）
+## 5. 提供ツール（全11 Tool）
 `stdio` / `HTTP` 共通で `memlib2ai_core::mla::tool_definitions()` および `dispatch_tool()` を使用し、両経路で完全一致する。
 
 - **Discovery**: `mla_capabilities`, `mla_status`, `mla_list_sources`, `mla_find_sources`, `mla_inspect`
-- **Retrieval**: `mla_search`（FM-index / `needle_hex` / `cursor` / `limit` / `Receipt`）, `mla_children`, `mla_read`（`R0`-`R3`/`RAW`・bit境界）, `mla_read_many`（`complete`/`partial`）, `mla_verify`（Generation照合）, `mla_children`, `mla_read`
+- **Retrieval**: `mla_search`（FM-index / `needle_hex` / `cursor` / `limit` / `Receipt`）, `mla_children`, `mla_read`（`R0`-`R3`/`RAW`・bit境界）, `mla_read_many`（`complete`/`partial`）, `mla_verify`（Generation照合）
 - **Register**: `mla_register`
 
 ---

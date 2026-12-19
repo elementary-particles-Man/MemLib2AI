@@ -33,7 +33,7 @@ pub fn tool_definitions() -> Vec<serde_json::Value> {
         json!({"name":"mla_children","description":"List children of node","inputSchema":{"type":"object","properties":{"sha":{"type":"string"},"limit":{"type":"integer"}},"required":["sha"]}}),
         json!({"name":"mla_read","description":"Read byte or bit range from source doc","inputSchema":{"type":"object","properties":{"sha":{"type":"string"},"start":{"type":"integer"},"end":{"type":"integer"},"bit_start":{"type":"integer"},"bit_end":{"type":"integer"},"resolution":{"type":"string","enum":["R0","R1","R2","R3","RAW"]}},"required":["sha"]}}),
         json!({"name":"mla_read_many","description":"Read multiple byte ranges with budget","inputSchema":{"type":"object","properties":{"sha":{"type":"string"},"ranges":{"type":"array"},"total_budget_bytes":{"type":"integer"}},"required":["sha","ranges","total_budget_bytes"]}}),
-        json!({"name":"mla_verify","description":"Verify source integrity and generation","inputSchema":{"type":"object","properties":{"sha":{"type":"string"},"expected_generation":{"type":"integer"},"source_generation":{"type":"integer"}},"required":["sha"]}}),
+        json!({"name":"mla_verify","description":"Verify source integrity and generation","inputSchema":{"type":"object","properties":{"sha":{"type":"string"},"expected_generation":{"type":["string","integer"]},"source_generation":{"type":["string","integer"]}},"required":["sha"]}}),
     ]
 }
 

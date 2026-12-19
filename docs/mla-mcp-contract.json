@@ -36,7 +36,7 @@
     {
       "name": "mla_inspect",
       "description": "Inspect source metadata",
-      "inputSchema": { "type": "object", "properties": { "sha": { "type": "string" } }, "required": ["sha"] },
+      "inputSchema": { "type": "object", "properties": { "source_sha256": { "type": "string" } }, "required": ["source_sha256"] },
       "outputSchema": { "type": "object" }
     },
     {
@@ -142,31 +142,6 @@
           "actual_generation": { "type": "string" }
         }
       }
-    },
-    {
-      "name": "mla_children",
-      "description": "List children of node (MLA)",
-      "inputSchema": {
-        "type": "object",
-        "properties": { "sha": { "type": "string" }, "limit": { "type": "integer" } },
-        "required": ["sha"]
-      },
-      "outputSchema": { "type": "array" }
-    },
-    {
-      "name": "mla_read",
-      "description": "Read byte range from source doc (MLA)",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "sha": { "type": "string" },
-          "start": { "type": "integer" },
-          "end": { "type": "integer" },
-          "resolution": { "type": "string" }
-        },
-        "required": ["sha"]
-      },
-      "outputSchema": { "type": "object" }
     },
     {
       "name": "mla_register",
