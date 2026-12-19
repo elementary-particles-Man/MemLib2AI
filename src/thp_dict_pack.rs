@@ -9,7 +9,7 @@
 //! ```
 //!
 //! Profile 0 deliberately carries the raw/id-delta payload.  Small LIVE
-//! deltas therefore do not pay a compression setup cost.  PIG's larger
+//! deltas therefore do not pay a compression setup cost.  MLA's larger
 //! compression artifacts remain a separate profile and are rejected here
 //! until their decoder contract is implemented.
 
@@ -19,7 +19,7 @@ use std::fmt;
 
 pub const THP_DICT_PACK_FORMAT: u64 = 1;
 pub const THP_DICT_PACK_PROFILE_RAW_ID_DELTA: u64 = 0;
-pub const THP_DICT_PACK_PROFILE_PIG_STORAGE: u64 = 1;
+pub const THP_DICT_PACK_PROFILE_MLA_STORAGE: u64 = 1;
 const HEADER_FIELD_COUNT: usize = 11;
 
 #[derive(Clone, Debug, Eq, PartialEq)]

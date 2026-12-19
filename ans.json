@@ -1,12 +1,12 @@
 {
-  "task_id": "COSM-PIA-MCP-API-FIX-001",
+  "task_id": "COSM-MLA-MCP-API-FIX-001",
   "status": "PARTIAL",
-  "actual_local_path": "/mnt/thpdoc/Develop/TUFF-BRG-ECO/PageIndex2GPT",
+  "actual_local_path": "/mnt/thpdoc/Develop/TUFF-BRG-ECO/MemLib2AI",
   "baseline_head": "3dfdcc165a414821cbec9d77d1b72a69793dacc3",
   "actual_head": "bbbb7725ac4ec18f9a457a26ec82be26ae6ac121",
-  "actual_branch": "codex/COSM-PIG-P0-EX-004",
+  "actual_branch": "codex/COSM-MLA-P0-EX-004",
   "previous_result_verification": {
-    "previous_task": "COSM-PIG-P0-EX-004",
+    "previous_task": "COSM-MLA-P0-EX-004",
     "previous_report_ref": "3dfdcc165a414821cbec9d77d1b72a69793dacc3:ans.json",
     "previous_status": "PARTIAL",
     "source_sha256": "01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913",
@@ -28,7 +28,7 @@
   "implemented_changes": {
     "commit": "41822b5",
     "files": [
-      "src/bin/pig.rs",
+      "src/bin/mla.rs",
       "docs/operations.md"
     ],
     "details": [
@@ -76,7 +76,7 @@
         "tool_schema_response": "natural_language_no_tool_call"
       }
     ],
-    "tokenizer": "GGUF tokenizer metadata was loaded by the existing PHOTON chat path; no PIG Token ID cache was created"
+    "tokenizer": "GGUF tokenizer metadata was loaded by the existing PHOTON chat path; no MLA Token ID cache was created"
   },
   "actual_device": {
     "status": "MEASURED",
@@ -101,11 +101,11 @@
     "status": "PASS",
     "transport": "stdio://",
     "mount_result": "real FUSE mount exposed /tools/pig_children and /tools/pig_read",
-    "initialization_fix": "PIG server/discover now includes resultType, ttlMs and cacheScope required by mcpfs rmcp 3.6",
+    "initialization_fix": "MLA server/discover now includes resultType, ttlMs and cacheScope required by mcpfs rmcp 3.6",
     "mount_paths": "temporary /tmp paths only; no mount was left active"
   },
   "pig_cli_contract": {
-    "direct_server": "target/release/pig mcp-server --root GPTMEM_ROOT",
+    "direct_server": "target/release/mla mcp-server --root GPTMEM_ROOT",
     "children_tool": {
       "name": "pig_children",
       "required": [
@@ -151,7 +151,7 @@
       "RAW"
     ],
     "additional_properties": false,
-    "authorization_boundary": "only two read-only tools are exposed; PIG does not execute arbitrary commands"
+    "authorization_boundary": "only two read-only tools are exposed; MLA does not execute arbitrary commands"
   },
   "direct_cli_verification": {
     "status": "PASS",
@@ -253,7 +253,7 @@
     "cache_fingerprint": "NOT_CREATED"
   },
   "missing_technical_requirements": [
-    "PHOTON/HARNESSの既存実行経路に、PIG Tool SchemaをGhostへ提示し、Tool要求を正規JSONとして返す実契約が未接続",
+    "PHOTON/HARNESSの既存実行経路に、MLA Tool SchemaをGhostへ提示し、Tool要求を正規JSONとして返す実契約が未接続",
     "PHOTONの実推論応答からHarness request_toolへ渡す既存adapterが未提供",
     "Inkling2-mini bundleは実体検査でunexpected PHOTON file sizeとなり、代替モデル検証に使用不可",
     "有効なQwen3/Inkling2 bundleへTool schemaを渡しても、実モデル応答はTool-callにならず、モデル固有の接続成立を確認できない",
@@ -269,7 +269,7 @@
     "revision_checked": "251536e6fb79e4aaa3874711796f3c53e9617190",
     "dirty_worktree_preserved": true,
     "no_other_repo_changes": true,
-    "common_core_changes": "none; this WORK only connected PIG information supply"
+    "common_core_changes": "none; this WORK only connected MLA information supply"
   },
   "dependency_provenance": {
     "mcpfs_revision": "48b359f59fb58b7d679594d42dadaa205fd2e62c",
@@ -311,7 +311,7 @@
       "evidence": "13 tests passed"
     },
     {
-      "command": "cargo build --release --bin pig",
+      "command": "cargo build --release --bin mla",
       "status": "PASS"
     },
     {
@@ -324,22 +324,22 @@
       "status": "PASS"
     },
     {
-      "command": "GPTMEM_ROOT=/home/flux/GPTMem python3 PageIndex2GPT/tests/test_phase2.py",
+      "command": "GPTMEM_ROOT=/home/flux/GPTMem python3 MemLib2AI/tests/test_phase2.py",
       "status": "PASS",
       "workdir": "/mnt/thpdoc/Develop/TUFF-BRG-ECO"
     },
     {
-      "command": "python3 PageIndex2GPT/tests/test_phase3_response.py",
+      "command": "python3 MemLib2AI/tests/test_phase3_response.py",
       "status": "PASS",
       "workdir": "/mnt/thpdoc/Develop/TUFF-BRG-ECO"
     },
     {
-      "command": "python3 PageIndex2GPT/tests/test_official_pageindex.py",
+      "command": "python3 MemLib2AI/tests/test_official_memlib2ai.py",
       "status": "NOT_RUN",
       "reason": "ModuleNotFoundError: pageindex"
     },
     {
-      "command": "mcpfs-fusefs mount stdio:// ... -- target/release/pig mcp-server --root /home/flux/GPTMem",
+      "command": "mcpfs-fusefs mount stdio:// ... -- target/release/mla mcp-server --root /home/flux/GPTMem",
       "status": "PASS"
     },
     {
@@ -380,7 +380,7 @@
     {
       "id": "PHOTON_GHOST_TOOL_CONTRACT",
       "status": "BLOCKED_ACCESS",
-      "detail": "既存PHOTON実行経路は推論応答を返すが、PIG Tool Schemaから正規Tool要求を生成してHarnessへ渡す既存契約を確認できない"
+      "detail": "既存PHOTON実行経路は推論応答を返すが、MLA Tool Schemaから正規Tool要求を生成してHarnessへ渡す既存契約を確認できない"
     },
     {
       "id": "PHOTON_MODEL_TOOL_CALL_BEHAVIOR",
@@ -398,7 +398,7 @@
     "command:mcpfs real mount final verification",
     "command:manual Harness Gate pig_read final verification",
     "local-only:/home/flux/GPTMem Source Map and original source; not copied to Git",
-    "local-only:/tmp/pig-ghost-audit-6l3wfd6v/audit.jsonl and related temporary audit evidence"
+    "local-only:/tmp/mla-ghost-audit-6l3wfd6v/audit.jsonl and related temporary audit evidence"
   ],
   "unimplemented": [
     "actual PHOTON Ghost autonomous pig_children/pig_read request",
@@ -416,13 +416,13 @@
     "dfee6fa364a225662ccda6a65838227fd6e11889",
     "b2d7efa35351a751cc79542fdf3bb0f021a3585b"
   ],
-  "publication_status": "LOCAL_COMMITTED_NOT_PUSHED; main and origin/main unchanged; PIG source/model bytes and real conversation content were not added to Git",
+  "publication_status": "LOCAL_COMMITTED_NOT_PUSHED; main and origin/main unchanged; MLA source/model bytes and real conversation content were not added to Git",
   "current_work": {
-    "task_id": "COSM-PIG-P0-OPT-005",
+    "task_id": "COSM-MLA-P0-OPT-005",
     "status": "PARTIAL",
     "baseline_report_commit": "332bfd86d9384f38ac494d57061777d951416262",
     "implementation_commit": "4c43216",
-    "branch": "codex/COSM-PIG-P0-EX-004",
+    "branch": "codex/COSM-MLA-P0-EX-004",
     "source": {
       "sha256": "01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913",
       "raw_bytes": 318248,
@@ -431,7 +431,7 @@
       "source_map_verified": true
     },
     "inherited_previous_report": {
-      "task_id": "COSM-PIG-PH-CONNECT-001",
+      "task_id": "COSM-MLA-PH-CONNECT-001",
       "report_commit": "332bfd86d9384f38ac494d57061777d951416262",
       "status": "PARTIAL",
       "preserved": true,
@@ -442,8 +442,8 @@
         "status": "PASS",
         "new_codec": "raw-bytes+zstd",
         "selection": "旧Stage1 bit frameとraw byte frameを辞書・位置索引・Bloom込みの推定総容量で比較し、小さい方を選択",
-        "new_stage2_format": "pig-stage2-zstd-frames-v2",
-        "old_stage2_format": "pig-stage2-zstd-frames-v1",
+        "new_stage2_format": "mla-stage2-zstd-frames-v2",
+        "old_stage2_format": "mla-stage2-zstd-frames-v1",
         "old_payload_codec_missing": "Stage1として復元"
       },
       "compact_search_index": {
@@ -545,9 +545,9 @@
     },
     "ph_handoff_assets": {
       "status": "AVAILABLE",
-      "build": "cargo build --release --bin pig",
-      "direct_read_contract": "pig read / pig children",
-      "mcp_contract": "existing pig mcp-server read-only tools preserved",
+      "build": "cargo build --release --bin mla",
+      "direct_read_contract": "mla read / mla children",
+      "mcp_contract": "existing mla mcp-server read-only tools preserved",
       "fixture": "private GPTMem source remains local and was not copied to Git",
       "new_ph_adapter": "NOT_IMPLEMENTED; prohibited by this task boundary"
     },
@@ -570,10 +570,10 @@
     "next_safe_action": "承認済みheld-out原本を追加して同一benchmark/experimentを再実行し、Bloom候補削減または別の索引方式を容量込みで比較する"
   },
   "current_work_opt_006": {
-    "task_id": "COSM-PIG-P0-OPT-006",
+    "task_id": "COSM-MLA-P0-OPT-006",
     "status": "PARTIAL",
-    "issued_by": "COSM-PIG ADMIN",
-    "branch": "codex/COSM-PIG-P0-EX-004",
+    "issued_by": "COSM-MLA ADMIN",
+    "branch": "codex/COSM-MLA-P0-EX-004",
     "baseline": {
       "implementation_commit": "4c43216",
       "report_commit": "bef5e8b",
@@ -600,10 +600,10 @@
     "supply_handoff": {
       "status": "MEASURED_STANDALONE",
       "asset": "docs/ph-handoff-006.md",
-      "build": "cargo build --release --bin pig",
+      "build": "cargo build --release --bin mla",
       "asset_sha256": {
         "docs/ph-handoff-006.md": "f5226f0cbbf1c2575e6a26d5cedbc6152eb4cf2433b00f4b7fef9c6f3a60edfd",
-        "target/release/pig": "5438aa37bb89e462874acc7f75148ad25330793cd8c78e3f657d6742cbb5f0ab"
+        "target/release/mla": "5438aa37bb89e462874acc7f75148ad25330793cd8c78e3f657d6742cbb5f0ab"
       },
       "dependencies": [
         "serde",
@@ -645,7 +645,7 @@
         }
       },
       "mcp": {
-        "server": "pageindex2gpt-pig",
+        "server": "mla",
         "tools_preserved": [
           "pig_children",
           "pig_read"
@@ -698,7 +698,7 @@
         "full_restore_verified": true
       },
       "dictionary": {
-        "format": "pig-stage1-reference-v2",
+        "format": "mla-stage1-reference-v2",
         "dictionary_bytes": 2743,
         "dictionary_reference_entries": 26,
         "dictionary_reference_bytes": 1178,
@@ -965,8 +965,8 @@
       "cargo test --all-targets",
       "cargo clippy --all-targets --all-features -- -D warnings",
       "cargo build --release --all-targets",
-      "target/release/pig benchmark --root /home/flux/GPTMem --source-sha 01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913",
-      "target/release/pig experiment --root /home/flux/GPTMem --source-sha 01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913"
+      "target/release/mla benchmark --root /home/flux/GPTMem --source-sha 01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913",
+      "target/release/mla experiment --root /home/flux/GPTMem --source-sha 01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913"
     ],
     "preserved_previous_reports": true,
     "stop_reason": "SCOPE_PARTIAL",
@@ -974,10 +974,10 @@
     "next_safe_action": "承認済み未見実原本の投入後、同一条件のbenchmark/experimentを再実行し、FM永続化のABI承認が得られた場合だけartifact索引を追加する"
   },
   "current_work_opt_007_r1": {
-    "task_id": "COSM-PIG-P0-OPT-007-R1",
+    "task_id": "COSM-MLA-P0-OPT-007-R1",
     "status": "PARTIAL",
-    "issued_by": "COSM-PIG-TECH-ACK-002",
-    "branch": "codex/COSM-PIG-P0-EX-004",
+    "issued_by": "COSM-MLA-TECH-ACK-002",
+    "branch": "codex/COSM-MLA-P0-EX-004",
     "implementation_commit": "6aa48b742e8dd068fd77048fc22fc41f5858fa56",
     "report_commit": "f6579c6dd8d659d90561d978e6b592482f14144c",
     "baseline": {
@@ -1024,7 +1024,7 @@
       },
       "restart_search_cli": {
         "status": "PASS",
-        "command": "pig search --artifact PATH --needle-hex HEX",
+        "command": "mla search --artifact PATH --needle-hex HEX",
         "arbitrary_bit_needle": "--needle-bit-len supported",
         "present_invalid_sidecar": "rejected; no silent fallback or regeneration"
       },
@@ -1290,7 +1290,7 @@
       "handoff_document": "docs/ph-handoff-006.md",
       "abi_proposal": "docs/fm-index-persistence-v1-proposal.md",
       "corpus_manifest": "docs/corpus-manifest-007-r1.json",
-      "build": "cargo build --release --bin pig",
+      "build": "cargo build --release --bin mla",
       "binary_sha256_at_measurement": "c73503aaf17f886cc54fe7f693d39c2bb5b6ecaadc128e351c17af5281ef6ec0",
       "mcp_tools": [
         "pig_children",
@@ -1381,14 +1381,14 @@
     "next_safe_action": "obtain approved C1-C3 and remaining C4/C5 manifests or explicit exclusions, then run the same benchmark and independent search comparison; submit FM-index proposal for formal ABI approval"
   },
   "current_work_rc1_001": {
-    "task_id": "COSM-PIG-P0-RC1-001",
+    "task_id": "COSM-MLA-P0-RC1-001",
     "status": "PARTIAL",
     "authority": [
-      "COSM-PIG-TECH-ACK-002",
-      "COSM-PIG-P0-OPT-007-R1",
+      "COSM-MLA-TECH-ACK-002",
+      "COSM-MLA-P0-OPT-007-R1",
       "ABI_FINALIZATION_AMENDMENT"
     ],
-    "branch": "codex/COSM-PIG-P0-EX-004",
+    "branch": "codex/COSM-MLA-P0-EX-004",
     "baseline": {
       "implementation_commit": "6aa48b742e8dd068fd77048fc22fc41f5858fa56",
       "report_commit": "f6579c6dd8d659d90561d978e6b592482f14144c",
@@ -1440,7 +1440,7 @@
         "forget_race_boundary": "source/tombstone is rechecked immediately before artifact publication; live-root search rejects forgotten generations"
       },
       "forgetting": {
-        "api": "SourceStore::forget_source and pig forget",
+        "api": "SourceStore::forget_source and mla forget",
         "contract": "tombstone first, exact source/normalized/explicit artifact-sidecar removal, re-read/re-register/re-compress refusal",
         "scope": "disposable synthetic fixture only; no existing real source deleted"
       }
@@ -1552,20 +1552,20 @@
       "search_contract": "artifact-only reload validates derived content without original read; --root reload additionally validates live catalog generation and forgetting state"
     },
     "restart_and_recovery_results": {
-      "restart_direct_search": "PASS; pig search reports restart_direct_search=true",
+      "restart_direct_search": "PASS; mla search reports restart_direct_search=true",
       "missing_sidecar": "PASS; old artifact fallback retained",
       "corrupt_truncated_sidecar": "PASS; 3 focused persistence tests plus full suite",
       "publication_recovery": "PASS; stale temp is not overwritten, file and parent directory are synced",
       "artifact_sidecar_mismatch": "PASS; representation/source generation binding rejects cross-generation pairing"
     },
     "forgetting_and_invalidation_results": {
-      "test_scope": "isolated synthetic roots /tmp/cosm-pig-rc1-forget.yFX8kS and /tmp/cosm-pig-rc1-generation.AYGAae; existing /home/flux/GPTMem untouched",
+      "test_scope": "isolated synthetic roots /tmp/cosm-mla-rc1-forget.yFX8kS and /tmp/cosm-mla-rc1-generation.AYGAae; existing /home/flux/GPTMem untouched",
       "forget_tombstone": "PASS; tombstone published before source and normalized removal",
       "after_forget_children": "PASS; separate process exit 2 NOT_HELD",
       "after_forget_read": "PASS; separate process exit 2 NOT_HELD",
       "after_forget_search": "PASS; artifact removed search rejected; retained artifact with --root rejected NOT_HELD",
       "after_forget_restart": "PASS; each CLI invocation was a fresh process and tombstone survived",
-      "after_forget_index_regeneration": "PASS; pig compress refused SourceForgotten",
+      "after_forget_index_regeneration": "PASS; mla compress refused SourceForgotten",
       "index_only_recovery": "REJECTED_BY_DESIGN",
       "source_read_zero_vs_sidecar_cost": "reported separately; FM search original read/expansion/physical frame read are zero, sidecar file load remains required"
     },
@@ -1587,8 +1587,8 @@
       "handoff_document_sha256": "7ace0f5ea74553269d7b6375f0d4c2a437d4616378e51768c9bd2c4aa75c75dd",
       "abi_document": "docs/fm-index-persistence-v1-proposal.md",
       "corpus_manifest": "docs/corpus-manifest-007-r1.json",
-      "release_build_command": "cargo build --release --locked --bin pig",
-      "release_binary": "target/release/pig",
+      "release_build_command": "cargo build --release --locked --bin mla",
+      "release_binary": "target/release/mla",
       "release_binary_sha256": "1d633691b558c0df21cd6d1fbb327f6b062438bdd8fb9c1b306eb9d9a8c52264",
       "mcp_schema": [
         "pig_children",
@@ -1602,7 +1602,7 @@
       "relay": false
     },
     "regression_results": {
-      "cargo_test_all_targets": "PASS 22 library tests; pig binary 0 tests",
+      "cargo_test_all_targets": "PASS 22 library tests; mla binary 0 tests",
       "cargo_fmt_all_check": "PASS",
       "cargo_clippy_all_targets_all_features_d_warnings": "PASS",
       "cargo_build_release_locked": "PASS",
@@ -1656,10 +1656,10 @@
     "next_safe_action": "統括がdocs/fm-index-persistence-v1-proposal.md全文を承認/差戻しする。承認後にのみ正式ABI公開を行い、必要なら大容量C4/C5を別有限benchmarkとして実施する。"
   },
   "current_work_publish_fix_001_r1": {
-    "task_id": "COSM-PIG-PUBLISH-FIX-001-R1",
+    "task_id": "COSM-MLA-PUBLISH-FIX-001-R1",
     "status": "PUBLISHED",
-    "authority": "COSM-PIG ADMIN",
-    "branch": "codex/COSM-PIG-P0-EX-004",
+    "authority": "COSM-MLA ADMIN",
+    "branch": "codex/COSM-MLA-P0-EX-004",
     "implementation_head_before_publication": "fdaa073947584d38d7c50b887b6fccb1252facf8",
     "implementation_scope": {
       "feature": "deterministic THP-DICT-PACK v1 profile-0 CPU scalar reference codec",
@@ -1697,11 +1697,11 @@
       "corpus_manifest_sha256": "fc879dbe947baf341d64a4b9accf3a7211cbe0c07d25851f3fbc6d2365102797"
     },
     "publication": {
-      "pig_remote": "https://github.com/elementary-particles-Man/PageIndex2GPT.git",
-      "pig_branch": "codex/COSM-PIG-P0-EX-004",
+      "pig_remote": "https://github.com/elementary-particles-Man/MemLib2AI.git",
+      "pig_branch": "codex/COSM-MLA-P0-EX-004",
       "status": "PUSHED_AND_REFETCHED",
       "published_commit": "6014974169f0256c9e00983955466cd716548a80",
-      "remote_ref": "refs/heads/codex/COSM-PIG-P0-EX-004",
+      "remote_ref": "refs/heads/codex/COSM-MLA-P0-EX-004",
       "remote_verification": "git fetch + git ls-remote + ancestor check PASS",
       "main_unchanged": true,
       "private_source_or_dictionary_bytes_committed": false
@@ -1728,7 +1728,7 @@
   },
   "rc1_release": {
     "authority": "COSM統括03 ADMIN 正式承認回答書",
-    "acceptance_id": "COSM-PIG-RC1-ACCEPTANCE-001 Rev.1",
+    "acceptance_id": "COSM-MLA-RC1-ACCEPTANCE-001 Rev.1",
     "approved_baseline": {
       "pig_commit": "e311be9f7ca5063ae9b640f01b846d91c2e593f9",
       "parent_commit": "fbde351c3572b6ffda4eaba0bc9b666d158f8f1e",
@@ -1789,17 +1789,17 @@
     "tests": "cargo test --quiet: 25 passed, 0 failed; release build PASS",
     "release_binary_sha256": "335723365541152c5212678615e1e4e7796d9ecde1be91d864bb23176f064f43"
   },
-  "COSM-PIG-RC1-CLOSURE-001": {
+  "COSM-MLA-RC1-CLOSURE-001": {
     "status": "RESTORED",
-    "restored_by": "COSM-PIA-MCP-API-FIX-001 Rev.2",
+    "restored_by": "COSM-MLA-MCP-API-FIX-001 Rev.2",
     "baseline_parent": "c552ac535af1a34974f455b1e41a38da534250f4"
   },
-  "COSM-PIA-WIN-RELEASE-001": {
+  "COSM-MLA-WIN-RELEASE-001": {
     "binary": "pia.exe",
     "signed": false,
     "release_binary_sha256": "b926bcdacbfe4712707432f0d082890b8a6a46010886efb1d7c2a0c4086db087"
   },
-  "COSM-PIA-WIN-SIGN-001": {
+  "COSM-MLA-WIN-SIGN-001": {
     "binary": "pia.exe",
     "signed": true,
     "sha512": "26b63d811e5ab0134dee889c4a07df64a47e4fb439bf27ebb938ffddbaec12a93c8ae326ec43edf5204f655ad3e68b3bfd59646858d973c0777a60a17c02a41a",

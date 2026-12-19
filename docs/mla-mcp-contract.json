@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "PIA MCP Tool Contract",
-  "version": "cosm-pia-mcp-api-v1",
+  "title": "MLA MCP Tool Contract",
+  "version": "mla-mcp-api-v1",
   "commonErrors": [
     { "code": "FORBIDDEN", "message": "権限不足またはスコープ外アクセス" },
     { "code": "NOT_FOUND", "message": "対象原本・リソースが見つからない" },
@@ -10,37 +10,37 @@
   ],
   "tools": [
     {
-      "name": "pia_capabilities",
-      "description": "List supported PIA capabilities",
+      "name": "mla_capabilities",
+      "description": "List supported MLA capabilities",
       "inputSchema": { "type": "object", "properties": {} },
       "outputSchema": { "type": "object", "properties": { "version": { "type": "string" }, "tools": { "type": "array" } } }
     },
     {
-      "name": "pia_status",
-      "description": "Get PIA runtime status",
+      "name": "mla_status",
+      "description": "Get MLA runtime status",
       "inputSchema": { "type": "object", "properties": {} },
       "outputSchema": { "type": "object", "properties": { "status": { "type": "string" }, "source_count": { "type": "integer" } } }
     },
     {
-      "name": "pia_list_sources",
+      "name": "mla_list_sources",
       "description": "List registered sources",
       "inputSchema": { "type": "object", "properties": {} },
       "outputSchema": { "type": "object", "properties": { "sources": { "type": "array" } } }
     },
     {
-      "name": "pia_find_sources",
+      "name": "mla_find_sources",
       "description": "Find sources matching query",
       "inputSchema": { "type": "object", "properties": { "query": { "type": "string" } }, "required": ["query"] },
       "outputSchema": { "type": "object", "properties": { "sources": { "type": "array" } } }
     },
     {
-      "name": "pia_inspect",
+      "name": "mla_inspect",
       "description": "Inspect source metadata",
       "inputSchema": { "type": "object", "properties": { "sha": { "type": "string" } }, "required": ["sha"] },
       "outputSchema": { "type": "object" }
     },
     {
-      "name": "pia_search",
+      "name": "mla_search",
       "description": "Search for needle in source doc",
       "inputSchema": {
         "type": "object",
@@ -66,7 +66,7 @@
       }
     },
     {
-      "name": "pia_children",
+      "name": "mla_children",
       "description": "List children of node",
       "inputSchema": {
         "type": "object",
@@ -76,7 +76,7 @@
       "outputSchema": { "type": "array" }
     },
     {
-      "name": "pia_read",
+      "name": "mla_read",
       "description": "Read byte or bit range from source doc",
       "inputSchema": {
         "type": "object",
@@ -102,7 +102,7 @@
       }
     },
     {
-      "name": "pia_read_many",
+      "name": "mla_read_many",
       "description": "Read multiple byte ranges with budget",
       "inputSchema": {
         "type": "object",
@@ -123,7 +123,7 @@
       }
     },
     {
-      "name": "pia_verify",
+      "name": "mla_verify",
       "description": "Verify source integrity and generation",
       "inputSchema": {
         "type": "object",
@@ -144,8 +144,8 @@
       }
     },
     {
-      "name": "pig_children",
-      "description": "List children of node (PIG)",
+      "name": "mla_children",
+      "description": "List children of node (MLA)",
       "inputSchema": {
         "type": "object",
         "properties": { "sha": { "type": "string" }, "limit": { "type": "integer" } },
@@ -154,8 +154,8 @@
       "outputSchema": { "type": "array" }
     },
     {
-      "name": "pig_read",
-      "description": "Read byte range from source doc (PIG)",
+      "name": "mla_read",
+      "description": "Read byte range from source doc (MLA)",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -169,7 +169,7 @@
       "outputSchema": { "type": "object" }
     },
     {
-      "name": "pia_register",
+      "name": "mla_register",
       "description": "Register a source document",
       "inputSchema": {
         "type": "object",

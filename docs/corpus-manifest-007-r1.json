@@ -1,8 +1,8 @@
 {
-  "manifest": "COSM-PIG-P0-OPT-007-R1",
+  "manifest": "COSM-MLA-P0-OPT-007-R1",
   "privacy": "hashes-and-measurements-only; no source bytes",
   "evaluation_policy": {
-    "dictionary_training": "per-source deterministic training in the current PIG reference path",
+    "dictionary_training": "per-source deterministic training in the current MLA reference path",
     "holdout": "C6 synthetic sources are evaluation-only; C0 is inherited known-source evidence",
     "bit_order": "MSB0 unless stated by Source Identity",
     "sha256": "SHA-256 of stored source bytes"

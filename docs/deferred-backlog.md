@@ -1,10 +1,10 @@
 # 後続工程台帳
 
-## COSM-PIG-RC1-RELEASE-001
+## COSM-MLA-RC1-RELEASE-001
 
 | 項目 | 内容 |
 |---|---|
-| タスクID | COSM-PIG-RC1-RELEASE-001 |
+| タスクID | COSM-MLA-RC1-RELEASE-001 |
 | 基準Commit | `e311be9f7ca5063ae9b640f01b846d91c2e593f9` |
 | ステータス | DEFERRED_APPROVED (RC1承認範囲外・後続工程へ移行) |
 

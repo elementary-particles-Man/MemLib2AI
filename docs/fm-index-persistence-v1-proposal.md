@@ -1,10 +1,10 @@
-# FM-index sidecar persistence ABI (PIG CPU RC1 — APPROVED)
+# FM-index sidecar persistence ABI (MLA CPU RC1 — APPROVED)
 
-Status: **APPROVED** by COSM統括03 ADMIN (`COSM-PIG-RC1-ACCEPTANCE-001 Rev.1` / `COSM-PIG-RC1-RELEASE-001`, baseline `e311be9f7ca5063ae9b640f01b846d91c2e593f9`). The file name is retained for compatibility with the previous handoff; the formal public sidecar format is version `2`. The existing compression JSON artifact ABI is unchanged. `THP-DICT-PACK Profile 0` is preserved as an additional implementation and is excluded from the formal common ABI approval.
+Status: **APPROVED** by COSM統括03 ADMIN (`COSM-MLA-RC1-ACCEPTANCE-001 Rev.1` / `COSM-MLA-RC1-RELEASE-001`, baseline `e311be9f7ca5063ae9b640f01b846d91c2e593f9`). The file name is retained for compatibility with the previous handoff; the formal public sidecar format is version `2`. The existing compression JSON artifact ABI is unchanged. `THP-DICT-PACK Profile 0` is preserved as an additional implementation and is excluded from the formal common ABI approval.
 
 ## 1. Authority and binding
 
-The original source and the existing PIG JSON compression artifact remain authoritative. `PATH.fmidx` is a derived exact-search index and is never an alternative source of truth. The sidecar is accepted only when all of these bindings hold:
+The original source and the existing MLA JSON compression artifact remain authoritative. `PATH.fmidx` is a derived exact-search index and is never an alternative source of truth. The sidecar is accepted only when all of these bindings hold:
 
 | Binding | Publication validation | Reload validation |
 |---|---|---|
@@ -57,7 +57,7 @@ The body fields occur exactly in the following order. `bytes` fields use `u64 le
 
 The index is built over a binary source with one conceptual suffix sentinel. The BWT stores source zero/one symbols in `Msb0` order; the sentinel row is identified separately and is not counted as a source zero. Rank checkpoints are sampled at rows `0, 512, 1024, ...`. Suffix-array samples are retained for suffix offsets `0, 512, 1024, ...`; locate walks LF links and must not exceed the sample stride.
 
-On publication, PIG reconstructs the source bit sequence from BWT/LF, restores the recorded `BitOrder`, checks valid bit length and byte length, and computes SHA-256. On reload, it performs the same derived-content check without opening or expanding the original source. Thus an index with a valid body checksum but a different BWT is rejected. Non-zero BWT padding, inconsistent checkpoint contents, invalid sample order/bounds, zero-count mismatch, or sentinel inconsistency is rejected.
+On publication, MLA reconstructs the source bit sequence from BWT/LF, restores the recorded `BitOrder`, checks valid bit length and byte length, and computes SHA-256. On reload, it performs the same derived-content check without opening or expanding the original source. Thus an index with a valid body checksum but a different BWT is rejected. Non-zero BWT padding, inconsistent checkpoint contents, invalid sample order/bounds, zero-count mismatch, or sentinel inconsistency is rejected.
 
 ## 5. Publication, reload, and atomicity
 
@@ -84,7 +84,7 @@ The forgetting test uses only a disposable synthetic root. Existing real sources
 - Old artifacts without a sidecar retain the existing exact frame-search fallback.
 - Version-1/unknown `.fmidx` files are rejected by the v2 reader; the safe regeneration path is to rebuild the sidecar from the still-authorized source and artifact.
 - The sidecar is never an authoritative replacement for the original.
-- Formal field numbering, public registration, cross-language compatibility, and ABI publication are **APPROVED** by COSM統括03 ADMIN (`COSM-PIG-RC1-ACCEPTANCE-001 Rev.1` / `COSM-PIG-RC1-RELEASE-001`). `THP-DICT-PACK Profile 0` is preserved as an additional implementation and is excluded from the formal common ABI approval.
+- Formal field numbering, public registration, cross-language compatibility, and ABI publication are **APPROVED** by COSM統括03 ADMIN (`COSM-MLA-RC1-ACCEPTANCE-001 Rev.1` / `COSM-MLA-RC1-RELEASE-001`). `THP-DICT-PACK Profile 0` is preserved as an additional implementation and is excluded from the formal common ABI approval.
 
 ## 8. Related implementation: THP-DICT-PACK v1 profile 0
 

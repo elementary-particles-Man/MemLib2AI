@@ -2,7 +2,7 @@
 import argparse, json, os, pathlib, re, sys
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from exporter_parser import parse
-def root(): return pathlib.Path(os.environ.get('GPTMEM_ROOT',pathlib.Path.home()/'GPTMem'))
+def root(): return pathlib.Path(os.environ.get('ML_ROOT',pathlib.Path.home()/'MemoryLibrary'))
 def safe(s): return re.sub(r'[^A-Za-z0-9._-]+','_',s)[:80] or 'unknown'
 def main():
  ap=argparse.ArgumentParser(); ap.add_argument('--all',action='store_true'); ap.parse_args(); r=root(); n=0

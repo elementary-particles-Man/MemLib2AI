@@ -1,4 +1,4 @@
-//! Bounded, deterministic comparison paths for PIG-EX01..EX03 and PIXEL.
+//! Bounded, deterministic comparison paths for MLA-EX01..EX03 and PIXEL.
 //!
 //! These experiments are deliberately separate from the reference persistent
 //! format.  They produce evidence and round-trip checks; they do not select a
@@ -584,7 +584,7 @@ fn ans_metrics(bytes: &[u8]) -> Result<Value, ExperimentError> {
         .collect::<Result<Vec<_>, _>>()
         .map_err(|error| ExperimentError::Invalid(format!("rANS decode: {error:?}")))?;
     let model_bytes = serde_json::to_vec(&json!({
-        "format": "pig-rans-byte-model-v1",
+        "format": "mla-rans-byte-model-v1",
         "counts": counts.to_vec(),
         "additive_smoothing": 0.5_f64
     }))
@@ -910,7 +910,7 @@ pub fn run(
             "dp_sample_bits": sample_bits_len,
             "dp_sample_bound": "bounded reference experiment; exhaustive DP applies to the sample, not the full private source"
         },
-        "pig_ex01": {
+        "mla_ex01": {
             "candidate_enumeration": enumeration,
             "candidate_elapsed_us": candidate_elapsed_us,
             "candidate_count": candidates.len(),
@@ -964,7 +964,7 @@ pub fn run(
             "fst_static_dictionary": fst_metrics(&candidates),
             "succinct_indexes": bitvector_metrics(&dp.tokens, sample_bits_len)
         },
-        "pig_ex02": {
+        "mla_ex02": {
             "dataset": "full existing source plus bounded DP sample",
             "full_source": {
                 "status": "MEASURED",
@@ -993,7 +993,7 @@ pub fn run(
             },
             "held_out": {
                 "status": "NOT_RUN",
-                "reason": "the available GPTMem source is the held private corpus; no separate approved public held-out fixture is configured"
+                "reason": "the available MemoryLibrary source is the held private corpus; no separate approved public held-out fixture is configured"
             },
             "codec_benchmarks": [
                 {"codec": "Raw", "status": "MEASURED", "raw_bytes": bits.byte_len()},
@@ -1013,8 +1013,8 @@ pub fn run(
             "full_restore_verified": current_measurements.full_restore_verified,
             "dictionary_and_index_included": true
         },
-        "pig_ex03": operations,
-        "pig_ex04": {
+        "mla_ex03": operations,
+        "mla_ex04": {
             "photon_actual_location": [
                 "/mnt/thpdoc/Develop/COSM-GPGPU/.scratch/ri-002-photon/photon-core",
                 "/mnt/thpdoc/Develop/COSM-GPGPU/.scratch/ri-002-photon/Temper-1-1.5B-Q8_0.photon",
@@ -1129,11 +1129,11 @@ mod tests {
         let bits = BitBuffer::from_bytes(vec![0xab; 32], 255, BitOrder::Msb0).unwrap();
         let result = run(identity(&bits), &bits, &CompressionConfig::default()).unwrap();
         assert_eq!(
-            result["pig_ex04"]["actual_photon_connection"],
+            result["mla_ex04"]["actual_photon_connection"],
             "NOT_CONNECTED"
         );
         assert_eq!(
-            result["pig_ex02"]["codec_benchmarks"][9]["status"],
+            result["mla_ex02"]["codec_benchmarks"][9]["status"],
             "NOT_RUN"
         );
     }

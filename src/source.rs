@@ -269,7 +269,7 @@ impl SourceStore {
         let normalized_dir = self
             .root
             .join("normalized")
-            .join(format!("pig-rust-{}", &source_sha256[..12]));
+            .join(format!("mla-rust-{}", &source_sha256[..12]));
         fs::create_dir_all(&normalized_dir)?;
         let source_map_path = normalized_dir.join("source-map.json");
         if !source_map_path.exists() {
@@ -413,7 +413,7 @@ impl SourceStore {
         let normalized_dir = self
             .root
             .join("normalized")
-            .join(format!("pig-rust-{}", &expected_sha256[..12]));
+            .join(format!("mla-rust-{}", &expected_sha256[..12]));
         if normalized_dir.exists() {
             let source_map = normalized_dir.join("source-map.json");
             if source_map.is_file() {
@@ -656,21 +656,21 @@ mod tests {
 
     #[test]
     fn streaming_sha_matches_buffer_hash() {
-        let data = b"PageIndex2GPT";
+        let data = b"MemLib2AI";
         assert_eq!(sha256_reader(Cursor::new(data)).unwrap(), sha256_hex(data));
     }
 
     #[test]
     fn registration_is_idempotent_and_creates_source_map() {
         let root = std::env::temp_dir().join(format!(
-            "pageindex2gpt-source-registration-{}",
+            "memlib2ai-source-registration-{}",
             std::process::id()
         ));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).unwrap();
         let input = root.join("fixture.md");
         fs::write(&input, b"# Fixture\n\n## Prompt:\n\nhello\n").unwrap();
-        let store = SourceStore::open(root.join("GPTMem"));
+        let store = SourceStore::open(root.join("MemoryLibrary"));
         let first = store.register_file(&input).unwrap();
         assert!(first.catalog_appended);
         assert!(!first.already_present);
@@ -687,14 +687,14 @@ mod tests {
     #[test]
     fn forgetting_is_tombstoned_and_blocks_recovery_in_disposable_store() {
         let root = std::env::temp_dir().join(format!(
-            "pageindex2gpt-source-forgetting-{}",
+            "memlib2ai-source-forgetting-{}",
             std::process::id()
         ));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).unwrap();
         let input = root.join("fixture.md");
         fs::write(&input, b"# Forget fixture\n\n## Prompt:\n\nsecret\n").unwrap();
-        let store_root = root.join("GPTMem");
+        let store_root = root.join("MemoryLibrary");
         let store = SourceStore::open(&store_root);
         let registration = store.register_file(&input).unwrap();
         let artifact = root.join("fixture.json");

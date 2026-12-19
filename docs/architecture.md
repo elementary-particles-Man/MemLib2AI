@@ -9,4 +9,4 @@ Rust P0-A/P0-B は `SourceIdentity`（完全 SHA-256、byte 長、有効 bit 長
 解像度は保存データを捨てる階層ではありません。R0 は source root、R1 は source-map の構造と原本参照、R2 は message raw range、R3 は message body range、RAW は明示された byte/bit range です。構造がない一般文書は `UNPARSED` として扱い、要約や意味的 Top-K は生成しません。
 
 ## RC1供給境界
-AIは認可済みsourceと取得目的を持ち、PH/HARNESSが権限・予算・応答対応を管理し、PIGが決定論的原本取得を担当する。MCPはpig_children/pig_readのみ。原本登録、圧縮・FM-index検索、所有者忘却は別途認可されたホスト操作。詳細は[AI利用契約](ai-usage.md)と[正式ABI](fm-index-persistence-v1-proposal.md)。
+AIは認可済みsourceと取得目的を持ち、PH/HARNESSが権限・予算・応答対応を管理し、MLAが決定論的原本取得を担当する。MCPはmla_children/mla_readのみ。原本登録、圧縮・FM-index検索、所有者忘却は別途認可されたホスト操作。詳細は[AI利用契約](ai-usage.md)と[正式ABI](fm-index-persistence-v1-proposal.md)。

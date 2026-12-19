@@ -998,9 +998,9 @@ fn stage_one_greedy(
         StageOneResult {
             header: StageOneHeader {
                 format: if dictionary.iter().any(|entry| !entry.references.is_empty()) {
-                    "pig-stage1-reference-v2".to_string()
+                    "mla-stage1-reference-v2".to_string()
                 } else {
-                    "pig-stage1-reference-v1".to_string()
+                    "mla-stage1-reference-v1".to_string()
                 },
                 original_bit_len: bits.bit_len,
                 original_bit_order: bits.order,
@@ -1090,9 +1090,9 @@ fn stage_one_actual_cost_dp(
                     .iter()
                     .any(|entry| !entry.references.is_empty())
                 {
-                    "pig-stage1-reference-v2".to_string()
+                    "mla-stage1-reference-v2".to_string()
                 } else {
-                    "pig-stage1-reference-v1".to_string()
+                    "mla-stage1-reference-v1".to_string()
                 },
                 original_bit_len: bits.bit_len,
                 original_bit_order: bits.order,
@@ -1463,7 +1463,7 @@ impl CompressionStore {
             ),
         )?;
         let store = Self {
-            format: "pig-stage2-zstd-frames-v2".to_string(),
+            format: "mla-stage2-zstd-frames-v2".to_string(),
             source_identity: identity,
             representation_generation,
             header: stage.header,
@@ -1487,14 +1487,14 @@ impl CompressionStore {
     }
 
     fn validate_index(&self) -> Result<(), CompressionError> {
-        if self.header.format != "pig-stage1-reference-v1"
-            && self.header.format != "pig-stage1-reference-v2"
+        if self.header.format != "mla-stage1-reference-v1"
+            && self.header.format != "mla-stage1-reference-v2"
         {
             return Err(CompressionError::Invalid(
                 "unsupported stage1 format".to_string(),
             ));
         }
-        if self.format != "pig-stage2-zstd-frames-v1" && self.format != "pig-stage2-zstd-frames-v2"
+        if self.format != "mla-stage2-zstd-frames-v1" && self.format != "mla-stage2-zstd-frames-v2"
         {
             return Err(CompressionError::Invalid(
                 "unsupported stage2 format".to_string(),
@@ -2271,7 +2271,7 @@ mod tests {
 
         let mut old_json: serde_json::Value =
             serde_json::from_slice(&store.to_json_bytes().unwrap()).unwrap();
-        old_json["format"] = serde_json::Value::String("pig-stage2-zstd-frames-v1".to_string());
+        old_json["format"] = serde_json::Value::String("mla-stage2-zstd-frames-v1".to_string());
         for frame in old_json["frames"].as_array_mut().unwrap() {
             let object = frame.as_object_mut().unwrap();
             object.remove("payload_codec");

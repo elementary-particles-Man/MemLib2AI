@@ -1,12 +1,12 @@
 {
-  "document_id": "COSM-PIG-AI-CONTRACT-001",
+  "document_id": "MLA-AI-CONTRACT-001",
   "status": "RC1_APPROVED_USAGE_CONTRACT",
   "approved_code_baseline": "e311be9f7ca5063ae9b640f01b846d91c2e593f9",
-  "source_of_tool_schema": "src/bin/pig.rs:mcp_tool_schema",
+  "source_of_tool_schema": "src/bin/mla.rs:mcp_tool_schema",
   "transport": {
     "type": "stdio",
     "framing": "one JSON object per line",
-    "command": "pig",
+    "command": "mla",
     "args": [
       "mcp-server",
       "--root",
@@ -27,8 +27,8 @@
   ],
   "tools": [
     {
-      "name": "pig_children",
-      "description": "Read structural children from the registered PIG source map. Read-only.",
+      "name": "mla_children",
+      "description": "Read structural children from the registered MLA source map. Read-only.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -60,8 +60,8 @@
       }
     },
     {
-      "name": "pig_read",
-      "description": "Read an exact PIG resolution or source range. Read-only and receipt-bearing.",
+      "name": "mla_read",
+      "description": "Read an exact MLA resolution or source range. Read-only and receipt-bearing.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -126,7 +126,7 @@
   ],
   "resolution": {
     "R0": "source root metadata, no payload",
-    "R1": "structure JSON, not budget-paginated; prefer pig_children for pagination",
+    "R1": "structure JSON, not budget-paginated; prefer mla_children for pagination",
     "R2": "selected turn marker-inclusive raw range",
     "R3": "selected turn body range",
     "RAW": "explicit original byte or bit range"

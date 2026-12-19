@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 import argparse, hashlib, json, os, pathlib, shutil, subprocess, tempfile, zipfile
-def root(): return pathlib.Path(os.environ.get('GPTMEM_ROOT',pathlib.Path.home()/'GPTMem'))
+def root(): return pathlib.Path(os.environ.get('ML_ROOT',pathlib.Path.home()/'MemoryLibrary'))
 def digest(p):
  h=hashlib.sha256();
  with p.open('rb') as f:
@@ -16,11 +16,11 @@ def main():
   stage=pathlib.Path(tempfile.mkdtemp(prefix='pack-',dir=str(r)))
   try:
    (stage/'raw/original').mkdir(parents=True); (stage/'index').mkdir(); (stage/'integrity').mkdir(); src=pathlib.Path(meta['source_path']); shutil.copy2(src,stage/'raw/original'/src.name); shutil.copy2(sm,stage/'index/source-map.json'); shutil.copy2(d/'conversation.md',stage/'index/conversation.md')
-   page=r/'pageindex'/meta['source_sha256'][:16]
+   page=r/'trees'/meta['source_sha256'][:16]
    if page.exists():
-    (stage/'index/pageindex').mkdir(parents=True)
-    for p in page.glob('*.json'): shutil.copy2(p,stage/'index/pageindex'/p.name)
-   env=json.loads((page/'environment.json').read_text()) if (page/'environment.json').exists() else {}; mapping=json.loads((page/'official-mapping.json').read_text()) if (page/'official-mapping.json').exists() else {}; official=(page/'official-tree.json').exists() and env.get('index_status')=='PASS' and mapping.get('status')=='PASS' and mapping.get('source_sha256')==meta['source_sha256'] and mapping.get('mapped_message_count')==198; status='PASS_OFFICIAL_PAGEINDEX' if official else 'SKIPPED_BLOCKED'; manifest={'pack_id':pid,'scope':'conversation-memory','source_ids':[meta['source_sha256']],'index_status':status,'pageindex_version':env.get('sdk_version') if official else ('local-structural-tree-v1' if page.exists() else None),'adapter_version':'exporter-parser-v1','search_status':'literal_cli_available','index_verification':{'official_tree_sha256':env.get('output_tree_sha256'),'official_mapping_status':mapping.get('status'),'mapped_message_count':mapping.get('mapped_message_count'),'unmapped_official_node_count':mapping.get('unmapped_official_node_count')},'archive_format':a.format}; (stage/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
+    (stage/'index/trees').mkdir(parents=True)
+    for p in page.glob('*.json'): shutil.copy2(p,stage/'index/trees'/p.name)
+   env=json.loads((page/'environment.json').read_text()) if (page/'environment.json').exists() else {}; mapping=json.loads((page/'mapping.json').read_text()) if (page/'mapping.json').exists() else {}; official=(page/'tree.json').exists() and env.get('index_status')=='PASS' and mapping.get('status')=='PASS' and mapping.get('source_sha256')==meta['source_sha256'] and mapping.get('mapped_message_count')==198; status='LOCAL_STRUCTURAL_ONLY'; manifest={'pack_id':pid,'scope':'conversation-memory','source_ids':[meta['source_sha256']],'index_status':status,'tree_schema_version':'local-structural-tree-v1','adapter_version':'exporter-parser-v1','search_status':'literal_cli_available','index_verification':{'official_tree_sha256':env.get('output_tree_sha256'),'official_mapping_status':mapping.get('status'),'mapped_message_count':mapping.get('mapped_message_count'),'unmapped_official_node_count':mapping.get('unmapped_official_node_count')},'archive_format':a.format}; (stage/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
    sums=[]
    for p in sorted(x for x in stage.rglob('*') if x.is_file()): sums.append(f'{digest(p)}  {p.relative_to(stage).as_posix()}')
    (stage/'integrity/SHA256SUMS').write_text('\n'.join(sums)+'\n'); archive=r/'packs'/(pid+('.zip' if a.format=='zip' else '.tar.zst')); archive.parent.mkdir(exist_ok=True)

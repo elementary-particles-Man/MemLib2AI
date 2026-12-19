@@ -4,7 +4,7 @@ use std::io::Cursor;
 
 const RANK_CHECKPOINT_STRIDE: usize = 512;
 const SAMPLE_STRIDE: usize = 512;
-const PERSISTED_MAGIC: &[u8; 8] = b"PIGFMIDX";
+const PERSISTED_MAGIC: &[u8; 8] = b"MLAFMIDX";
 const PERSISTED_VERSION: u32 = 2;
 const PERSISTED_BUILD_CONDITIONS: &str =
     "fm-index-binary-doubling-v1;rank-checkpoint-stride=512;sample-stride=512";

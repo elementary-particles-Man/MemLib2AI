@@ -1,14 +1,14 @@
-# COSM-PIG RC1 正式承認記録
+# COSM-MLA RC1 正式承認記録
 
 ## 文書情報
-- **文書ID**: COSM-PIG-RC1-ACCEPTANCE-001 Rev.1 / COSM-PIG-RC1-RELEASE-001
-- **発行元**: COSM-PIG ADMIN
+- **文書ID**: COSM-MLA-RC1-ACCEPTANCE-001 Rev.1 / COSM-MLA-RC1-RELEASE-001
+- **発行元**: COSM-MLA ADMIN
 - **承認元**: COSM統括03 ADMIN
 
 ## 承認基準Commit
 | リポジトリ | Commit Hash | 備考 |
 |---|---|---|
-| PIG | `e311be9f7ca5063ae9b640f01b846d91c2e593f9` | 不変保全 |
+| MLA | `e311be9f7ca5063ae9b640f01b846d91c2e593f9` | 不変保全 |
 | 親Repository (COSM-BRG-ECO) | `fbde351c3572b6ffda4eaba0bc9b666d158f8f1e` | - |
 
 ## 承認事項

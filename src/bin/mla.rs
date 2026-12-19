@@ -1,7 +1,7 @@
-use pageindex2gpt_core::compression::{measure, CompressionConfig, CompressionStore};
-use pageindex2gpt_core::resolution::{MemoryStore, ReadRequest, Resolution};
-use pageindex2gpt_core::source::{sha256_hex, ByteRange, SourceStore};
-use pageindex2gpt_core::{BitBuffer, BitOrder, BitRange};
+use memlib2ai_core::compression::{measure, CompressionConfig, CompressionStore};
+use memlib2ai_core::resolution::{MemoryStore, ReadRequest, Resolution};
+use memlib2ai_core::source::{sha256_hex, ByteRange, SourceStore};
+use memlib2ai_core::{BitBuffer, BitOrder, BitRange};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -53,13 +53,13 @@ impl Cli {
 }
 
 fn usage() -> String {
-    "usage: pig <register|inspect|children|read|forget|compress|search|benchmark|experiment> [--source-sha SHA] [--root GPTMEM_ROOT]\n\
+    "usage: mla <register|inspect|children|read|forget|compress|search|benchmark|experiment> [--source-sha SHA] [--root ML_ROOT]\n\
 register: --input PATH; copy one immutable source and create catalog/source-map entries\n\
 inspect: verify source identity, Source Map shape and one-pass parser anchors\n\
 children: list structural children; --node-id selects a parent\n\
 read: --resolution R0|R1|R2|R3|RAW; R2/R3 use --ordinal or --node-id; RAW needs --byte-start/--byte-end or --bit-start/--bit-end\n\
 forget: tombstone one source and remove only its exact source, normalized view, and optional --artifact/--search-index files\n\
-mcp-server: read-only JSON-RPC stdio server exposing pig_children and pig_read\n\
+mcp-server: read-only JSON-RPC stdio server exposing mla_children and mla_read\n\
 compress: build reference artifact; --artifact PATH, --frame-token-limit N, and --frame-byte-limit N are optional\n\
 search: restart-safe exact bit search; --artifact PATH --needle-hex HEX [--needle-bit-len N]\n\
 benchmark: compare raw zstd, fixed-byte-ID zstd, stage1 and stage1+zstd with range I/O; --timing-repetitions N is optional\n\
@@ -69,9 +69,9 @@ experiment: run bounded EX01/EX02/EX03/PIXEL Rust comparison paths; outputs meas
 fn root(cli: &Cli) -> PathBuf {
     cli.value("root")
         .map(PathBuf::from)
-        .or_else(|| env::var_os("GPTMEM_ROOT").map(PathBuf::from))
-        .or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join("GPTMem")))
-        .unwrap_or_else(|| PathBuf::from("GPTMem"))
+        .or_else(|| env::var_os("ML_ROOT").map(PathBuf::from))
+        .or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join("MemoryLibrary")))
+        .unwrap_or_else(|| PathBuf::from("MemoryLibrary"))
 }
 
 fn resolution(value: &str) -> Result<Resolution, String> {
@@ -201,7 +201,7 @@ fn inspect(cli: &Cli) -> Result<(), String> {
         .map_err(|error| error.to_string())?;
     let output = serde_json::json!({
         "status": if verification.verified { "PASS" } else { "FAIL" },
-        "implementation": pageindex2gpt_core::IMPLEMENTATION_VERSION,
+        "implementation": memlib2ai_core::IMPLEMENTATION_VERSION,
         "source": {
             "sha256": identity.sha256,
             "byte_len": identity.byte_len,
@@ -269,7 +269,7 @@ fn read_value(cli: &Cli) -> Result<Value, String> {
 
 fn read_all_bits(
     cli: &Cli,
-) -> Result<(String, BitBuffer, pageindex2gpt_core::SourceIdentity), String> {
+) -> Result<(String, BitBuffer, memlib2ai_core::SourceIdentity), String> {
     let hash = source_sha(cli)?.to_string();
     let store = MemoryStore::open(root(cli));
     let source = store.source(&hash).map_err(|error| error.to_string())?;
@@ -286,8 +286,8 @@ fn mcp_tool_schema() -> Value {
     json!({
         "tools": [
             {
-                "name": "pig_children",
-                "description": "Read structural children from the registered PIG source map. Read-only.",
+                "name": "mla_children",
+                "description": "Read structural children from the registered MLA source map. Read-only.",
                 "inputSchema": {
                     "type": "object",
                     "additionalProperties": false,
@@ -302,8 +302,8 @@ fn mcp_tool_schema() -> Value {
                 "annotations": {"readOnlyHint": true}
             },
             {
-                "name": "pig_read",
-                "description": "Read an exact PIG resolution or source range. Read-only and receipt-bearing.",
+                "name": "mla_read",
+                "description": "Read an exact MLA resolution or source range. Read-only and receipt-bearing.",
                 "inputSchema": {
                     "type": "object",
                     "additionalProperties": false,
@@ -414,7 +414,7 @@ fn mcp_receipt(cli: &Cli, tool_name: &str, result: &Value) -> Value {
 
 fn mcp_call_tool(root_path: &Path, name: &str, arguments: &Value) -> Result<Value, String> {
     match name {
-        "pig_children" => {
+        "mla_children" => {
             let cli = mcp_cli(root_path, "children", arguments)?;
             let result = children_value(&cli)?;
             let receipt = mcp_receipt(&cli, name, &result);
@@ -422,7 +422,7 @@ fn mcp_call_tool(root_path: &Path, name: &str, arguments: &Value) -> Result<Valu
             result["receipt"] = receipt;
             Ok(result)
         }
-        "pig_read" => {
+        "mla_read" => {
             let cli = mcp_cli(root_path, "read", arguments)?;
             let result = read_value(&cli)?;
             let receipt = mcp_receipt(&cli, name, &result);
@@ -430,7 +430,7 @@ fn mcp_call_tool(root_path: &Path, name: &str, arguments: &Value) -> Result<Valu
             result["receipt"] = receipt;
             Ok(result)
         }
-        _ => Err(format!("unknown PIG tool: {name}")),
+        _ => Err(format!("unknown MLA tool: {name}")),
     }
 }
 
@@ -472,16 +472,16 @@ fn resolve_mcp_root(cli: &Cli) -> Result<PathBuf, String> {
         return Ok(PathBuf::from(r));
     }
     if let Some(p) = cli.values.get("config") {
-        let cfg = pageindex2gpt_core::pia::config::load(Path::new(p))?;
+        let cfg = memlib2ai_core::mla::config::load(Path::new(p))?;
         return Ok(cfg.root);
     }
-    if let Ok(p) = std::env::var("PIA_CONFIG") {
-        let cfg = pageindex2gpt_core::pia::config::load(Path::new(&p))?;
+    if let Ok(p) = std::env::var("MLA_CONFIG") {
+        let cfg = memlib2ai_core::mla::config::load(Path::new(&p))?;
         return Ok(cfg.root);
     }
-    let default_cfg = Path::new("pia-config.json");
+    let default_cfg = Path::new("mla-config.json");
     if default_cfg.exists() {
-        let cfg = pageindex2gpt_core::pia::config::load(default_cfg)?;
+        let cfg = memlib2ai_core::mla::config::load(default_cfg)?;
         return Ok(cfg.root);
     }
     Ok(root(cli))
@@ -490,11 +490,11 @@ fn resolve_mcp_root(cli: &Cli) -> Result<PathBuf, String> {
 fn mcp_server(cli: &Cli) -> Result<(), String> {
     let root_path = resolve_mcp_root(cli)?;
     let store = SourceStore::open(&root_path);
-    let auth = pageindex2gpt_core::pia::AuthContext {
+    let auth = memlib2ai_core::mla::AuthContext {
         subject: "stdio-client".to_string(),
         permissions: vec![
-            pageindex2gpt_core::pia::PermissionClass::Read,
-            pageindex2gpt_core::pia::PermissionClass::Register,
+            memlib2ai_core::mla::PermissionClass::Read,
+            memlib2ai_core::mla::PermissionClass::Register,
         ],
         allowed_scopes: vec!["*".to_string()],
     };
@@ -544,10 +544,10 @@ fn mcp_server(cli: &Cli) -> Result<(), String> {
                     "resultType": "complete",
                     "protocolVersion": "2025-11-25",
                     "capabilities": {"tools": {}},
-                    "serverInfo": {"name": "pageindex2gpt-pig", "version": pageindex2gpt_core::IMPLEMENTATION_VERSION}
+                    "serverInfo": {"name": "memlib2ai-mla", "version": memlib2ai_core::IMPLEMENTATION_VERSION}
                 }),
             ),
-            "tools/list" => mcp_response(id, json!({ "resultType": "complete", "tools": pageindex2gpt_core::pia::tool_definitions() })),
+            "tools/list" => mcp_response(id, json!({ "resultType": "complete", "tools": memlib2ai_core::mla::tool_definitions() })),
             "tools/call" => {
                 let params = request.get("params").cloned().unwrap_or_else(|| json!({}));
                 let name = params.get("name").and_then(Value::as_str);
@@ -556,7 +556,7 @@ fn mcp_server(cli: &Cli) -> Result<(), String> {
                     .cloned()
                     .unwrap_or_else(|| json!({}));
                 match name {
-                    Some(name) => match pageindex2gpt_core::pia::dispatch_tool(&store, &auth, name, arguments) {
+                    Some(name) => match memlib2ai_core::mla::dispatch_tool(&store, &auth, name, arguments) {
                         Ok(result) => {
                             let text = serde_json::to_string_pretty(&result).unwrap_or_else(|_| result.to_string());
                             mcp_response(id, json!({
@@ -781,7 +781,7 @@ fn benchmark(cli: &Cli) -> Result<(), String> {
 fn experiment(cli: &Cli) -> Result<(), String> {
     let (hash, bits, identity) = read_all_bits(cli)?;
     let config = compression_config(cli)?;
-    let report = pageindex2gpt_core::experiments::run(identity, &bits, &config)
+    let report = memlib2ai_core::experiments::run(identity, &bits, &config)
         .map_err(|error| error.to_string())?;
     print_json(&serde_json::json!({
         "status": report.get("status").and_then(serde_json::Value::as_str).unwrap_or("UNKNOWN"),
@@ -799,37 +799,37 @@ fn run(cli: Cli) -> Result<(), String> {
         "forget" => forget(&cli),
         "config-init" => {
             let cfg_path = std::path::PathBuf::from(
-                cli.values.get("config").map(|s| s.as_str()).unwrap_or("pia-config.json"),
+                cli.values.get("config").map(|s| s.as_str()).unwrap_or("mla-config.json"),
             );
-            let mut cfg = pageindex2gpt_core::pia::config::PiaConfig::default();
+            let mut cfg = memlib2ai_core::mla::config::MlaConfig::default();
             if let Some(r) = cli.values.get("root") {
                 cfg.root = std::path::PathBuf::from(r);
             }
-            pageindex2gpt_core::pia::config::save(&cfg_path, &cfg)?;
+            memlib2ai_core::mla::config::save(&cfg_path, &cfg)?;
             println!("{}", serde_json::json!({"config_path": cfg_path, "root": cfg.root, "http_bind": cfg.http_bind}));
             Ok(())
         }
         "mcp-server" => mcp_server(&cli),
         "mcp-http" => {
             let cfg = if let Some(p) = cli.values.get("config") {
-                pageindex2gpt_core::pia::config::load(std::path::Path::new(p))?
-            } else if let Ok(p) = std::env::var("PIA_CONFIG") {
-                pageindex2gpt_core::pia::config::load(std::path::Path::new(&p))?
+                memlib2ai_core::mla::config::load(std::path::Path::new(p))?
+            } else if let Ok(p) = std::env::var("MLA_CONFIG") {
+                memlib2ai_core::mla::config::load(std::path::Path::new(&p))?
             } else {
-                pageindex2gpt_core::pia::config::PiaConfig::default()
+                memlib2ai_core::mla::config::MlaConfig::default()
             };
             let root = cli.values.get("root").map(std::path::PathBuf::from).unwrap_or_else(|| cfg.root.clone());
-            let bind = std::env::var("PIA_HTTP_BIND").unwrap_or_else(|_| cfg.http_bind.clone());
+            let bind = std::env::var("MLA_HTTP_BIND").unwrap_or_else(|_| cfg.http_bind.clone());
             let token = std::env::var(&cfg.bearer_token_env).map_err(|_| format!("missing {} env var", cfg.bearer_token_env))?;
-            let auth = pageindex2gpt_core::pia::AuthContext {
+            let auth = memlib2ai_core::mla::AuthContext {
                 subject: "http-client".to_string(),
                 permissions: vec![
-                    pageindex2gpt_core::pia::PermissionClass::Read,
-                    pageindex2gpt_core::pia::PermissionClass::Register,
+                    memlib2ai_core::mla::PermissionClass::Read,
+                    memlib2ai_core::mla::PermissionClass::Register,
                 ],
                 allowed_scopes: vec!["*".to_string()],
             };
-            pageindex2gpt_core::pia::http::serve_http_with_config(root, &bind, token, auth, &cfg)
+            memlib2ai_core::mla::http::serve_http_with_config(root, &bind, token, auth, &cfg)
                 .map_err(|e| e.to_string())
         }
         "compress" => compress(&cli, false),

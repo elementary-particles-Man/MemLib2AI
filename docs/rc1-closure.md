@@ -1,13 +1,13 @@
-# COSM-PIG CPU RC1 クロージング記録
-WORK: COSM-PIG-RC1-CLOSURE-001
-承認元: COSM統括03 ADMIN / COSM-PIG-RC1-ACCEPTANCE-001 Rev.1
+# COSM-MLA CPU RC1 クロージング記録
+WORK: COSM-MLA-RC1-CLOSURE-001
+承認元: COSM統括03 ADMIN / COSM-MLA-RC1-ACCEPTANCE-001 Rev.1
 承認済み実装基準: e311be9f7ca5063ae9b640f01b846d91c2e593f9
 本作業開始: 82a08a1bdbeb1a152e840d7da33bcf559dd264e2
 親開始: 3d5dc11057afcecb45be30021895a6e474d6b035
 
 ## 引継ぎ正本
 - AI入口: [AGENTS.md](../AGENTS.md)、[README](../README.md)
-- AI操作: [AI利用契約](ai-usage.md)、[機械可読Tool契約](pig-ai-contract.json)
+- AI操作: [AI利用契約](ai-usage.md)、[機械可読Tool契約](mla-ai-contract.json)
 - 導入・保守: [ホスト運用](operator-runbook.md)、[既存運用](operations.md)、[構造設計](architecture.md)
 - [正式ABI](fm-index-persistence-v1-proposal.md)、[PH供給](ph-handoff-006.md)、[承認記録](rc1-approval-record.md)
 - [後続工程台帳](deferred-backlog.md)、[コーパス来歴](corpus-manifest-007-r1.json)、[報告](../ans.json)

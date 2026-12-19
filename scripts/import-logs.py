@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 import argparse, datetime as dt, hashlib, json, os, pathlib
 SUPPORTED={'.md','.txt','.json','.html'}
-def root(): return pathlib.Path(os.environ.get('GPTMEM_ROOT',pathlib.Path.home()/'GPTMem'))
+def root(): return pathlib.Path(os.environ.get('ML_ROOT',pathlib.Path.home()/'MemoryLibrary'))
 def main():
     ap=argparse.ArgumentParser(); ap.add_argument('input',type=pathlib.Path); a=ap.parse_args(); out=root(); out.mkdir(parents=True,exist_ok=True)
     cat=out/'catalog/sources.jsonl'; cat.parent.mkdir(parents=True,exist_ok=True); known={}

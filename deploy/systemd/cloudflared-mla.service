@@ -1,0 +1,12 @@
+[Unit]
+Description=Cloudflared tunnel for MLA MCP
+After=network-online.target mla-mcp.service
+Wants=mla-mcp.service
+
+[Service]
+ExecStart=/home/flux/.local/bin/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:18130
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

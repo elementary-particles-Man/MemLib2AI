@@ -151,10 +151,10 @@ fn handle_client(
 
     if method == "POST" && path == "/oauth/register" {
         let req: Value = serde_json::from_slice(&body_bytes).unwrap_or_else(|_| json!({}));
-        let client_id = gen_id("pia_client");
+        let client_id = gen_id("mla_client");
         let resp = json!({
             "client_id": client_id,
-            "client_name": req.get("client_name").cloned().unwrap_or_else(|| json!("PIA Remote MCP Client")),
+            "client_name": req.get("client_name").cloned().unwrap_or_else(|| json!("MLA Remote MCP Client")),
             "redirect_uris": req.get("redirect_uris").cloned().unwrap_or_else(|| json!([])),
             "token_endpoint_auth_method": "none"
         });
@@ -169,7 +169,7 @@ fn handle_client(
             let _ = send_response(&mut stream, "HTTP/1.1 400 Bad Request", r#"{"error":"invalid_request"}"#);
             return;
         }
-        let code = gen_id("pia_code");
+        let code = gen_id("mla_code");
         if let Ok(mut codes) = oauth.codes.lock() {
             codes.insert(code.clone(), redirect_uri.clone());
         }
@@ -196,7 +196,7 @@ fn handle_client(
             let _ = send_response(&mut stream, "HTTP/1.1 400 Bad Request", r#"{"error":"invalid_grant"}"#);
             return;
         }
-        let token = gen_id("pia_tok");
+        let token = gen_id("mla_tok");
         if let Ok(mut toks) = oauth.tokens.lock() {
             toks.insert(token.clone());
         }
@@ -228,7 +228,7 @@ fn handle_client(
 
         match method_name {
             "initialize" => {
-                let resp = json!({"jsonrpc":"2.0","id":req_id,"result":{"resultType":"complete","protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"PIA","version":super::PIA_API_VERSION}}});
+                let resp = json!({"jsonrpc":"2.0","id":req_id,"result":{"resultType":"complete","protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"MLA","version":super::MLA_API_VERSION}}});
                 let _ = send_response(&mut stream, "HTTP/1.1 200 OK", &resp.to_string());
             }
             "ping" => {
@@ -264,7 +264,7 @@ fn handle_client(
 }
 
 pub fn serve_http(store_root: std::path::PathBuf, bind_addr: &str, bearer_token: String, auth: super::AuthContext) -> std::io::Result<()> {
-    serve_http_with_config(store_root, bind_addr, bearer_token, auth, &super::config::PiaConfig::default())
+    serve_http_with_config(store_root, bind_addr, bearer_token, auth, &super::config::MlaConfig::default())
 }
 
 pub fn serve_http_with_config(
@@ -272,7 +272,7 @@ pub fn serve_http_with_config(
     bind_addr: &str,
     bearer_token: String,
     auth: super::AuthContext,
-    cfg: &super::config::PiaConfig,
+    cfg: &super::config::MlaConfig,
 ) -> std::io::Result<()> {
     use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
     let listener = TcpListener::bind(bind_addr)?;

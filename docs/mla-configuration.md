@@ -1,20 +1,20 @@
-# PIA 実行時設定 (`pia-config.json`)
+# MLA 実行時設定 (`mla-config.json`)
 
 ## 配置場所と読み込み優先順位
 1. CLI引数 `--config <PATH>` で指定されたJSONファイル
-2. 環境変数 `PIA_CONFIG` で指定されたJSONファイル
-3. カレントディレクトリの `pia-config.json`（存在する場合）
+2. 環境変数 `MLA_CONFIG` で指定されたJSONファイル
+3. カレントディレクトリの `mla-config.json`（存在する場合）
 4. 上記がいずれも存在しない場合はデフォルト値を使用
 
-※ `--root <DIR>` が明示された場合は設定ファイルの `root` より優先されます。stdio MCP 起動時（`pig mcp`）でも設定ファイルの `root` が読み込まれます。
+※ `--root <DIR>` が明示された場合は設定ファイルの `root` より優先されます。stdio MCP 起動時（`mla mcp`）でも設定ファイルの `root` が読み込まれます。
 
 ## 設定書式 (JSON)
 ```json
 {
   "config_version": 1,
-  "root": "GPTMem",
+  "root": "MemoryLibrary",
   "http_bind": "127.0.0.1:18130",
-  "bearer_token_env": "PIA_HTTP_TOKEN",
+  "bearer_token_env": "MLA_HTTP_TOKEN",
   "max_request_bytes": 4194304,
   "timeout_secs": 604800,
   "max_concurrent_conns": 64

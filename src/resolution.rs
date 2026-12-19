@@ -660,10 +660,10 @@ mod tests {
     use std::io::Write;
 
     // This test uses only a private temporary fixture; the crate has no
-    // dependency on the user's GPTMem directory.
+    // dependency on the user's MemoryLibrary directory.
     #[test]
     fn resolution_reads_exact_node_and_budget_cursor() {
-        let dir = std::env::temp_dir().join(format!("pig-resolution-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mla-resolution-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let source = b"# T\n\n## Prompt:\n\nhello world\n\n## Response:\n\nanswer\n";

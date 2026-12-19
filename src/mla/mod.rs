@@ -4,7 +4,7 @@ pub mod http;
 pub mod retrieval;
 pub mod register;
 
-pub const PIA_API_VERSION: &str = "cosm-pia-mcp-api-v1";
+pub const MLA_API_VERSION: &str = "mla-mcp-api-v1";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum PermissionClass { Read, Register, OwnerAdmin }
@@ -20,9 +20,9 @@ impl AuthContext {
 }
 
 #[derive(Debug)]
-pub struct PiaError { pub code: String, pub message: String }
+pub struct MlaError { pub code: String, pub message: String }
 
-impl PiaError {
+impl MlaError {
     pub fn new(code: impl Into<String>, message: impl Into<String>) -> Self {
         Self { code: code.into(), message: message.into() }
     }
@@ -32,29 +32,29 @@ impl PiaError {
     pub fn internal(msg: impl Into<String>) -> Self { Self::new("INTERNAL_ERROR", msg) }
 }
 
-impl From<crate::source::SourceError> for PiaError {
+impl From<crate::source::SourceError> for MlaError {
     fn from(e: crate::source::SourceError) -> Self { Self::internal(e.to_string()) }
 }
 
-impl From<crate::resolution::ResolutionError> for PiaError {
+impl From<crate::resolution::ResolutionError> for MlaError {
     fn from(e: crate::resolution::ResolutionError) -> Self { Self::internal(e.to_string()) }
 }
 
-impl From<serde_json::Error> for PiaError {
+impl From<serde_json::Error> for MlaError {
     fn from(e: serde_json::Error) -> Self { Self::invalid(e.to_string()) }
 }
 
-impl std::fmt::Display for PiaError { fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}: {}", self.code, self.message) } }
-impl std::error::Error for PiaError {}
-impl serde::Serialize for PiaError { fn serialize<S>(&self, s: S) -> Result<S::Ok, S::Error> where S: serde::Serializer { #[derive(serde::Serialize)] struct E<'a>{ code: &'a str, message: &'a str } E{ code: &self.code, message: &self.message }.serialize(s) } }
+impl std::fmt::Display for MlaError { fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{}: {}", self.code, self.message) } }
+impl std::error::Error for MlaError {}
+impl serde::Serialize for MlaError { fn serialize<S>(&self, s: S) -> Result<S::Ok, S::Error> where S: serde::Serializer { #[derive(serde::Serialize)] struct E<'a>{ code: &'a str, message: &'a str } E{ code: &self.code, message: &self.message }.serialize(s) } }
 
 pub fn tool_definitions() -> Vec<serde_json::Value> { let mut v = discovery::tool_definitions(); v.extend(retrieval::tool_definitions()); v.extend(register::tool_definitions()); v }
 
-pub fn dispatch_tool(store: &crate::source::SourceStore, auth: &AuthContext, name: &str, args: serde_json::Value) -> Result<serde_json::Value, PiaError> {
+pub fn dispatch_tool(store: &crate::source::SourceStore, auth: &AuthContext, name: &str, args: serde_json::Value) -> Result<serde_json::Value, MlaError> {
     match name {
-        "pia_capabilities" | "pia_status" | "pia_list_sources" | "pia_find_sources" | "pia_inspect" => discovery::dispatch(store, auth, name, args),
-        "pia_search" | "pia_children" | "pia_read" | "pia_read_many" | "pia_verify" | "pig_children" | "pig_read" => retrieval::dispatch(store, auth, name, args),
-        "pia_register" => register::dispatch(store, auth, name, args),
-        _ => Err(PiaError{ code: "unknown_tool".into(), message: format!("tool {} not found", name) }),
+        "mla_capabilities" | "mla_status" | "mla_list_sources" | "mla_find_sources" | "mla_inspect" => discovery::dispatch(store, auth, name, args),
+        "mla_search" | "mla_children" | "mla_read" | "mla_read_many" | "mla_verify" => retrieval::dispatch(store, auth, name, args),
+        "mla_register" => register::dispatch(store, auth, name, args),
+        _ => Err(MlaError{ code: "unknown_tool".into(), message: format!("tool {} not found", name) }),
     }
 }

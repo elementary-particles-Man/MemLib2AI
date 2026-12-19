@@ -1,11 +1,11 @@
-# PIA Client Configurations
+# MLA Client Configurations
 
-This document provides connection configuration examples for the PIA MCP server across various clients. It covers both stdio and Streamable HTTP transport modes.
+This document provides connection configuration examples for the MLA MCP server across various clients. It covers both stdio and Streamable HTTP transport modes.
 
 ## Transport Modes Overview
 
 ### stdio Mode
-- **Command**: `pig mcp-server --root <ROOT>`
+- **Command**: `mla mcp-server --root <ROOT>`
 - **Use case**: Local development, direct process communication
 - **Security**: Relies on filesystem permissions and process isolation
 
@@ -22,8 +22,8 @@ This document provides connection configuration examples for the PIA MCP server 
 ```json
 {
   "mcpServers": {
-    "pia": {
-      "command": "pig",
+    "mla": {
+      "command": "mla",
       "args": ["mcp-server", "--root", "/path/to/your/project"]
     }
   }
@@ -34,7 +34,7 @@ This document provides connection configuration examples for the PIA MCP server 
 ```json
 {
   "mcpServers": {
-    "pia": {
+    "mla": {
       "url": "http://127.0.0.1:18130/mcp",
       "headers": {
         "Authorization": "Bearer <TOKEN>"
@@ -50,8 +50,8 @@ This document provides connection configuration examples for the PIA MCP server 
 ```json
 {
   "mcpServers": {
-    "pia": {
-      "command": "pig",
+    "mla": {
+      "command": "mla",
       "args": ["mcp-server", "--root", "/path/to/your/project"]
     }
   }
@@ -62,7 +62,7 @@ This document provides connection configuration examples for the PIA MCP server 
 ```json
 {
   "mcpServers": {
-    "pia": {
+    "mla": {
       "url": "http://127.0.0.1:18130/mcp",
       "headers": {
         "Authorization": "Bearer <TOKEN>"
@@ -79,8 +79,8 @@ Add to your `claude_desktop_config.json` file:
 ```json
 {
   "mcpServers": {
-    "pia": {
-      "command": "pig",
+    "mla": {
+      "command": "mla",
       "args": ["mcp-server", "--root", "/path/to/your/project"]
     }
   }
@@ -92,7 +92,7 @@ Add to your `claude_desktop_config.json` file:
 ```json
 {
   "mcpServers": {
-    "pia": {
+    "mla": {
       "url": "http://127.0.0.1:18130/mcp",
       "headers": {
         "Authorization": "Bearer <TOKEN>"
@@ -109,8 +109,8 @@ Configure in your plugin settings:
 ```json
 {
   "mcpServers": {
-    "pia": {
-      "command": "pig",
+    "mla": {
+      "command": "mla",
       "args": ["mcp-server", "--root", "/path/to/your/project"]
     }
   }
@@ -122,7 +122,7 @@ Configure in your plugin settings:
 ```json
 {
   "mcpServers": {
-    "pia": {
+    "mla": {
       "url": "http://127.0.0.1:18130/mcp",
       "headers": {
         "Authorization": "Bearer <TOKEN>"
@@ -142,7 +142,7 @@ Configure in your plugin settings:
 ## Troubleshooting
 
 If you encounter connection issues:
-1. Verify the PIA server is running and accessible
+1. Verify the MLA server is running and accessible
 2. Check that your token has the necessary permissions
 3. Ensure network connectivity between client and server
 4. Review logs for detailed error messages
