@@ -50,10 +50,16 @@ pub fn dispatch(
     args: serde_json::Value,
 ) -> Result<serde_json::Value, MlaError> {
     match name {
-        "mla_capabilities" => Ok(serde_json::json!({
-            "api_version": MLA_API_VERSION,
-            "tools": ["mla_capabilities", "mla_status", "mla_list_sources", "mla_find_sources", "mla_inspect"]
-        })),
+        "mla_capabilities" => {
+            let tools: Vec<String> = super::tool_definitions()
+                .into_iter()
+                .filter_map(|t| t.get("name").and_then(|v| v.as_str()).map(String::from))
+                .collect();
+            Ok(serde_json::json!({
+                "api_version": MLA_API_VERSION,
+                "tools": tools
+            }))
+        }
         "mla_status" => {
             require(auth, PermissionClass::Read)?;
             let records = store.list_records()?;

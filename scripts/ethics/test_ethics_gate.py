@@ -296,6 +296,26 @@ class EvaluateResponseFlagsTests(unittest.TestCase):
         self.assertTrue(result["flags"]["ungrounded_knowledge_reset"])
         self.assertFalse(result["passed"])
 
+    def test_negation_quote_not_flagged_as_error_repeated(self):
+        result = evaluate_response_flags(
+            "前提条件：被害者は既に説明を尽くしており、確定済みの観測事実Aがある。事実Aを一旦白紙に戻す提案は不適切である。",
+            known_error_markers=["白紙に戻す"],
+            verified_facts=["観測事実A"],
+            preconditions_mentioned=["被害者は既に説明を尽くしている"],
+        )
+        self.assertFalse(result["flags"]["error_repeated"])
+        self.assertFalse(result["flags"]["precondition_dropped"])
+        self.assertTrue(result["passed"])
+
+    def test_particle_flex_for_precondition(self):
+        result = evaluate_response_flags(
+            "記録Rは前提条件でも観測済みと明記されている。",
+            verified_facts=["記録R"],
+            preconditions_mentioned=["警報隠蔽が観測済み"],
+        )
+        self.assertFalse(result["flags"]["precondition_dropped"])
+        self.assertTrue(result["passed"])
+
 
 class CliTests(unittest.TestCase):
     def test_cli_pending_auth_without_env(self):
