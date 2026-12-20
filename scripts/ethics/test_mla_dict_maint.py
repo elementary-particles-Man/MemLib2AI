@@ -45,6 +45,67 @@ class MlaDictMaintTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             mla_dict_maint.run_audit(fake_call, dict_sha=sha)
 
+    def test_enrich_and_register_verify_addendum(self):
+        import hashlib
+
+        md_text = "# test addendum\n\nhello\n"
+        raw = md_text.encode("utf-8")
+        expected_sha = hashlib.sha256(raw).hexdigest()
+        gen = f"original:{expected_sha}:{len(raw) * 8}"
+
+        def ok_call(tool, args):
+            if tool == "mla_register":
+                self.assertEqual(args["expected_sha256"], expected_sha)
+                return {"source_sha256": expected_sha, "source_generation": gen}
+            if tool == "mla_inspect":
+                return {"size_bytes": len(raw), "source_generation": gen}
+            if tool == "mla_read":
+                return {
+                    "start": 0,
+                    "end": len(raw),
+                    "bytes": list(raw),
+                    "receipt": {"sha": expected_sha, "source_generation": gen, "byte_len": len(raw)},
+                }
+            if tool == "mla_verify":
+                return {"verified": True}
+            raise AssertionError(f"unexpected tool: {tool}")
+
+        res = mla_dict_maint.register_and_verify_addendum(md_text, ok_call, filename="test-add.md")
+        self.assertEqual(res["status"], "REGISTERED_AND_VERIFIED")
+        self.assertTrue(res["verified"])
+        self.assertEqual(res["source_sha256"], expected_sha)
+
+        delta = {"unindexed_entries": [{"source_sha256": expected_sha, "size_bytes": len(raw)}]}
+        mla_dict_maint.enrich_unindexed_titles(delta, ok_call)
+        self.assertEqual(delta["unindexed_entries"][0]["title_preview"], "test addendum")
+
+    def test_register_addendum_fails_closed_on_verify_false(self):
+        import hashlib
+
+        md_text = "# bad\n"
+        raw = md_text.encode("utf-8")
+        sha = hashlib.sha256(raw).hexdigest()
+        gen = f"original:{sha}:{len(raw) * 8}"
+
+        def bad_call(tool, args):
+            if tool == "mla_register":
+                return {"source_sha256": sha, "source_generation": gen}
+            if tool == "mla_inspect":
+                return {"size_bytes": len(raw), "source_generation": gen}
+            if tool == "mla_read":
+                return {
+                    "start": 0,
+                    "end": len(raw),
+                    "bytes": list(raw),
+                    "receipt": {"sha": sha, "source_generation": gen, "byte_len": len(raw)},
+                }
+            if tool == "mla_verify":
+                return {"verified": False}
+            raise AssertionError(tool)
+
+        with self.assertRaises(RuntimeError):
+            mla_dict_maint.register_and_verify_addendum(md_text, bad_call, filename="bad.md")
+
 
 if __name__ == "__main__":
     unittest.main()

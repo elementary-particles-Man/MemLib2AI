@@ -10,6 +10,7 @@ header previews, and writes a deterministic delta report JSON + Markdown addendu
 from __future__ import annotations
 
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -24,6 +25,85 @@ SHA256_RE = re.compile(r"\b[0-9a-f]{64}\b")
 def extract_indexed_shas(dictionary_text: str) -> set[str]:
     """Extract all 64-hex SHA-256 identifiers referenced in a dictionary document."""
     return set(SHA256_RE.findall(dictionary_text))
+
+
+def sanitize_title_preview(raw_bytes: bytes, max_chars: int = 72) -> str:
+    """Extract a single-line safe title/header preview without inventing content."""
+    text = raw_bytes.decode("utf-8", "replace")
+    for line in text.splitlines():
+        cleaned = line.strip().lstrip("#").strip().replace("|", "｜").replace("`", "'")
+        if cleaned:
+            return cleaned[:max_chars]
+    return "(empty)"
+
+
+def enrich_unindexed_titles(
+    delta: dict[str, Any],
+    call: Callable[[str, dict[str, Any]], dict[str, Any]],
+    *,
+    preview_bytes: int = 240,
+) -> dict[str, Any]:
+    """Attach bounded first-line title previews to each unindexed entry."""
+    for entry in delta.get("unindexed_entries", []):
+        sha = entry.get("source_sha256")
+        size = entry.get("size_bytes") or 0
+        if not sha or size <= 0:
+            entry["title_preview"] = "(empty)"
+            continue
+        end = min(int(size), preview_bytes)
+        try:
+            rd = call("mla_read", {"sha": sha, "start": 0, "end": end, "resolution": "RAW"})
+            raw = bytes(rd.get("bytes", []))
+            entry["title_preview"] = sanitize_title_preview(raw)
+        except Exception as exc:
+            entry["title_preview"] = f"(preview_error: {type(exc).__name__})"
+    return delta
+
+
+def register_and_verify_addendum(
+    markdown_text: str,
+    call: Callable[[str, dict[str, Any]], dict[str, Any]],
+    *,
+    filename: str | None = None,
+) -> dict[str, Any]:
+    """Register a dictionary addendum into MLA and run full E2 verification."""
+    import ethics_gate
+
+    raw = markdown_text.encode("utf-8")
+    expected_sha = hashlib.sha256(raw).hexdigest()
+    if not filename:
+        stamp = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).strftime("%Y%m%d-%H%M%S")
+        filename = f"mla-dictionary-addendum-{stamp}.md"
+
+    reg = call(
+        "mla_register",
+        {
+            "path": filename,
+            "content_utf8": markdown_text,
+            "expected_sha256": expected_sha,
+        },
+    )
+    reg_sha = reg.get("source_sha256")
+    reg_gen = reg.get("source_generation")
+    ver = ethics_gate.verify_mla_entry(
+        {
+            "source_sha256": reg_sha,
+            "size_bytes": len(raw),
+            "source_generation": reg_gen,
+        },
+        call,
+    )
+    if ver.get("verified") is not True:
+        raise RuntimeError(f"E2 verification failed for addendum: {ver.get('reason')}")
+    return {
+        "status": "REGISTERED_AND_VERIFIED",
+        "filename": filename,
+        "source_sha256": reg_sha,
+        "size_bytes": len(raw),
+        "source_generation": reg_gen,
+        "verified": True,
+        "receipt": ver.get("receipt"),
+    }
 
 
 def compute_dictionary_delta(
@@ -86,12 +166,13 @@ def render_addendum_markdown(delta: dict[str, Any]) -> str:
         "",
         "## 未索引原本一覧",
         "",
-        "| source_sha256 | size_bytes | type | 状態 |",
-        "|---|---:|---|---|",
+        "| source_sha256 | size_bytes | type | 状態 | 先頭見出し |",
+        "|---|---:|---|---|---|",
     ]
     for e in delta["unindexed_entries"]:
+        title = e.get("title_preview", "-")
         lines.append(
-            f"| `{e['source_sha256']}` | {e['size_bytes']} | `{e['source_type']}` | `{e['health']}` |"
+            f"| `{e['source_sha256']}` | {e['size_bytes']} | `{e['source_type']}` | `{e['health']}` | {title} |"
         )
     if delta["missing_generation_shas"]:
         lines += ["", "## 世代欠落（検証済みとして供給禁止）", ""]
@@ -161,9 +242,17 @@ def main() -> int:
         print(json.dumps({"status": "PENDING_AUTH", "reason": "MLA_HTTP_TOKEN not set"}))
         return 2
     dict_sha = os.environ.get("MLA_DICT_SHA", DEFAULT_DICT_SHA)
-    delta = run_audit(make_http_caller(endpoint, token), dict_sha=dict_sha)
-    if len(sys.argv) > 1 and sys.argv[1] == "--markdown":
+    call = make_http_caller(endpoint, token)
+    mode = sys.argv[1] if len(sys.argv) > 1 else "audit"
+    delta = run_audit(call, dict_sha=dict_sha)
+    if mode in ("--markdown", "build-addendum"):
+        enrich_unindexed_titles(delta, call)
         print(render_addendum_markdown(delta), end="")
+    elif mode == "register-addendum":
+        enrich_unindexed_titles(delta, call)
+        md = render_addendum_markdown(delta)
+        result = register_and_verify_addendum(md, call)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
     else:
         print(json.dumps(delta, ensure_ascii=False, indent=2))
     return 0
