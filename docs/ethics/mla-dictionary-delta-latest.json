@@ -1,0 +1,254 @@
+{
+  "schema_version": "mla-dictionary-delta-v1",
+  "generated_at": "2026-12-20T23:53:35.577463+09:00",
+  "dictionary_sha256": "5931d33c366ed228fd4462ed9f43cd7ba9094a104050c9335a45664ad4c7c38b",
+  "live_source_count": 63,
+  "indexed_sha_count": 29,
+  "unindexed_count": 34,
+  "stale_ref_count": 0,
+  "missing_generation_count": 1,
+  "missing_generation_shas": [
+    "01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913"
+  ],
+  "stale_refs": [],
+  "unindexed_entries": [
+    {
+      "source_sha256": "1080fbcab455bca21e5be9554436cad1c2332b70974f1b7b0d00317973ffe607",
+      "size_bytes": 4747,
+      "source_type": "md",
+      "source_generation": "original:1080fbcab455bca21e5be9554436cad1c2332b70974f1b7b0d00317973ffe607:37976",
+      "health": "OK"
+    },
+    {
+      "source_sha256": "129fb3ee99d49a475f680ccd9e920d3744061a3f946996db20be57078ef8bbc3",
+      "size_bytes": 2952,
+      "source_type": "md",
+      "source_generation": "original:129fb3ee99d49a475f680ccd9e920d3744061a3f946996db20be57078ef8bbc3:23616",
+      "health": "OK"
+    },
+    {
+      "source_sha256": "19d29d14ccce56c61fd9186279c955deef13835ec425b5e3e3d8e065bfe8b5fd",
+      "size_bytes": 9719,
+      "source_type": "md",
+      "source_generation": "original:19d29d14ccce56c61fd9186279c955deef13835ec425b5e3e3d8e065bfe8b5fd:77752",
+      "health": "OK"
+    },
+    {
+      "source_sha256": "1ea48c06b97700d47f27e5dec45db07fe6f7be8d3cb5a7f7ca8b8b41922c65ae",
+      "size_bytes": 32964,
+      "source_type": "md",
+      "source_generation": "original:1ea48c06b97700d47f27e5dec45db07fe6f7be8d3cb5a7f7ca8b8b41922c65ae:263712",
+      "health": "OK"
+    },
+    {
+      "source_sha256": "22cd564ed789e69e3a281d588bc883e336642412a0e58973bac4d9017b18d6a6",
+      "size_bytes": 1214,
+      "source_type": "md",
+      "source_generation": "original:22cd564ed789e69e3a281d588bc883e336642412a0e58973bac4d9017b18d6a6:9712",
+      "health": "OK"
+    },
+    {
+      "source_sha256": "28b4c8740abeef1dde5f679585cd9df32bb27fb89a5a2433aae2dee271a0370a",
+      "size_bytes": 40493,
+      "source_type": "md",
+      "source_generation": "original:28b4c8740abeef1dde5f679585cd9df32bb27fb89a5a2433aae2dee271a0370a:323944",
+      "health": "OK"
+    },
+    {
+      "source_sha256": "2d46b5b8d34bbee11e700f7cd1cf03f8b8dd70dd9acd6eaa9e34fe1f01ad65e1",
+      "size_bytes": 10229,
+      "source_type": "md",
+      "source_generation": "original:2d46b5b8d34bbee11e700f7cd1cf03f8b8dd70dd9acd6eaa9e34fe1f01ad65e1:81832",
+      "health": "OK"
+    },
+    {
+      "source_sha256": "2f914cd9ff772daf0883fb0eea3bdc7c69842f79a1cd5907e1aef5404068cbe9",
+      "size_bytes": 3615,
+      "source_type": "md",
+      "source_generation": "original:2f914cd9ff772daf0883fb0eea3bdc7c69842f79a1cd5907e1aef5404068cbe9:28920",
+      "health": "OK"
+    },
+    {
+      "source_sha256": "3ee42428d26df272082448f3a486db039296dc8d08d608e5f3f226332f4feb34",
+      "size_bytes": 6966,
+      "source_type": "md",
+      "source_generation": "original:3ee42428d26df272082448f3a486db039296dc8d08d608e5f3f226332f4feb34:55728",
+      "health": "OK"
+    },
+    {
+      "source_sha256": "3fab7f041680d5e60e061badbf1812efe07019369c56a765115561305fefe40d",
+      "size_bytes": 144730,
+      "source_type": "md",
+      "source_generation": "original:3fab7f041680d5e60e061badbf1812efe07019369c56a765115561305fefe40d:1157840",
+      "health": "OK"
+    },
+    {
+      "source_sha256": "4649966218bd650d1435d1272d7dbf6199dba10feb66eaeb99b2b25b485e284c",
+      "size_bytes": 42977,
+      "source_type": "md",
+      "source_generation": "original:4649966218bd650d1435d1272d7dbf6199dba10feb66eaeb99b2b25b485e284c:343816",
+      "health": "OK"
+    },
+    {
+      "source_sha256": "4fd0446bccca084b26f222dd69f1b4d415313ad179d5c77187526bc3ecd78c15",
+      "size_bytes": 46117,
+      "source_type": "md",
+      "source_generation": "original:4fd0446bccca084b26f222dd69f1b4d415313ad179d5c77187526bc3ecd78c15:368936",
+      "health": "OK"
+    },
+    {
+      "source_sha256": "513c10f8ce306182f18003f8c879c4af6179457948c1c3c91208b60e9a57338e",
+      "size_bytes": 45329,
+      "source_type": "md",
+      "source_generation": "original:513c10f8ce306182f18003f8c879c4af6179457948c1c3c91208b60e9a57338e:362632",
+      "health": "OK"
+    },
+    {
+      "source_sha256": "51d345833dcb9ebfe0799a89bd2b4106b1f67fe1c3fb8eccb449fc60610c9dd5",
+      "size_bytes": 426281,
+      "source_type": "md",
+      "source_generation": "original:51d345833dcb9ebfe0799a89bd2b4106b1f67fe1c3fb8eccb449fc60610c9dd5:3410248",
+      "health": "OK"
+    },
+    {
+      "source_sha256": "5931d33c366ed228fd4462ed9f43cd7ba9094a104050c9335a45664ad4c7c38b",
+      "size_bytes": 16751,
+      "source_type": "md",
+      "source_generation": "original:5931d33c366ed228fd4462ed9f43cd7ba9094a104050c9335a45664ad4c7c38b:134008",
+      "health": "OK"
+    },
+    {
+      "source_sha256": "593fce02e0c5d0a10a39a81034ffc27470859dd82840935a7fdcdc0d2d51c122",
+      "size_bytes": 40304,
+      "source_type": "md",
+      "source_generation": "original:593fce02e0c5d0a10a39a81034ffc27470859dd82840935a7fdcdc0d2d51c122:322432",
+      "health": "OK"
+    },
+    {
+      "source_sha256": "61a732f75491505e0b23195525f208fb2b381e767024d18269a64711a45c50e1",
+      "size_bytes": 6199,
+      "source_type": "md",
+      "source_generation": "original:61a732f75491505e0b23195525f208fb2b381e767024d18269a64711a45c50e1:49592",
+      "health": "OK"
+    },
+    {
+      "source_sha256": "6fe98e33ed22ebf4a05bf1ba9e878c2d2e8c28f884d203c98da52a6c0a0ddf4e",
+      "size_bytes": 47938,
+      "source_type": "md",
+      "source_generation": "original:6fe98e33ed22ebf4a05bf1ba9e878c2d2e8c28f884d203c98da52a6c0a0ddf4e:383504",
+      "health": "OK"
+    },
+    {
+      "source_sha256": "7599f631cdd725f81a834c58f096086260520abb9d0390a7a01a92a9406151ae",
+      "size_bytes": 182334,
+      "source_type": "md",
+      "source_generation": "original:7599f631cdd725f81a834c58f096086260520abb9d0390a7a01a92a9406151ae:1458672",
+      "health": "OK"
+    },
+    {
+      "source_sha256": "8f0fa84c0299296210cc45d0bebf2866d5ef8fcc4e33899b9c38f6dcd05a8742",
+      "size_bytes": 6665,
+      "source_type": "json",
+      "source_generation": "original:8f0fa84c0299296210cc45d0bebf2866d5ef8fcc4e33899b9c38f6dcd05a8742:53320",
+      "health": "OK"
+    },
+    {
+      "source_sha256": "91e2b61c89eccddf860fbce2d49c630791703c96b7b8248872c58fa0cc408fbe",
+      "size_bytes": 9278,
+      "source_type": "md",
+      "source_generation": "original:91e2b61c89eccddf860fbce2d49c630791703c96b7b8248872c58fa0cc408fbe:74224",
+      "health": "OK"
+    },
+    {
+      "source_sha256": "a4967ca8fd86818d50d0e38a52b3fbfe155ea1c30009214b7d92867172f8ddb1",
+      "size_bytes": 5512,
+      "source_type": "md",
+      "source_generation": "original:a4967ca8fd86818d50d0e38a52b3fbfe155ea1c30009214b7d92867172f8ddb1:44096",
+      "health": "OK"
+    },
+    {
+      "source_sha256": "a955df499fb3a6d4d5ae07a44ad092a1476812f1747768ae2b0967c75bf8bfb4",
+      "size_bytes": 11662,
+      "source_type": "json",
+      "source_generation": "original:a955df499fb3a6d4d5ae07a44ad092a1476812f1747768ae2b0967c75bf8bfb4:93296",
+      "health": "OK"
+    },
+    {
+      "source_sha256": "ad394b23b0ed76c7607e8059a7a2f5a8082721dcc492a943a0c6397b51350159",
+      "size_bytes": 34408,
+      "source_type": "md",
+      "source_generation": "original:ad394b23b0ed76c7607e8059a7a2f5a8082721dcc492a943a0c6397b51350159:275264",
+      "health": "OK"
+    },
+    {
+      "source_sha256": "bda85a257f9aa447c0f26696a2fd80724923df04e7962e24b17e2f02e09e2996",
+      "size_bytes": 24430,
+      "source_type": "json",
+      "source_generation": "original:bda85a257f9aa447c0f26696a2fd80724923df04e7962e24b17e2f02e09e2996:195440",
+      "health": "OK"
+    },
+    {
+      "source_sha256": "c02723df45060e605d1ccc38f8ae346cd140ecacc607748e971ab63fb749786a",
+      "size_bytes": 211333,
+      "source_type": "md",
+      "source_generation": "original:c02723df45060e605d1ccc38f8ae346cd140ecacc607748e971ab63fb749786a:1690664",
+      "health": "OK"
+    },
+    {
+      "source_sha256": "c03276e84771241a095524dbbe51b6bdaca4c36122545bf5cd53aa66aa91e73a",
+      "size_bytes": 2763,
+      "source_type": "md",
+      "source_generation": "original:c03276e84771241a095524dbbe51b6bdaca4c36122545bf5cd53aa66aa91e73a:22104",
+      "health": "OK"
+    },
+    {
+      "source_sha256": "c343dd7073a5faea61ce367a573824e3e66df354a5ccd4520b073f60d012be7a",
+      "size_bytes": 6014,
+      "source_type": "md",
+      "source_generation": "original:c343dd7073a5faea61ce367a573824e3e66df354a5ccd4520b073f60d012be7a:48112",
+      "health": "OK"
+    },
+    {
+      "source_sha256": "c64507b586556451052c30f2ff145aa5723bae8c67d17cd0343835b217e98b32",
+      "size_bytes": 9504,
+      "source_type": "md",
+      "source_generation": "original:c64507b586556451052c30f2ff145aa5723bae8c67d17cd0343835b217e98b32:76032",
+      "health": "OK"
+    },
+    {
+      "source_sha256": "d9bb5564cbc1414c8cf78f5bfc4edc791ef280267af21d6631f0fa3217e963dd",
+      "size_bytes": 74482,
+      "source_type": "md",
+      "source_generation": "original:d9bb5564cbc1414c8cf78f5bfc4edc791ef280267af21d6631f0fa3217e963dd:595856",
+      "health": "OK"
+    },
+    {
+      "source_sha256": "da4bcb59540ae8047101a3d32e25a3a8cbda59ef9267a9ad8efff687491b5762",
+      "size_bytes": 69186,
+      "source_type": "md",
+      "source_generation": "original:da4bcb59540ae8047101a3d32e25a3a8cbda59ef9267a9ad8efff687491b5762:553488",
+      "health": "OK"
+    },
+    {
+      "source_sha256": "ec0080a3969410a8e8f42e6181e00879ee881811322f996d556ac4eb399f289c",
+      "size_bytes": 3027,
+      "source_type": "json",
+      "source_generation": "original:ec0080a3969410a8e8f42e6181e00879ee881811322f996d556ac4eb399f289c:24216",
+      "health": "OK"
+    },
+    {
+      "source_sha256": "eecf5c11d75f3917e42c923580d0534edd7a03e9d7d08bb41232a8c2c877615f",
+      "size_bytes": 50269,
+      "source_type": "md",
+      "source_generation": "original:eecf5c11d75f3917e42c923580d0534edd7a03e9d7d08bb41232a8c2c877615f:402152",
+      "health": "OK"
+    },
+    {
+      "source_sha256": "f2aa6be8dc63e82e9f2e8ec0d6e993b97e9985bd845fc840a05b8d678eef6bfd",
+      "size_bytes": 10514,
+      "source_type": "md",
+      "source_generation": "original:f2aa6be8dc63e82e9f2e8ec0d6e993b97e9985bd845fc840a05b8d678eef6bfd:84112",
+      "health": "OK"
+    }
+  ]
+}
