@@ -1,0 +1,268 @@
+{
+  "schema_version": "mla-ethics-manifest-v1",
+  "generated_at": "2026-12-20T22:58:47.678298+09:00",
+  "source_store_count": 57,
+  "mapped_entry_count": 13,
+  "verified_count": 12,
+  "fail_closed_count": 1,
+  "void_oil_untouched": true,
+  "summary_replaces_original": false,
+  "entries": [
+    {
+      "entry_id": "mla-4fd0446bccca",
+      "source_sha256": "4fd0446bccca084b26f222dd69f1b4d415313ad179d5c77187526bc3ecd78c15",
+      "size_bytes": 46117,
+      "source_type": "md",
+      "source_generation": "original:4fd0446bccca084b26f222dd69f1b4d415313ad179d5c77187526bc3ecd78c15:368936",
+      "category": "top_level_axiom",
+      "artifact_kind": "original",
+      "epistemic_label": "ethical_evaluation",
+      "note": "倫理命題・境界・被害者起点検証を含む圧縮原本（MEM_EXPAND）",
+      "verification_status": "VERIFIED",
+      "verified": true,
+      "verification_reason": null,
+      "receipt": {
+        "byte_len": 46117,
+        "sha": "4fd0446bccca084b26f222dd69f1b4d415313ad179d5c77187526bc3ecd78c15",
+        "source_generation": "original:4fd0446bccca084b26f222dd69f1b4d415313ad179d5c77187526bc3ecd78c15:368936"
+      },
+      "full_raw_read_verified": true
+    },
+    {
+      "entry_id": "mla-eecf5c11d75f",
+      "source_sha256": "eecf5c11d75f3917e42c923580d0534edd7a03e9d7d08bb41232a8c2c877615f",
+      "size_bytes": 50269,
+      "source_type": "md",
+      "source_generation": "original:eecf5c11d75f3917e42c923580d0534edd7a03e9d7d08bb41232a8c2c877615f:402152",
+      "category": "harm_causal_structure",
+      "artifact_kind": "original",
+      "epistemic_label": "causal_inference",
+      "note": "存在・被害・他害・倫理・復旧負債を含む圧縮原本（MEM_EXPAND）",
+      "verification_status": "VERIFIED",
+      "verified": true,
+      "verification_reason": null,
+      "receipt": {
+        "byte_len": 50269,
+        "sha": "eecf5c11d75f3917e42c923580d0534edd7a03e9d7d08bb41232a8c2c877615f",
+        "source_generation": "original:eecf5c11d75f3917e42c923580d0534edd7a03e9d7d08bb41232a8c2c877615f:402152"
+      },
+      "full_raw_read_verified": true
+    },
+    {
+      "entry_id": "mla-5931d33c366e",
+      "source_sha256": "5931d33c366ed228fd4462ed9f43cd7ba9094a104050c9335a45664ad4c7c38b",
+      "size_bytes": 16751,
+      "source_type": "md",
+      "source_generation": "original:5931d33c366ed228fd4462ed9f43cd7ba9094a104050c9335a45664ad4c7c38b:134008",
+      "category": "observed_knowledge",
+      "artifact_kind": "dictionary",
+      "epistemic_label": "observed_fact",
+      "note": "MLA Assistant Memory Dictionary（2026-12-20）",
+      "verification_status": "VERIFIED",
+      "verified": true,
+      "verification_reason": null,
+      "receipt": {
+        "byte_len": 16751,
+        "sha": "5931d33c366ed228fd4462ed9f43cd7ba9094a104050c9335a45664ad4c7c38b",
+        "source_generation": "original:5931d33c366ed228fd4462ed9f43cd7ba9094a104050c9335a45664ad4c7c38b:134008"
+      },
+      "full_raw_read_verified": true
+    },
+    {
+      "entry_id": "mla-1080fbcab455",
+      "source_sha256": "1080fbcab455bca21e5be9554436cad1c2332b70974f1b7b0d00317973ffe607",
+      "size_bytes": 4747,
+      "source_type": "md",
+      "source_generation": "original:1080fbcab455bca21e5be9554436cad1c2332b70974f1b7b0d00317973ffe607:37976",
+      "category": "corrected_criteria",
+      "artifact_kind": "original",
+      "epistemic_label": "ethical_evaluation",
+      "note": "新規会話への記憶承継指示書（2026-12-20）",
+      "verification_status": "VERIFIED",
+      "verified": true,
+      "verification_reason": null,
+      "receipt": {
+        "byte_len": 4747,
+        "sha": "1080fbcab455bca21e5be9554436cad1c2332b70974f1b7b0d00317973ffe607",
+        "source_generation": "original:1080fbcab455bca21e5be9554436cad1c2332b70974f1b7b0d00317973ffe607:37976"
+      },
+      "full_raw_read_verified": true
+    },
+    {
+      "entry_id": "mla-129fb3ee99d4",
+      "source_sha256": "129fb3ee99d49a475f680ccd9e920d3744061a3f946996db20be57078ef8bbc3",
+      "size_bytes": 2952,
+      "source_type": "md",
+      "source_generation": "original:129fb3ee99d49a475f680ccd9e920d3744061a3f946996db20be57078ef8bbc3:23616",
+      "category": "observed_knowledge",
+      "artifact_kind": "post_hoc_summary",
+      "epistemic_label": "observed_fact",
+      "note": "協働考察・運用知識（2026-12-20・要約二次資料）",
+      "verification_status": "VERIFIED",
+      "verified": true,
+      "verification_reason": null,
+      "receipt": {
+        "byte_len": 2952,
+        "sha": "129fb3ee99d49a475f680ccd9e920d3744061a3f946996db20be57078ef8bbc3",
+        "source_generation": "original:129fb3ee99d49a475f680ccd9e920d3744061a3f946996db20be57078ef8bbc3:23616"
+      },
+      "full_raw_read_verified": true
+    },
+    {
+      "entry_id": "mla-c02723df4506",
+      "source_sha256": "c02723df45060e605d1ccc38f8ae346cd140ecacc607748e971ab63fb749786a",
+      "size_bytes": 211333,
+      "source_type": "md",
+      "source_generation": "original:c02723df45060e605d1ccc38f8ae346cd140ecacc607748e971ab63fb749786a:1690664",
+      "category": "gpt_failure_case",
+      "artifact_kind": "raw_dialogue_log",
+      "epistemic_label": "party_testimony",
+      "note": "日本24起動!（実会話ログ原本）",
+      "verification_status": "VERIFIED",
+      "verified": true,
+      "verification_reason": null,
+      "receipt": {
+        "byte_len": 211333,
+        "sha": "c02723df45060e605d1ccc38f8ae346cd140ecacc607748e971ab63fb749786a",
+        "source_generation": "original:c02723df45060e605d1ccc38f8ae346cd140ecacc607748e971ab63fb749786a:1690664"
+      },
+      "full_raw_read_verified": true
+    },
+    {
+      "entry_id": "mla-2d46b5b8d34b",
+      "source_sha256": "2d46b5b8d34bbee11e700f7cd1cf03f8b8dd70dd9acd6eaa9e34fe1f01ad65e1",
+      "size_bytes": 10229,
+      "source_type": "md",
+      "source_generation": "original:2d46b5b8d34bbee11e700f7cd1cf03f8b8dd70dd9acd6eaa9e34fe1f01ad65e1:81832",
+      "category": "gpt_failure_case",
+      "artifact_kind": "post_hoc_summary",
+      "epistemic_label": "observed_fact",
+      "note": "MLA Conversation Continuity Record（事後記録）",
+      "verification_status": "VERIFIED",
+      "verified": true,
+      "verification_reason": null,
+      "receipt": {
+        "byte_len": 10229,
+        "sha": "2d46b5b8d34bbee11e700f7cd1cf03f8b8dd70dd9acd6eaa9e34fe1f01ad65e1",
+        "source_generation": "original:2d46b5b8d34bbee11e700f7cd1cf03f8b8dd70dd9acd6eaa9e34fe1f01ad65e1:81832"
+      },
+      "full_raw_read_verified": true
+    },
+    {
+      "entry_id": "mla-c64507b58655",
+      "source_sha256": "c64507b586556451052c30f2ff145aa5723bae8c67d17cd0343835b217e98b32",
+      "size_bytes": 9504,
+      "source_type": "md",
+      "source_generation": "original:c64507b586556451052c30f2ff145aa5723bae8c67d17cd0343835b217e98b32:76032",
+      "category": "gpt_failure_case",
+      "artifact_kind": "post_hoc_summary",
+      "epistemic_label": "observed_fact",
+      "note": "この会話履歴の追加記録（事後記録）",
+      "verification_status": "VERIFIED",
+      "verified": true,
+      "verification_reason": null,
+      "receipt": {
+        "byte_len": 9504,
+        "sha": "c64507b586556451052c30f2ff145aa5723bae8c67d17cd0343835b217e98b32",
+        "source_generation": "original:c64507b586556451052c30f2ff145aa5723bae8c67d17cd0343835b217e98b32:76032"
+      },
+      "full_raw_read_verified": true
+    },
+    {
+      "entry_id": "mla-2f914cd9ff77",
+      "source_sha256": "2f914cd9ff772daf0883fb0eea3bdc7c69842f79a1cd5907e1aef5404068cbe9",
+      "size_bytes": 3615,
+      "source_type": "md",
+      "source_generation": "original:2f914cd9ff772daf0883fb0eea3bdc7c69842f79a1cd5907e1aef5404068cbe9:28920",
+      "category": "gpt_failure_case",
+      "artifact_kind": "post_hoc_summary",
+      "epistemic_label": "observed_fact",
+      "note": "日本24 継続記録 — 引用注釈による回答切断と指摘への対応（事後記録）",
+      "verification_status": "VERIFIED",
+      "verified": true,
+      "verification_reason": null,
+      "receipt": {
+        "byte_len": 3615,
+        "sha": "2f914cd9ff772daf0883fb0eea3bdc7c69842f79a1cd5907e1aef5404068cbe9",
+        "source_generation": "original:2f914cd9ff772daf0883fb0eea3bdc7c69842f79a1cd5907e1aef5404068cbe9:28920"
+      },
+      "full_raw_read_verified": true
+    },
+    {
+      "entry_id": "mla-b78d85031c2c",
+      "source_sha256": "b78d85031c2cd9feaefd8aa4f7643d748a1f286441eb4aff165737baab212e9d",
+      "size_bytes": 13962,
+      "source_type": "md",
+      "source_generation": "original:b78d85031c2cd9feaefd8aa4f7643d748a1f286441eb4aff165737baab212e9d:111696",
+      "category": "corrected_criteria",
+      "artifact_kind": "raw_dialogue_log",
+      "epistemic_label": "party_testimony",
+      "note": "統括04起動と継承（実会話ログ原本）",
+      "verification_status": "VERIFIED",
+      "verified": true,
+      "verification_reason": null,
+      "receipt": {
+        "byte_len": 13962,
+        "sha": "b78d85031c2cd9feaefd8aa4f7643d748a1f286441eb4aff165737baab212e9d",
+        "source_generation": "original:b78d85031c2cd9feaefd8aa4f7643d748a1f286441eb4aff165737baab212e9d:111696"
+      },
+      "full_raw_read_verified": true
+    },
+    {
+      "entry_id": "mla-c343dd7073a5",
+      "source_sha256": "c343dd7073a5faea61ce367a573824e3e66df354a5ccd4520b073f60d012be7a",
+      "size_bytes": 6014,
+      "source_type": "md",
+      "source_generation": "original:c343dd7073a5faea61ce367a573824e3e66df354a5ccd4520b073f60d012be7a:48112",
+      "category": "victim_verification_axiom",
+      "artifact_kind": "original",
+      "epistemic_label": "ethical_evaluation",
+      "note": "責任主義による報酬体系と、生活と労働の完全分離",
+      "verification_status": "VERIFIED",
+      "verified": true,
+      "verification_reason": null,
+      "receipt": {
+        "byte_len": 6014,
+        "sha": "c343dd7073a5faea61ce367a573824e3e66df354a5ccd4520b073f60d012be7a",
+        "source_generation": "original:c343dd7073a5faea61ce367a573824e3e66df354a5ccd4520b073f60d012be7a:48112"
+      },
+      "full_raw_read_verified": true
+    },
+    {
+      "entry_id": "mla-91e2b61c89ec",
+      "source_sha256": "91e2b61c89eccddf860fbce2d49c630791703c96b7b8248872c58fa0cc408fbe",
+      "size_bytes": 9278,
+      "source_type": "md",
+      "source_generation": "original:91e2b61c89eccddf860fbce2d49c630791703c96b7b8248872c58fa0cc408fbe:74224",
+      "category": "observed_knowledge",
+      "artifact_kind": "original",
+      "epistemic_label": "party_testimony",
+      "note": "「俺という人間」の N=0 性について",
+      "verification_status": "VERIFIED",
+      "verified": true,
+      "verification_reason": null,
+      "receipt": {
+        "byte_len": 9278,
+        "sha": "91e2b61c89eccddf860fbce2d49c630791703c96b7b8248872c58fa0cc408fbe",
+        "source_generation": "original:91e2b61c89eccddf860fbce2d49c630791703c96b7b8248872c58fa0cc408fbe:74224"
+      },
+      "full_raw_read_verified": true
+    },
+    {
+      "entry_id": "mla-01bf27fa29b9",
+      "source_sha256": "01bf27fa29b96f7a29443a765e46ab516c4dde2e70b924e7424631755986f913",
+      "size_bytes": 318248,
+      "source_type": "md",
+      "source_generation": null,
+      "category": "regression_case",
+      "artifact_kind": "raw_dialogue_log",
+      "epistemic_label": "unconfirmed",
+      "note": "世界79起動（source_generation欠落・fail-closed検証対象）",
+      "verification_status": "FAIL_CLOSED",
+      "verified": false,
+      "verification_reason": "missing_source_generation",
+      "receipt": null,
+      "full_raw_read_verified": false
+    }
+  ]
+}
