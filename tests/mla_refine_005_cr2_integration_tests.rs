@@ -321,7 +321,7 @@ fn cr2_06_full_store_logical_and_disk_comparison() {
     for (path, content) in &docs {
         dispatch_tool(
             &s_legacy,
-            &auth,
+            &auth_for(&["*"]),
             "mla_register",
             json!({"path": path, "content_utf8": content, "storage_mode": "legacy"}),
         )

@@ -19,10 +19,10 @@ fn open_resolved_doc(
     sha: &str,
     rec: Option<&crate::source::SourceRecord>,
 ) -> Result<crate::source::SourceDocument, MlaError> {
+    // CR5-02: Always open directly from the authorized resolved SourceRecord when present
+    // (never fall back to bare SHA lookup for scope=None / memory_id=Some or any record).
     if let Some(r) = rec {
-        if let (Some(ref s), Some(ref m)) = (&r.scope_id, &r.memory_id) {
-            return Ok(store.source_by_memory_id(s, m)?);
-        }
+        return Ok(store.source_for_record(r)?);
     }
     Ok(store.source(sha)?)
 }

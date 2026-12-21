@@ -673,12 +673,19 @@ pub fn serve_http_with_tokens(
     cfg: &super::config::MlaConfig,
 ) -> std::io::Result<()> {
     use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
-    // CR4-01: Run safe orphan `.mla-tmp/` cleanup at HTTP server startup (60s age guard).
+    // CR4-01 / CR5-04: Run safe orphan `.mla-tmp/` and internal temp-file recovery at HTTP startup.
     let cleanup = super::register::cleanup_stale_mla_tmp_with_age(&store_root, 60);
     if !cleanup.errors.is_empty() {
         eprintln!(
             "mla startup tmp cleanup warnings: removed={} skipped_unsafe={} errors={:?}",
             cleanup.removed, cleanup.skipped_unsafe, cleanup.errors
+        );
+    }
+    let internal_cleanup = SourceStore::open(&store_root).recover_internal_tmp_files();
+    if !internal_cleanup.errors.is_empty() || internal_cleanup.removed > 0 {
+        eprintln!(
+            "mla startup internal tmp recovery: removed={} skipped_unsafe={} errors={:?}",
+            internal_cleanup.removed, internal_cleanup.skipped_unsafe, internal_cleanup.errors
         );
     }
     let listener = TcpListener::bind(bind_addr)?;

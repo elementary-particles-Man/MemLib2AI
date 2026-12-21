@@ -182,11 +182,13 @@ pub fn dispatch(store: &SourceStore, auth: &AuthContext, name: &str, args: serde
         _ => "legacy",
     };
 
-    if selected_mode == "chunk_pool" {
-        let scope = scope_id.unwrap_or("default");
-        if !auth.allows_scope(scope) {
-            return Err(MlaError::forbidden(format!("scope '{}' not permitted", scope)));
-        }
+    // CR5-01: Enforce effective authorization scope for ALL storage modes before any persistence.
+    let effective_scope = match selected_mode {
+        "chunk_pool" => scope_id.unwrap_or("default"),
+        _ => scope_id.unwrap_or(actual_sha.as_str()),
+    };
+    if !auth.allows_scope(effective_scope) {
+        return Err(MlaError::forbidden(format!("scope '{}' not permitted", effective_scope)));
     }
 
     // CR3-03: Register directly from in-memory bytes (ZERO `.mla-tmp/` file created on disk).

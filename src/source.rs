@@ -341,6 +341,159 @@ impl SourceStore {
             })
     }
 
+    /// CR5-02: Opens a `SourceDocument` bound strictly to an already-authorized `SourceRecord`,
+    /// preserving its `scope_id`, `memory_id`, `source_sha256`, and `source_generation`
+    /// (including `scope_id=None, memory_id=Some(...)`).
+    pub fn source_for_record(&self, rec: &SourceRecord) -> Result<SourceDocument, SourceError> {
+        let _lock = CatalogLock::acquire(&self.root, false)?;
+        if self.is_forgotten(&rec.source_sha256)? {
+            return Err(SourceError::SourceForgotten(rec.source_sha256.clone()));
+        }
+        if let (Some(ref scope_id), Some(ref memory_id)) = (&rec.scope_id, &rec.memory_id) {
+            if self.is_memory_forgotten(scope_id, memory_id) {
+                return Err(SourceError::SourceForgotten(memory_id.clone()));
+            }
+        }
+        let sha = rec.source_sha256.clone();
+        if rec.storage_backend.as_deref() == Some("chunk_pool") {
+            let (Some(ref scope_id), Some(ref memory_id)) = (&rec.scope_id, &rec.memory_id) else {
+                return Err(SourceError::SourceNotFound(sha));
+            };
+            let man_path = self
+                .root
+                .join("scopes")
+                .join(scope_id)
+                .join("manifests")
+                .join(format!("{sha}.mlac"));
+            if !man_path.is_file() {
+                return Err(SourceError::SourceNotFound(memory_id.clone()));
+            }
+            let byte_len = rec.size_bytes.unwrap_or(0);
+            return Ok(SourceDocument {
+                path: man_path,
+                expected_sha256: sha,
+                byte_len,
+                record: Some(rec.clone()),
+                root: self.root.clone(),
+                chunk_pool_ref: Some((scope_id.clone(), memory_id.clone())),
+            });
+        }
+        // Legacy record (scoped or unscoped): verify candidate file SHA-256 matches rec.source_sha256.
+        let source_dir = self.root.join("sources").join(&sha);
+        let mut candidates = fs::read_dir(&source_dir)
+            .map_err(|_| SourceError::SourceNotFound(sha.clone()))?
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .filter(|path| {
+                path.is_file()
+                    && path
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .is_some_and(is_original_filename)
+            })
+            .collect::<Vec<_>>();
+        candidates.sort();
+        let mut matched: Option<(PathBuf, u64)> = None;
+        let mut last_actual: Option<String> = None;
+        for cand in candidates {
+            let actual = sha256_reader(File::open(&cand)?)?;
+            if actual == sha {
+                let len = fs::metadata(&cand)?.len();
+                matched = Some((cand, len));
+                break;
+            }
+            last_actual = Some(actual);
+        }
+        let (path, byte_len) = match matched {
+            Some(pair) => pair,
+            None => {
+                if let Some(actual) = last_actual {
+                    return Err(SourceError::SourceHashMismatch {
+                        expected: sha,
+                        actual,
+                    });
+                }
+                return Err(SourceError::SourceNotFound(sha));
+            }
+        };
+        Ok(SourceDocument {
+            path,
+            expected_sha256: sha,
+            byte_len,
+            record: Some(rec.clone()),
+            root: self.root.clone(),
+            chunk_pool_ref: None,
+        })
+    }
+
+    /// CR5-04: Recovers orphaned internal atomic-write temp files (`*.tmp-*`, `*.tmp.*`)
+    /// under exclusive `catalog/.sources.lock`, proving no cooperating writer holds the store lock.
+    /// Never removes lock files or unrecognized files; reports all skipped/error counts.
+    pub fn recover_internal_tmp_files(&self) -> InternalTmpReport {
+        let mut report = InternalTmpReport::default();
+        let Ok(_lock) = CatalogLock::acquire(&self.root, true) else {
+            report.errors.push("failed to acquire exclusive catalog lock".into());
+            return report;
+        };
+        let subdirs = ["catalog", "sources", "normalized", "forgotten", "scopes"];
+        let mut stack: Vec<PathBuf> = subdirs
+            .iter()
+            .map(|s| self.root.join(s))
+            .filter(|p| p.is_dir())
+            .collect();
+        while let Some(dir) = stack.pop() {
+            let rd = match fs::read_dir(&dir) {
+                Ok(rd) => rd,
+                Err(e) => {
+                    report.errors.push(format!("read_dir {}: {e}", dir.display()));
+                    continue;
+                }
+            };
+            for entry_res in rd {
+                let entry = match entry_res {
+                    Ok(e) => e,
+                    Err(e) => {
+                        report.errors.push(format!("entry error in {}: {e}", dir.display()));
+                        continue;
+                    }
+                };
+                let p = entry.path();
+                let Ok(ft) = entry.file_type() else {
+                    report.skipped_unsafe += 1;
+                    continue;
+                };
+                if ft.is_dir() {
+                    stack.push(p);
+                    continue;
+                }
+                if !ft.is_file() {
+                    report.skipped_unsafe += 1;
+                    continue;
+                }
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if name.ends_with(".lock") {
+                    continue;
+                }
+                let is_internal_tmp = name.contains(".tmp-") || name.contains(".tmp.");
+                if !is_internal_tmp {
+                    continue;
+                }
+                // Extra safety: never remove if a recognizable PID is still alive.
+                if let Some(pid) = parse_internal_tmp_pid(&name) {
+                    if pid == std::process::id() || is_unix_pid_alive(pid) {
+                        report.skipped_unsafe += 1;
+                        continue;
+                    }
+                }
+                match fs::remove_file(&p) {
+                    Ok(()) => report.removed += 1,
+                    Err(e) => report.errors.push(format!("remove {}: {e}", p.display())),
+                }
+            }
+        }
+        report
+    }
+
     /// Resolves a specific `SourceDocument` by `(scope_id, memory_id)` for both
     /// `chunk_pool` and `legacy` scoped records (CR2-01 / CR2-02 / CR3-01 / CR3-02).
     pub fn source_by_memory_id(
@@ -629,10 +782,42 @@ impl SourceStore {
             return Err(SourceError::UnsupportedSourceType(extension));
         }
         let source_sha256 = sha256_hex(bytes);
-        // CR4-03: Acquire exclusive CatalogLock BEFORE forgotten check, original write, and source-map write.
+        // CR4-03 / CR5-03: Acquire exclusive CatalogLock and check forgotten + logical ID conflict
+        // BEFORE creating any directory, original.* file, or source-map.json!
         let _catalog_guard = CatalogLock::acquire(&self.root, true)?;
         if self.is_forgotten(&source_sha256)? {
             return Err(SourceError::SourceForgotten(source_sha256));
+        }
+
+        let memory_id = match (scope_id, explicit_memory_id) {
+            (_, Some(mid)) if !mid.is_empty() => Some(mid.to_string()),
+            (Some(s), _) => {
+                let lp = normalized_logical
+                    .as_deref()
+                    .unwrap_or(&source_sha256);
+                Some(Self::derive_memory_id(s, lp, &source_sha256))
+            }
+            (None, _) => None,
+        };
+        if let (Some(s), Some(m)) = (scope_id, memory_id.as_deref()) {
+            if self.is_memory_forgotten(s, m) {
+                return Err(SourceError::SourceForgotten(m.to_string()));
+            }
+        }
+
+        let catalog = self.root.join("catalog/sources.jsonl");
+        let existing_records = self.list_records_unlocked()?;
+        if let Some(ref mid) = memory_id {
+            if let Some(conflict) = existing_records.iter().find(|r| {
+                r.scope_id.as_deref() == scope_id
+                    && r.memory_id.as_deref() == Some(mid.as_str())
+                    && r.source_sha256 != source_sha256
+            }) {
+                return Err(SourceError::InvalidLogicalPath(format!(
+                    "memory_id conflict for '{mid}': existing sha256={}, new sha256={source_sha256}",
+                    conflict.source_sha256
+                )));
+            }
         }
 
         let source_dir = self.root.join("sources").join(&source_sha256);
@@ -685,37 +870,6 @@ impl SourceStore {
             write_atomic_file(&source_map_path, &map_bytes)?;
         }
 
-        let memory_id = match (scope_id, explicit_memory_id) {
-            (_, Some(mid)) if !mid.is_empty() => Some(mid.to_string()),
-            (Some(s), _) => {
-                let lp = normalized_logical
-                    .as_deref()
-                    .unwrap_or(&source_sha256);
-                Some(Self::derive_memory_id(s, lp, &source_sha256))
-            }
-            (None, _) => None,
-        };
-        if let (Some(s), Some(m)) = (scope_id, memory_id.as_deref()) {
-            if self.is_memory_forgotten(s, m) {
-                return Err(SourceError::SourceForgotten(m.to_string()));
-            }
-        }
-
-        let catalog = self.root.join("catalog/sources.jsonl");
-        let existing_records = self.list_records_unlocked()?;
-        // CR4-04: Never silently pick a record from another scope or overwrite conflicting SHA for same memory_id.
-        if let Some(ref mid) = memory_id {
-            if let Some(conflict) = existing_records.iter().find(|r| {
-                r.scope_id.as_deref() == scope_id
-                    && r.memory_id.as_deref() == Some(mid.as_str())
-                    && r.source_sha256 != source_sha256
-            }) {
-                return Err(SourceError::InvalidLogicalPath(format!(
-                    "memory_id conflict for '{mid}': existing sha256={}, new sha256={source_sha256}",
-                    conflict.source_sha256
-                )));
-            }
-        }
         let existing = if scope_id.is_some() || memory_id.is_some() {
             existing_records.iter().find(|r| {
                 r.source_sha256 == source_sha256
@@ -1232,6 +1386,45 @@ impl SourceStore {
             Err(error) => Err(SourceError::Io(error)),
         }
     }
+}
+
+/// CR5-04: Result report from `SourceStore::recover_internal_tmp_files`.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct InternalTmpReport {
+    pub removed: usize,
+    pub skipped_unsafe: usize,
+    pub errors: Vec<String>,
+}
+
+fn parse_internal_tmp_pid(name: &str) -> Option<u32> {
+    if let Some(rest) = name.split_once(".tmp-").map(|(_, r)| r) {
+        return rest.split('-').next()?.parse::<u32>().ok();
+    }
+    if let Some(rest) = name.split_once(".tmp.").map(|(_, r)| r) {
+        return rest.split('.').next()?.parse::<u32>().ok();
+    }
+    None
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "freebsd"))]
+fn is_unix_pid_alive(pid: u32) -> bool {
+    const ESRCH: i32 = 3;
+    extern "C" {
+        fn kill(pid: i32, sig: i32) -> i32;
+    }
+    let Ok(ipid) = i32::try_from(pid) else {
+        return true; // fail safe
+    };
+    let rc = unsafe { kill(ipid, 0) };
+    if rc == 0 {
+        return true;
+    }
+    std::io::Error::last_os_error().raw_os_error() != Some(ESRCH)
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "freebsd")))]
+fn is_unix_pid_alive(_pid: u32) -> bool {
+    true // fail safe on unsupported targets
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
