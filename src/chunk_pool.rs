@@ -253,6 +253,7 @@ pub enum ChunkPoolError {
     Json(serde_json::Error),
     InvalidScope(String),
     InvalidMemoryId(String),
+    MemoryIdConflict { memory_id: String, existing_sha256: String, new_sha256: String },
     NonByteAligned { valid_bit_len: u64 },
     MemoryNotFound(String),
     MemoryForgotten(String),
@@ -271,6 +272,10 @@ impl fmt::Display for ChunkPoolError {
             Self::Json(e) => write!(f, "chunk pool JSON error: {e}"),
             Self::InvalidScope(s) => write!(f, "invalid scope_id: {s}"),
             Self::InvalidMemoryId(m) => write!(f, "invalid memory_id: {m}"),
+            Self::MemoryIdConflict { memory_id, existing_sha256, new_sha256 } => write!(
+                f,
+                "memory_id conflict for '{memory_id}': existing sha256={existing_sha256}, new sha256={new_sha256}"
+            ),
             Self::NonByteAligned { valid_bit_len } => write!(
                 f,
                 "non-byte-aligned input ({valid_bit_len} bits); use CompressionStore"
@@ -968,6 +973,13 @@ impl ChunkPoolStore {
         if let Some(existing) = records.iter().find(|r| r.memory_id == memory_id) {
             if existing.forgotten {
                 return Err(ChunkPoolError::MemoryForgotten(memory_id.to_string()));
+            }
+            if existing.input_sha256 != input_hex {
+                return Err(ChunkPoolError::MemoryIdConflict {
+                    memory_id: memory_id.to_string(),
+                    existing_sha256: existing.input_sha256.clone(),
+                    new_sha256: input_hex,
+                });
             }
         }
 

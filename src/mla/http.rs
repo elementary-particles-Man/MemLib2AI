@@ -673,6 +673,14 @@ pub fn serve_http_with_tokens(
     cfg: &super::config::MlaConfig,
 ) -> std::io::Result<()> {
     use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
+    // CR4-01: Run safe orphan `.mla-tmp/` cleanup at HTTP server startup (60s age guard).
+    let cleanup = super::register::cleanup_stale_mla_tmp_with_age(&store_root, 60);
+    if !cleanup.errors.is_empty() {
+        eprintln!(
+            "mla startup tmp cleanup warnings: removed={} skipped_unsafe={} errors={:?}",
+            cleanup.removed, cleanup.skipped_unsafe, cleanup.errors
+        );
+    }
     let listener = TcpListener::bind(bind_addr)?;
     let active = Arc::new(AtomicUsize::new(0));
     let oauth = Arc::new(OAuthState::load(&store_root));

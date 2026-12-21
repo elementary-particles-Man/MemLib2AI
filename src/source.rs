@@ -381,7 +381,7 @@ impl SourceStore {
                 chunk_pool_ref: Some((scope_id.to_string(), memory_id.to_string())),
             });
         }
-        // Legacy scoped record: resolve authoritative original.* file under sources/<sha>/
+        // Legacy scoped record: verify candidate file SHA-256 matches expected_sha256 (CR4-02).
         let source_dir = self.root.join("sources").join(&sha);
         let mut candidates = fs::read_dir(&source_dir)
             .map_err(|_| SourceError::SourceNotFound(sha.clone()))?
@@ -396,15 +396,33 @@ impl SourceStore {
             })
             .collect::<Vec<_>>();
         candidates.sort();
-        let path = candidates
-            .into_iter()
-            .find(|p| p.is_file())
-            .ok_or_else(|| SourceError::SourceNotFound(sha.clone()))?;
-        let metadata = fs::metadata(&path)?;
+        let mut matched: Option<(PathBuf, u64)> = None;
+        let mut last_actual: Option<String> = None;
+        for cand in candidates {
+            let actual = sha256_reader(File::open(&cand)?)?;
+            if actual == sha {
+                let len = fs::metadata(&cand)?.len();
+                matched = Some((cand, len));
+                break;
+            }
+            last_actual = Some(actual);
+        }
+        let (path, byte_len) = match matched {
+            Some(pair) => pair,
+            None => {
+                if let Some(actual) = last_actual {
+                    return Err(SourceError::SourceHashMismatch {
+                        expected: sha,
+                        actual,
+                    });
+                }
+                return Err(SourceError::SourceNotFound(sha));
+            }
+        };
         Ok(SourceDocument {
             path,
             expected_sha256: sha,
-            byte_len: metadata.len(),
+            byte_len,
             record: Some(rec),
             root: self.root.clone(),
             chunk_pool_ref: None,
@@ -422,10 +440,7 @@ impl SourceStore {
         scope_id: &str,
         explicit_memory_id: Option<&str>,
     ) -> Result<(RegistrationResult, SourceRecord), SourceError> {
-        use std::sync::atomic::{AtomicU64, Ordering};
-        static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
-        let next_seq = || TMP_SEQ.fetch_add(1, Ordering::Relaxed);
-
+        let _ = logical_path;
         let normalized_logical = match logical_path {
             Some(raw) => Some(
                 normalize_logical_path(raw)
@@ -474,26 +489,13 @@ impl SourceStore {
 
         let parsed = crate::parser::parse_source(bytes)
             .map_err(|error| SourceError::Io(io::Error::new(io::ErrorKind::InvalidData, error)))?;
-        let normalized_dir = self
-            .root
-            .join("normalized")
-            .join(format!("mla-rust-{}", &source_sha256[..12]));
+        let normalized_dir = normalized_dir_for_sha(&self.root, &source_sha256);
         fs::create_dir_all(&normalized_dir)?;
         let source_map_path = normalized_dir.join("source-map.json");
         if !source_map_path.exists() {
-            let temporary = normalized_dir.join(format!(
-                ".source-map.tmp-{}-{}",
-                std::process::id(),
-                next_seq()
-            ));
-            {
-                let mut file = File::create(&temporary)?;
-                serde_json::to_writer_pretty(&mut file, &parsed)?;
-                file.write_all(b"\n")?;
-                file.sync_all()?;
-            }
-            fs::rename(&temporary, &source_map_path)?;
-            let _ = File::open(&normalized_dir).and_then(|d| d.sync_all());
+            let mut map_bytes = serde_json::to_vec_pretty(&parsed)?;
+            map_bytes.push(b'\n');
+            write_atomic_file(&source_map_path, &map_bytes)?;
         }
 
         let catalog = self.root.join("catalog/sources.jsonl");
@@ -614,10 +616,7 @@ impl SourceStore {
         scope_id: Option<&str>,
         explicit_memory_id: Option<&str>,
     ) -> Result<(RegistrationResult, SourceRecord), SourceError> {
-        use std::sync::atomic::{AtomicU64, Ordering};
-        static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
-        let next_seq = || TMP_SEQ.fetch_add(1, Ordering::Relaxed);
-
+        let _ = logical_path;
         let normalized_logical = match logical_path {
             Some(raw) => Some(
                 normalize_logical_path(raw)
@@ -630,6 +629,8 @@ impl SourceStore {
             return Err(SourceError::UnsupportedSourceType(extension));
         }
         let source_sha256 = sha256_hex(bytes);
+        // CR4-03: Acquire exclusive CatalogLock BEFORE forgotten check, original write, and source-map write.
+        let _catalog_guard = CatalogLock::acquire(&self.root, true)?;
         if self.is_forgotten(&source_sha256)? {
             return Err(SourceError::SourceForgotten(source_sha256));
         }
@@ -670,47 +671,18 @@ impl SourceStore {
             }
         }
         if !already_present {
-            let temporary = source_dir.join(format!(
-                ".original.tmp-{}-{}",
-                std::process::id(),
-                next_seq()
-            ));
-            {
-                let mut file = File::create(&temporary)?;
-                file.write_all(bytes)?;
-                file.sync_all()?;
-            }
-            fs::rename(&temporary, &source_path)?;
-            let _ = File::open(&source_dir).and_then(|d| d.sync_all());
+            write_atomic_file(&source_path, bytes)?;
         }
 
         let parsed = crate::parser::parse_source(bytes)
             .map_err(|error| SourceError::Io(io::Error::new(io::ErrorKind::InvalidData, error)))?;
-        let normalized_dir = self
-            .root
-            .join("normalized")
-            .join(format!("mla-rust-{}", &source_sha256[..12]));
+        let normalized_dir = normalized_dir_for_sha(&self.root, &source_sha256);
         fs::create_dir_all(&normalized_dir)?;
         let source_map_path = normalized_dir.join("source-map.json");
         if !source_map_path.exists() {
-            let temporary = normalized_dir.join(format!(
-                ".source-map.tmp-{}-{}",
-                std::process::id(),
-                next_seq()
-            ));
-            {
-                let mut file = File::create(&temporary)?;
-                serde_json::to_writer_pretty(&mut file, &parsed)?;
-                file.write_all(b"\n")?;
-                file.sync_all()?;
-            }
-            fs::rename(&temporary, &source_map_path)?;
-            let _ = File::open(&normalized_dir).and_then(|d| d.sync_all());
-        }
-
-        let _catalog_guard = CatalogLock::acquire(&self.root, true)?;
-        if self.is_forgotten(&source_sha256)? {
-            return Err(SourceError::SourceForgotten(source_sha256));
+            let mut map_bytes = serde_json::to_vec_pretty(&parsed)?;
+            map_bytes.push(b'\n');
+            write_atomic_file(&source_map_path, &map_bytes)?;
         }
 
         let memory_id = match (scope_id, explicit_memory_id) {
@@ -731,14 +703,31 @@ impl SourceStore {
 
         let catalog = self.root.join("catalog/sources.jsonl");
         let existing_records = self.list_records_unlocked()?;
-        let existing = if scope_id.is_some() {
+        // CR4-04: Never silently pick a record from another scope or overwrite conflicting SHA for same memory_id.
+        if let Some(ref mid) = memory_id {
+            if let Some(conflict) = existing_records.iter().find(|r| {
+                r.scope_id.as_deref() == scope_id
+                    && r.memory_id.as_deref() == Some(mid.as_str())
+                    && r.source_sha256 != source_sha256
+            }) {
+                return Err(SourceError::InvalidLogicalPath(format!(
+                    "memory_id conflict for '{mid}': existing sha256={}, new sha256={source_sha256}",
+                    conflict.source_sha256
+                )));
+            }
+        }
+        let existing = if scope_id.is_some() || memory_id.is_some() {
             existing_records.iter().find(|r| {
                 r.source_sha256 == source_sha256
                     && r.scope_id.as_deref() == scope_id
                     && r.memory_id == memory_id
             })
         } else {
-            existing_records.iter().find(|r| r.source_sha256 == source_sha256)
+            existing_records.iter().find(|r| {
+                r.source_sha256 == source_sha256
+                    && r.scope_id.is_none()
+                    && r.memory_id.is_none()
+            })
         };
         let catalog_appended = existing.is_none();
         let saved_record = if catalog_appended {
@@ -865,7 +854,6 @@ impl SourceStore {
         use std::sync::atomic::{AtomicU64, Ordering};
         static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
         let next_seq = || TMP_SEQ.fetch_add(1, Ordering::Relaxed);
-
         let normalized_logical = match logical_path {
             Some(raw) => Some(
                 normalize_logical_path(raw)
@@ -1738,8 +1726,15 @@ impl SourceDocument {
     }
 
     pub fn source_map_path(&self) -> Option<PathBuf> {
-        let prefix = &self.expected_sha256[..self.expected_sha256.len().min(12)];
         let normalized = self.root.join("normalized");
+        // CR4-06: prefer exact full-SHA directory first (collision isolation).
+        let full_candidate = normalized
+            .join(format!("mla-rust-{}", self.expected_sha256))
+            .join("source-map.json");
+        if full_candidate.is_file() && source_map_matches_sha(&full_candidate, &self.expected_sha256) {
+            return Some(full_candidate);
+        }
+        let prefix = &self.expected_sha256[..self.expected_sha256.len().min(12)];
         let mut candidates = fs::read_dir(normalized)
             .ok()?
             .filter_map(Result::ok)
@@ -1749,11 +1744,31 @@ impl SourceDocument {
                     .is_some_and(|name| name.to_string_lossy().ends_with(prefix))
             })
             .map(|path| path.join("source-map.json"))
-            .filter(|path| path.is_file())
+            .filter(|path| path.is_file() && source_map_matches_sha(path, &self.expected_sha256))
             .collect::<Vec<_>>();
         candidates.sort();
         candidates.into_iter().next()
     }
+}
+
+fn source_map_matches_sha(path: &Path, expected_sha256: &str) -> bool {
+    fs::read(path)
+        .ok()
+        .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+        .and_then(|v| v.get("source_sha256").and_then(|s| s.as_str()).map(String::from))
+        .is_some_and(|actual| actual == expected_sha256)
+}
+
+/// CR4-06: Backward-compatible `normalized/mla-rust-<sha12>` selector that isolates
+/// into `normalized/mla-rust-<full64>` if a 12-char prefix collision is detected.
+pub(crate) fn normalized_dir_for_sha(root: &Path, sha256: &str) -> PathBuf {
+    let base = root.join("normalized");
+    let short_dir = base.join(format!("mla-rust-{}", &sha256[..sha256.len().min(12)]));
+    let short_map = short_dir.join("source-map.json");
+    if short_map.is_file() && !source_map_matches_sha(&short_map, sha256) {
+        return base.join(format!("mla-rust-{sha256}"));
+    }
+    short_dir
 }
 
 #[cfg(test)]

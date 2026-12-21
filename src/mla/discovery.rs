@@ -36,7 +36,9 @@ pub fn tool_definitions() -> Vec<serde_json::Value> {
                 "type": "object",
                 "properties": {
                     "sha": {"type": "string", "description": "Canonical source SHA-256."},
-                    "source_sha256": {"type": "string", "description": "Deprecated compatibility alias for sha."}
+                    "source_sha256": {"type": "string", "description": "Deprecated compatibility alias for sha."},
+                    "memory_id": {"type": "string", "description": "Optional logical memory ID to disambiguate records sharing a SHA-256."},
+                    "scope_id": {"type": "string", "description": "Optional authorization scope ID to disambiguate records sharing a SHA-256."}
                 }
             }
         }),

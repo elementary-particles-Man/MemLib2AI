@@ -22,53 +22,105 @@ pub fn tool_definitions() -> Vec<serde_json::Value> {
     })]
 }
 
-/// CR3-03: Removes orphaned `.mla-tmp/reg-<sha>-<pid>-<seq>.<ext>` temp files ONLY
-/// when the owning `<pid>` is provably dead on Unix (`kill(pid, 0) == -1 && errno == ESRCH`).
-/// Never removes temp files owned by any live process.
-pub fn cleanup_stale_mla_tmp(store_root: &std::path::Path) -> usize {
+/// CR4-01: Report returned by startup orphan `.mla-tmp/` cleanup.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct TmpCleanupReport {
+    pub removed: usize,
+    pub skipped_unsafe: usize,
+    pub errors: Vec<String>,
+}
+
+/// CR3-03 / CR4-01: Removes orphaned `.mla-tmp/reg-<sha>-<pid>-<seq>.<ext>` temp files ONLY
+/// when the owning `<pid>` is provably dead on Unix AND the file age exceeds `min_age_secs`
+/// (PID reuse protection). Never removes live-process files or swallows errors.
+pub fn cleanup_stale_mla_tmp_with_age(
+    store_root: &std::path::Path,
+    min_age_secs: u64,
+) -> TmpCleanupReport {
+    let mut report = TmpCleanupReport::default();
     let tmp_dir = store_root.join(".mla-tmp");
-    let Ok(rd) = std::fs::read_dir(&tmp_dir) else {
-        return 0;
+    let rd = match std::fs::read_dir(&tmp_dir) {
+        Ok(rd) => rd,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return report,
+        Err(e) => {
+            report.errors.push(format!("read_dir {}: {e}", tmp_dir.display()));
+            return report;
+        }
     };
-    let mut removed = 0usize;
-    for entry in rd.flatten() {
+    let now = std::time::SystemTime::now();
+    for entry_res in rd {
+        let entry = match entry_res {
+            Ok(e) => e,
+            Err(e) => {
+                report.errors.push(format!("dir entry error: {e}"));
+                continue;
+            }
+        };
         let name = entry.file_name().to_string_lossy().into_owned();
         if !name.starts_with("reg-") {
+            report.skipped_unsafe += 1;
             continue;
         }
         let parts: Vec<&str> = name.split('-').collect();
         if parts.len() < 4 {
+            report.skipped_unsafe += 1;
             continue;
         }
         let Ok(pid) = parts[2].parse::<u32>() else {
+            report.skipped_unsafe += 1;
             continue;
         };
         if pid == 0 || pid == std::process::id() {
+            report.skipped_unsafe += 1;
             continue;
         }
-        if is_pid_dead(pid) && std::fs::remove_file(entry.path()).is_ok() {
-            removed += 1;
+        if min_age_secs > 0 {
+            let too_fresh = entry
+                .metadata()
+                .ok()
+                .and_then(|m| m.modified().ok())
+                .and_then(|mt| now.duration_since(mt).ok())
+                .is_none_or(|age| age.as_secs() < min_age_secs);
+            if too_fresh {
+                report.skipped_unsafe += 1;
+                continue;
+            }
+        }
+        if is_pid_dead(pid) {
+            match std::fs::remove_file(entry.path()) {
+                Ok(()) => report.removed += 1,
+                Err(e) => report.errors.push(format!("remove {}: {e}", entry.path().display())),
+            }
+        } else {
+            report.skipped_unsafe += 1;
         }
     }
-    removed
+    report
 }
 
-#[cfg(unix)]
+pub fn cleanup_stale_mla_tmp(store_root: &std::path::Path) -> usize {
+    cleanup_stale_mla_tmp_with_age(store_root, 0).removed
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "freebsd"))]
 fn is_pid_dead(pid: u32) -> bool {
+    const ESRCH: i32 = 3;
     extern "C" {
         fn kill(pid: i32, sig: i32) -> i32;
     }
-    let rc = unsafe { kill(pid as i32, 0) };
+    let Ok(ipid) = i32::try_from(pid) else {
+        return false;
+    };
+    let rc = unsafe { kill(ipid, 0) };
     if rc == 0 {
         return false;
     }
-    // ESRCH (3 on Linux) means the process does not exist.
-    std::io::Error::last_os_error().raw_os_error() == Some(3)
+    std::io::Error::last_os_error().raw_os_error() == Some(ESRCH)
 }
 
-#[cfg(not(unix))]
+#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "freebsd")))]
 fn is_pid_dead(_pid: u32) -> bool {
-    false // fail safe: never delete unknown PID temp files on non-Unix
+    false // fail safe: never delete unknown PID temp files on unsupported targets
 }
 
 pub fn dispatch(store: &SourceStore, auth: &AuthContext, name: &str, args: serde_json::Value) -> Result<serde_json::Value, MlaError> {
