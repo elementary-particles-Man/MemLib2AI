@@ -596,11 +596,12 @@ fn zstd_try(raw: &[u8]) -> (Vec<u8>, bool) {
     }
 }
 
-fn dir_has_entries(dir: &Path) -> bool {
-    let Ok(mut rd) = fs::read_dir(dir) else {
-        return false;
-    };
-    rd.next().is_some()
+fn dir_has_entries(dir: &Path) -> Result<bool, ChunkPoolError> {
+    match fs::read_dir(dir) {
+        Ok(mut rd) => Ok(rd.next().transpose()?.is_some()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(ChunkPoolError::Io(e)),
+    }
 }
 
 fn is_within_grace(path: &Path, now: SystemTime, grace_secs: u64) -> bool {
@@ -815,8 +816,8 @@ impl ChunkPoolStore {
         let path = self.memories_path(scope_id);
         if !path.exists() {
             // CR-01: fail closed if manifests or chunks exist without catalog.
-            if dir_has_entries(&self.manifests_dir(scope_id))
-                || dir_has_entries(&self.chunks_dir(scope_id))
+            if dir_has_entries(&self.manifests_dir(scope_id))?
+                || dir_has_entries(&self.chunks_dir(scope_id))?
             {
                 return Err(ChunkPoolError::CatalogCorrupt(format!(
                     "memories.jsonl missing for scope '{scope_id}' while manifests/chunks exist"
@@ -1047,7 +1048,7 @@ impl ChunkPoolStore {
                         && existing_man.raw_len == bytes.len() as u64
                         && existing_man.chunks.iter().all(|c| {
                             let h = bytes32_to_hex(&c.chunk_sha256);
-                            self.chunk_path(scope_id, &h).is_file()
+                            decode_and_verify_chunk(&self.chunk_path(scope_id, &h), c).is_ok()
                         }) =>
                 {
                     final_mode = existing_man.mode;
