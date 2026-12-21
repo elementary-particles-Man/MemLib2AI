@@ -46,6 +46,61 @@ impl From<crate::source::SourceError> for MlaError {
     }
 }
 
+pub(crate) fn record_allowed(auth: &AuthContext, rec: &crate::source::SourceRecord) -> bool {
+    if let Some(ref scope) = rec.scope_id {
+        auth.allows_scope(scope)
+    } else {
+        auth.allows_scope(&rec.source_sha256)
+    }
+}
+
+/// CR2-01 / CR2-03: Fail-closed authorization and unambiguous logical record resolution.
+/// - Catalog read errors are propagated (never turned into allow).
+/// - If multiple authorized logical memories share the same SHA and neither `memory_id`
+///   nor `scope_id` disambiguates them, returns `INVALID_INPUT` (never silently picks first).
+pub(crate) fn resolve_authorized_record(
+    store: &crate::source::SourceStore,
+    auth: &AuthContext,
+    sha: &str,
+    memory_id: Option<&str>,
+    scope_id: Option<&str>,
+) -> Result<Option<crate::source::SourceRecord>, MlaError> {
+    if !auth.can_read() {
+        return Err(MlaError::forbidden("read permission required"));
+    }
+    let all_matching = store.find_records_by_sha(sha)?;
+    if all_matching.is_empty() {
+        if !auth.allows_scope(sha) {
+            return Err(MlaError::forbidden("scope not permitted"));
+        }
+        return Ok(None);
+    }
+    let scoped: Vec<crate::source::SourceRecord> = all_matching
+        .into_iter()
+        .filter(|r| {
+            let mid_ok = memory_id.is_none_or(|m| r.memory_id.as_deref() == Some(m));
+            let scope_ok = scope_id.is_none_or(|s| r.scope_id.as_deref() == Some(s));
+            mid_ok && scope_ok
+        })
+        .collect();
+    if scoped.is_empty() {
+        return Err(MlaError::not_found("source not found"));
+    }
+    let authorized: Vec<crate::source::SourceRecord> = scoped
+        .into_iter()
+        .filter(|r| record_allowed(auth, r))
+        .collect();
+    if authorized.is_empty() {
+        return Err(MlaError::forbidden("scope not permitted"));
+    }
+    if authorized.len() > 1 {
+        return Err(MlaError::invalid(
+            "ambiguous sha matches multiple logical memories; specify memory_id or scope_id",
+        ));
+    }
+    Ok(authorized.into_iter().next())
+}
+
 pub(crate) fn extract_sha_arg<'a>(args: &'a serde_json::Value) -> Result<&'a str, MlaError> {
     let sha = args.get("sha").and_then(|v| v.as_str()).filter(|s| !s.is_empty());
     let compat = args

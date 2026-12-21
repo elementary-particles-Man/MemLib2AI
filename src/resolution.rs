@@ -180,11 +180,11 @@ impl MemoryStore {
         Ok(self.source(source_sha256)?.identity()?)
     }
 
-    pub fn parsed_source(
+    pub fn parsed_source_for_document(
         &self,
-        source_sha256: &str,
+        source: &SourceDocument,
     ) -> Result<(ParsedSource, bool), ResolutionError> {
-        let source = self.source(source_sha256)?;
+        let source_sha256 = source.expected_sha256();
         let data = source.read_byte_range(ByteRange::new(0, source.byte_len())?)?;
         let parsed = if let Some(path) = source.source_map_path() {
             let bytes = fs::read(path)?;
@@ -198,6 +198,14 @@ impl MemoryStore {
             )
         };
         Ok(parsed)
+    }
+
+    pub fn parsed_source(
+        &self,
+        source_sha256: &str,
+    ) -> Result<(ParsedSource, bool), ResolutionError> {
+        let source = self.source(source_sha256)?;
+        self.parsed_source_for_document(&source)
     }
 
     pub fn verify_parser_against_source_map(
@@ -262,12 +270,15 @@ impl MemoryStore {
         })
     }
 
-    pub fn children(
+    /// CR3-02: Lists child nodes for an already-authorized `SourceDocument` without
+    /// re-resolving by bare SHA-256.
+    pub fn children_for_document(
         &self,
-        source_sha256: &str,
+        source: &SourceDocument,
         parent_id: Option<&str>,
     ) -> Result<Vec<NodeRef>, ResolutionError> {
-        let (parsed, _) = self.parsed_source(source_sha256)?;
+        let source_sha256 = source.expected_sha256();
+        let (parsed, _) = self.parsed_source_for_document(source)?;
         let root_id = root_id(source_sha256);
         if parent_id.is_some_and(|parent| parent != root_id) {
             return Ok(Vec::new());
@@ -279,26 +290,37 @@ impl MemoryStore {
             .collect())
     }
 
-    pub fn read(
+    pub fn children(
         &self,
         source_sha256: &str,
+        parent_id: Option<&str>,
+    ) -> Result<Vec<NodeRef>, ResolutionError> {
+        let source = self.source(source_sha256)?;
+        self.children_for_document(&source, parent_id)
+    }
+
+    /// CR3-02: Reads R0..=RAW for an already-authorized `SourceDocument` without
+    /// re-resolving by bare SHA-256.
+    pub fn read_document(
+        &self,
+        source: &SourceDocument,
         request: ReadRequest,
     ) -> Result<ReadResponse, ResolutionError> {
-        let source = self.source(source_sha256)?;
+        let source_sha256 = source.expected_sha256().to_string();
         let identity = source.identity()?;
-        let (parsed, map_verified) = self.parsed_source(source_sha256)?;
+        let (parsed, map_verified) = self.parsed_source_for_document(source)?;
         let source_generation = identity.generation_id();
         let empty_integrity = |payload: Option<&[u8]>| Integrity {
-            source_sha256: source_sha256.to_string(),
+            source_sha256: source_sha256.clone(),
             source_generation: source_generation.clone(),
             payload_sha256: payload.map(sha256_hex),
             source_map_verified: map_verified,
         };
-        let root_id = root_id(source_sha256);
+        let root_id = root_id(&source_sha256);
         if request.resolution == Resolution::R0 {
             return Ok(ReadResponse {
                 status: Status::Ok,
-                source_sha256: source_sha256.to_string(),
+                source_sha256: source_sha256.clone(),
                 source_generation: source_generation.clone(),
                 representation_generation: None,
                 resolution: request.resolution,
@@ -318,10 +340,10 @@ impl MemoryStore {
         }
 
         if request.resolution == Resolution::R1 {
-            let nodes = self.children(source_sha256, request.node_id.as_deref())?;
+            let nodes = self.children_for_document(source, request.node_id.as_deref())?;
             if request.node_id.is_some() && nodes.is_empty() {
                 return Ok(no_match(
-                    source_sha256,
+                    &source_sha256,
                     source_generation,
                     request.resolution,
                     identity.valid_bit_len,
@@ -344,7 +366,7 @@ impl MemoryStore {
                 } else {
                     Status::Ok
                 },
-                source_sha256: source_sha256.to_string(),
+                source_sha256: source_sha256.clone(),
                 source_generation: source_generation.clone(),
                 representation_generation: None,
                 resolution: request.resolution,
@@ -372,6 +394,35 @@ impl MemoryStore {
                 ),
             });
         }
+        self.read_slice_for_document(source, &identity, &parsed, map_verified, &source_sha256, request)
+    }
+
+    pub fn read(
+        &self,
+        source_sha256: &str,
+        request: ReadRequest,
+    ) -> Result<ReadResponse, ResolutionError> {
+        let source = self.source(source_sha256)?;
+        self.read_document(&source, request)
+    }
+
+    fn read_slice_for_document(
+        &self,
+        source: &SourceDocument,
+        identity: &SourceIdentity,
+        parsed: &ParsedSource,
+        map_verified: bool,
+        source_sha256: &str,
+        request: ReadRequest,
+    ) -> Result<ReadResponse, ResolutionError> {
+        let source_generation = identity.generation_id();
+        let empty_integrity = |payload: Option<&[u8]>| Integrity {
+            source_sha256: source_sha256.to_string(),
+            source_generation: source_generation.clone(),
+            payload_sha256: payload.map(sha256_hex),
+            source_map_verified: map_verified,
+        };
+        let root_id = root_id(source_sha256);
 
         let selected_message = select_message(&parsed, request.node_id.as_deref(), request.ordinal);
         let selected_node = selected_message.map(|message| node_from_message(message, &root_id));

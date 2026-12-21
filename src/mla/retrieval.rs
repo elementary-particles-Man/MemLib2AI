@@ -3,14 +3,28 @@ use super::{AuthContext, MlaError};
 use crate::resolution::{MemoryStore, Resolution};
 use crate::source::{ByteRange, SourceStore};
 
-fn check_access(auth: &AuthContext, sha: &str) -> Result<(), MlaError> {
-    if !auth.can_read() {
-        return Err(MlaError::forbidden("read permission required"));
+fn check_access(
+    store: &SourceStore,
+    auth: &AuthContext,
+    sha: &str,
+    args: &serde_json::Value,
+) -> Result<Option<crate::source::SourceRecord>, MlaError> {
+    let memory_id = args.get("memory_id").and_then(|v| v.as_str()).filter(|s| !s.is_empty());
+    let scope_id = args.get("scope_id").and_then(|v| v.as_str()).filter(|s| !s.is_empty());
+    super::resolve_authorized_record(store, auth, sha, memory_id, scope_id)
+}
+
+fn open_resolved_doc(
+    store: &SourceStore,
+    sha: &str,
+    rec: Option<&crate::source::SourceRecord>,
+) -> Result<crate::source::SourceDocument, MlaError> {
+    // CR5-02: Always open directly from the authorized resolved SourceRecord when present
+    // (never fall back to bare SHA lookup for scope=None / memory_id=Some or any record).
+    if let Some(r) = rec {
+        return Ok(store.source_for_record(r)?);
     }
-    if !auth.allows_scope(sha) {
-        return Err(MlaError::forbidden("scope not permitted"));
-    }
-    Ok(())
+    Ok(store.source(sha)?)
 }
 
 fn decode_hex(hex: &str) -> Result<Vec<u8>, MlaError> {
@@ -29,11 +43,11 @@ fn decode_hex(hex: &str) -> Result<Vec<u8>, MlaError> {
 
 pub fn tool_definitions() -> Vec<serde_json::Value> {
     vec![
-        json!({"name":"mla_search","description":"Search for needle in source doc","inputSchema":{"type":"object","properties":{"sha":{"type":"string"},"needle_utf8":{"type":"string"},"needle_hex":{"type":"string"},"bit_len":{"type":"integer"},"cursor":{"type":"integer"},"limit":{"type":"integer"},"budget_bytes":{"type":"integer"}},"required":["sha"]}}),
-        json!({"name":"mla_children","description":"List children of node","inputSchema":{"type":"object","properties":{"sha":{"type":"string"},"limit":{"type":"integer"}},"required":["sha"]}}),
-        json!({"name":"mla_read","description":"Read byte or bit range from source doc","inputSchema":{"type":"object","properties":{"sha":{"type":"string"},"start":{"type":"integer"},"end":{"type":"integer"},"bit_start":{"type":"integer"},"bit_end":{"type":"integer"},"resolution":{"type":"string","enum":["R0","R1","R2","R3","RAW"]}},"required":["sha"]}}),
-        json!({"name":"mla_read_many","description":"Read multiple byte ranges with budget","inputSchema":{"type":"object","properties":{"sha":{"type":"string"},"ranges":{"type":"array"},"total_budget_bytes":{"type":"integer"}},"required":["sha","ranges","total_budget_bytes"]}}),
-        json!({"name":"mla_verify","description":"Verify source integrity and generation","inputSchema":{"type":"object","properties":{"sha":{"type":"string"},"expected_generation":{"type":["string","integer"]},"source_generation":{"type":["string","integer"]}},"required":["sha"]}}),
+        json!({"name":"mla_search","description":"Search for needle in source doc","inputSchema":{"type":"object","properties":{"sha":{"type":"string"},"memory_id":{"type":"string"},"scope_id":{"type":"string"},"needle_utf8":{"type":"string"},"needle_hex":{"type":"string"},"bit_len":{"type":"integer"},"cursor":{"type":"integer"},"limit":{"type":"integer"},"budget_bytes":{"type":"integer"}},"required":["sha"]}}),
+        json!({"name":"mla_children","description":"List children of node","inputSchema":{"type":"object","properties":{"sha":{"type":"string"},"memory_id":{"type":"string"},"scope_id":{"type":"string"},"limit":{"type":"integer"}},"required":["sha"]}}),
+        json!({"name":"mla_read","description":"Read byte or bit range from source doc","inputSchema":{"type":"object","properties":{"sha":{"type":"string"},"memory_id":{"type":"string"},"scope_id":{"type":"string"},"start":{"type":"integer"},"end":{"type":"integer"},"bit_start":{"type":"integer"},"bit_end":{"type":"integer"},"resolution":{"type":"string","enum":["R0","R1","R2","R3","RAW"]}},"required":["sha"]}}),
+        json!({"name":"mla_read_many","description":"Read multiple byte ranges with budget","inputSchema":{"type":"object","properties":{"sha":{"type":"string"},"memory_id":{"type":"string"},"scope_id":{"type":"string"},"ranges":{"type":"array"},"total_budget_bytes":{"type":"integer"}},"required":["sha","ranges","total_budget_bytes"]}}),
+        json!({"name":"mla_verify","description":"Verify source integrity and generation","inputSchema":{"type":"object","properties":{"sha":{"type":"string"},"memory_id":{"type":"string"},"scope_id":{"type":"string"},"expected_generation":{"type":["string","integer"]},"source_generation":{"type":["string","integer"]}},"required":["sha"]}}),
     ]
 }
 
@@ -50,7 +64,7 @@ pub fn dispatch(store: &SourceStore, auth: &AuthContext, name: &str, args: serde
 
 fn mla_search(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) -> Result<serde_json::Value, MlaError> {
     let sha = super::extract_sha_arg(&args)?;
-    check_access(auth, sha)?;
+    let resolved = check_access(store, auth, sha, &args)?;
 
     let needle: Vec<u8> = if let Some(utf8) = args.get("needle_utf8").and_then(|v| v.as_str()) {
         utf8.as_bytes().to_vec()
@@ -68,7 +82,7 @@ fn mla_search(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) 
     let budget_bytes = args.get("budget_bytes").and_then(|v| v.as_u64()).unwrap_or(65536) as usize;
     let _bit_len = args.get("bit_len").and_then(|v| v.as_u64());
 
-    let doc = store.source(sha)?;
+    let doc = open_resolved_doc(store, sha, resolved.as_ref())?;
     let source_generation = doc.record().and_then(|r| r.source_generation.clone());
     let bytes = doc.read_byte_range(ByteRange::new(0, doc.byte_len())?)?;
     let mut matches = Vec::new();
@@ -106,10 +120,11 @@ fn mla_search(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) 
 
 fn mla_children(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) -> Result<serde_json::Value, MlaError> {
     let sha = super::extract_sha_arg(&args)?;
-    check_access(auth, sha)?;
+    let resolved = check_access(store, auth, sha, &args)?;
+    let doc = open_resolved_doc(store, sha, resolved.as_ref())?;
     let limit = args.get("limit").and_then(|v| v.as_u64()).map(|v| v as usize);
     let mem = MemoryStore::open(store.root());
-    let mut nodes = mem.children(sha, None)?;
+    let mut nodes = mem.children_for_document(&doc, None)?;
     if let Some(lim) = limit {
         nodes.truncate(lim);
     }
@@ -131,7 +146,7 @@ fn hex_to_bytes(hex: &str) -> Vec<u8> {
 
 fn mla_read(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) -> Result<serde_json::Value, MlaError> {
     let sha = super::extract_sha_arg(&args)?;
-    check_access(auth, sha)?;
+    let resolved = check_access(store, auth, sha, &args)?;
 
     let resolution_str = args.get("resolution").and_then(|v| v.as_str()).unwrap_or("RAW");
     let resolution = match resolution_str {
@@ -157,7 +172,7 @@ fn mla_read(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) ->
             let e = args.get("end").and_then(|v| v.as_u64()).ok_or_else(|| MlaError::invalid("missing end"))?;
             (s, e)
         };
-        let doc = store.source(sha)?;
+        let doc = open_resolved_doc(store, sha, resolved.as_ref())?;
         let bytes = doc.read_byte_range(ByteRange::new(byte_start, byte_end)?)?;
         return Ok(json!({
             "resolution": "RAW",
@@ -193,7 +208,8 @@ fn mla_read(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) ->
     ) {
         req.byte_range = Some(ByteRange::new(s, e)?);
     }
-    let resp = mem.read(sha, req)?;
+    let doc = open_resolved_doc(store, sha, resolved.as_ref())?;
+    let resp = mem.read_document(&doc, req)?;
     let bytes = resp
         .payload_hex
         .as_deref()
@@ -228,10 +244,10 @@ fn mla_read(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) ->
 
 fn mla_read_many(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) -> Result<serde_json::Value, MlaError> {
     let sha = super::extract_sha_arg(&args)?;
-    check_access(auth, sha)?;
+    let resolved = check_access(store, auth, sha, &args)?;
     let ranges = args.get("ranges").and_then(|v| v.as_array()).ok_or_else(|| MlaError::invalid("missing ranges"))?;
     let total_budget_bytes = args.get("total_budget_bytes").and_then(|v| v.as_u64()).ok_or_else(|| MlaError::invalid("missing total_budget_bytes"))? as usize;
-    let doc = store.source(sha)?;
+    let doc = open_resolved_doc(store, sha, resolved.as_ref())?;
     let mut used = 0usize;
     let mut results = Vec::new();
     let mut all_complete = true;
@@ -265,12 +281,12 @@ fn mla_read_many(store: &SourceStore, auth: &AuthContext, args: serde_json::Valu
 
 fn mla_verify(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) -> Result<serde_json::Value, MlaError> {
     let sha = super::extract_sha_arg(&args)?;
-    check_access(auth, sha)?;
+    let resolved = check_access(store, auth, sha, &args)?;
     let expected = args.get("expected_generation")
         .or_else(|| args.get("source_generation"))
         .and_then(|v| v.as_str().map(String::from).or_else(|| v.as_u64().map(|n| n.to_string())))
         .ok_or_else(|| MlaError::invalid("missing expected_generation"))?;
-    let doc = store.source(sha)?;
+    let doc = open_resolved_doc(store, sha, resolved.as_ref())?;
     if doc.stream_sha256()? != sha {
         return Err(MlaError::forbidden("sha mismatch"));
     }

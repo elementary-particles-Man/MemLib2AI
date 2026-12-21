@@ -12,16 +12,133 @@ pub fn tool_definitions() -> Vec<serde_json::Value> {
                 "source_name": { "type": "string", "description": "Deprecated compatibility alias for path. If both path and source_name are provided, they must match; differing values return INVALID_INPUT." },
                 "content_utf8": { "type": "string" },
                 "content_base64": { "type": "string" },
-                "expected_sha256": { "type": "string" }
+                "expected_sha256": { "type": "string" },
+                "scope_id": { "type": "string", "description": "Optional authorization scope for chunk_pool or auto storage." },
+                "memory_id": { "type": "string", "description": "Optional caller-supplied logical memory ID (independent of SHA-256)." },
+                "storage_mode": { "type": "string", "enum": ["auto", "legacy", "chunk_pool"], "description": "Storage backend selector: omitted defaults to legacy; auto selects chunk_pool for >=1KiB byte-aligned text and legacy otherwise." }
             },
             "required": ["path"]
         }
     })]
 }
 
+/// CR4-01: Report returned by startup orphan `.mla-tmp/` cleanup.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct TmpCleanupReport {
+    pub removed: usize,
+    pub skipped_unsafe: usize,
+    pub errors: Vec<String>,
+}
+
+/// CR3-03 / CR4-01: Removes orphaned `.mla-tmp/reg-<sha>-<pid>-<seq>.<ext>` temp files ONLY
+/// when the owning `<pid>` is provably dead on Unix AND the file age exceeds `min_age_secs`
+/// (PID reuse protection). Never removes live-process files or swallows errors.
+pub fn cleanup_stale_mla_tmp_with_age(
+    store_root: &std::path::Path,
+    min_age_secs: u64,
+) -> TmpCleanupReport {
+    let mut report = TmpCleanupReport::default();
+    let tmp_dir = store_root.join(".mla-tmp");
+    let rd = match std::fs::read_dir(&tmp_dir) {
+        Ok(rd) => rd,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return report,
+        Err(e) => {
+            report.errors.push(format!("read_dir {}: {e}", tmp_dir.display()));
+            return report;
+        }
+    };
+    let now = std::time::SystemTime::now();
+    for entry_res in rd {
+        let entry = match entry_res {
+            Ok(e) => e,
+            Err(e) => {
+                report.errors.push(format!("dir entry error: {e}"));
+                continue;
+            }
+        };
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !name.starts_with("reg-") {
+            report.skipped_unsafe += 1;
+            continue;
+        }
+        let parts: Vec<&str> = name.split('-').collect();
+        if parts.len() < 4 {
+            report.skipped_unsafe += 1;
+            continue;
+        }
+        let Ok(pid) = parts[2].parse::<u32>() else {
+            report.skipped_unsafe += 1;
+            continue;
+        };
+        if pid == 0 || pid == std::process::id() {
+            report.skipped_unsafe += 1;
+            continue;
+        }
+        if min_age_secs > 0 {
+            let too_fresh = entry
+                .metadata()
+                .ok()
+                .and_then(|m| m.modified().ok())
+                .and_then(|mt| now.duration_since(mt).ok())
+                .is_none_or(|age| age.as_secs() < min_age_secs);
+            if too_fresh {
+                report.skipped_unsafe += 1;
+                continue;
+            }
+        }
+        if is_pid_dead(pid) {
+            match std::fs::remove_file(entry.path()) {
+                Ok(()) => report.removed += 1,
+                Err(e) => report.errors.push(format!("remove {}: {e}", entry.path().display())),
+            }
+        } else {
+            report.skipped_unsafe += 1;
+        }
+    }
+    report
+}
+
+pub fn cleanup_stale_mla_tmp(store_root: &std::path::Path) -> usize {
+    cleanup_stale_mla_tmp_with_age(store_root, 0).removed
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "freebsd"))]
+fn is_pid_dead(pid: u32) -> bool {
+    const ESRCH: i32 = 3;
+    extern "C" {
+        fn kill(pid: i32, sig: i32) -> i32;
+    }
+    let Ok(ipid) = i32::try_from(pid) else {
+        return false;
+    };
+    let rc = unsafe { kill(ipid, 0) };
+    if rc == 0 {
+        return false;
+    }
+    std::io::Error::last_os_error().raw_os_error() == Some(ESRCH)
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "freebsd")))]
+fn is_pid_dead(_pid: u32) -> bool {
+    false // fail safe: never delete unknown PID temp files on unsupported targets
+}
+
 pub fn dispatch(store: &SourceStore, auth: &AuthContext, name: &str, args: serde_json::Value) -> Result<serde_json::Value, MlaError> {
     if name != "mla_register" { return Err(MlaError::not_found("unknown tool")); }
     if !auth.has_permission(PermissionClass::Register) { return Err(MlaError::forbidden("register permission required")); }
+
+    // CR2-03: Validate scope, storage_mode, path, content, and SHA BEFORE any store write.
+    let scope_id = args.get("scope_id").and_then(|v| v.as_str()).filter(|s| !s.is_empty());
+    let storage_mode = args.get("storage_mode").and_then(|v| v.as_str()).unwrap_or("legacy");
+    if let Some(s) = scope_id {
+        if !auth.allows_scope(s) {
+            return Err(MlaError::forbidden(format!("scope '{}' not permitted", s)));
+        }
+    }
+    if !matches!(storage_mode, "legacy" | "auto" | "chunk_pool") {
+        return Err(MlaError::invalid(format!("unknown storage_mode: {storage_mode}")));
+    }
+    let explicit_memory_id = args.get("memory_id").and_then(|v| v.as_str()).filter(|s| !s.is_empty());
 
     let arg_path = args.get("path").and_then(|v| v.as_str()).filter(|s| !s.is_empty());
     let arg_source_name = args.get("source_name").and_then(|v| v.as_str()).filter(|s| !s.is_empty());
@@ -50,18 +167,67 @@ pub fn dispatch(store: &SourceStore, auth: &AuthContext, name: &str, args: serde
         }
     }
 
-    let ext = std::path::Path::new(canonical_path).extension().and_then(|e| e.to_str()).unwrap_or("bin").to_string();
-    let tmp_dir = store.root().join(".mla-tmp");
-    std::fs::create_dir_all(&tmp_dir).map_err(|e| MlaError::internal(e.to_string()))?;
-    static REG_TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let seq = REG_TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let tmp_path = tmp_dir.join(format!("reg-{}-{}-{}.{}", actual_sha, std::process::id(), seq, ext));
-    std::fs::write(&tmp_path, &bytes).map_err(|e| MlaError::internal(e.to_string()))?;
+    let ext = std::path::Path::new(canonical_path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_else(|| "bin".to_string());
 
-    let res = store.register_file_with_logical_path(&tmp_path, Some(canonical_path));
-    let _ = std::fs::remove_file(&tmp_path);
-    let reg = res?;
-    serde_json::to_value(reg).map_err(|e| MlaError::internal(e.to_string()))
+    // CR2-04: Honest storage_mode="auto" selection contract.
+    let selected_mode = match storage_mode {
+        "chunk_pool" => "chunk_pool",
+        "auto" if matches!(ext.as_str(), "md" | "txt" | "json" | "html") && bytes.len() >= 1024 => {
+            "chunk_pool"
+        }
+        _ => "legacy",
+    };
+
+    // CR5-01: Enforce effective authorization scope for ALL storage modes before any persistence.
+    let effective_scope = match selected_mode {
+        "chunk_pool" => scope_id.unwrap_or("default"),
+        _ => scope_id.unwrap_or(actual_sha.as_str()),
+    };
+    if !auth.allows_scope(effective_scope) {
+        return Err(MlaError::forbidden(format!("scope '{}' not permitted", effective_scope)));
+    }
+
+    // CR3-03: Register directly from in-memory bytes (ZERO `.mla-tmp/` file created on disk).
+    let (reg, saved_record) = match selected_mode {
+        "chunk_pool" => {
+            let scope = scope_id.unwrap_or("default");
+            store.register_bytes_in_chunk_pool_with_id(
+                &bytes,
+                &ext,
+                Some(canonical_path),
+                scope,
+                explicit_memory_id,
+            )?
+        }
+        _ => store.register_bytes_legacy_with_scope(
+            &bytes,
+            &ext,
+            Some(canonical_path),
+            scope_id,
+            explicit_memory_id,
+        )?,
+    };
+    // CR3-01: Return actually persisted backend/scope_id/memory_id from saved_record (never echo args).
+    let mut val = serde_json::to_value(reg).map_err(|e| MlaError::internal(e.to_string()))?;
+    if let Some(obj) = val.as_object_mut() {
+        obj.insert("selected_storage_mode".into(), serde_json::json!(selected_mode));
+        if let Some(ref b) = saved_record.storage_backend {
+            obj.insert("storage_backend".into(), serde_json::json!(b));
+        } else {
+            obj.insert("storage_backend".into(), serde_json::json!("legacy"));
+        }
+        if let Some(ref s) = saved_record.scope_id {
+            obj.insert("scope_id".into(), serde_json::json!(s));
+        }
+        if let Some(ref m) = saved_record.memory_id {
+            obj.insert("memory_id".into(), serde_json::json!(m));
+        }
+    }
+    Ok(val)
 }
 
 fn decode_base64(input: &str) -> Result<Vec<u8>, MlaError> {

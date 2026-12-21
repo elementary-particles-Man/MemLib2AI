@@ -36,7 +36,9 @@ pub fn tool_definitions() -> Vec<serde_json::Value> {
                 "type": "object",
                 "properties": {
                     "sha": {"type": "string", "description": "Canonical source SHA-256."},
-                    "source_sha256": {"type": "string", "description": "Deprecated compatibility alias for sha."}
+                    "source_sha256": {"type": "string", "description": "Deprecated compatibility alias for sha."},
+                    "memory_id": {"type": "string", "description": "Optional logical memory ID to disambiguate records sharing a SHA-256."},
+                    "scope_id": {"type": "string", "description": "Optional authorization scope ID to disambiguate records sharing a SHA-256."}
                 }
             }
         }),
@@ -62,7 +64,14 @@ pub fn dispatch(
         }
         "mla_status" => {
             require(auth, PermissionClass::Read)?;
-            let records = store.list_records()?;
+            let mut records = store.list_records()?;
+            records.retain(|r| {
+                super::record_allowed(auth, r)
+                    && !match (&r.scope_id, &r.memory_id) {
+                        (Some(s), Some(m)) => store.is_memory_forgotten(s, m),
+                        _ => false,
+                    }
+            });
             Ok(serde_json::json!({
                 "api_version": MLA_API_VERSION,
                 "source_count": records.len()
@@ -71,8 +80,18 @@ pub fn dispatch(
         "mla_list_sources" => {
             require(auth, PermissionClass::Read)?;
             let mut records = store.list_records()?;
-            records.retain(|r| auth.allows_scope(&r.source_sha256));
-            records.sort_by(|a, b| a.source_sha256.cmp(&b.source_sha256));
+            records.retain(|r| {
+                super::record_allowed(auth, r)
+                    && !match (&r.scope_id, &r.memory_id) {
+                        (Some(s), Some(m)) => store.is_memory_forgotten(s, m),
+                        _ => false,
+                    }
+            });
+            records.sort_by(|a, b| {
+                a.source_sha256
+                    .cmp(&b.source_sha256)
+                    .then_with(|| a.memory_id.cmp(&b.memory_id))
+            });
             Ok(serde_json::json!({ "sources": records }))
         }
         "mla_find_sources" => {
@@ -82,38 +101,52 @@ pub fn dispatch(
             let aliases = store.list_aliases()?;
             let alias_shas: std::collections::HashSet<&str> = aliases
                 .iter()
-                .filter(|a| a.relative_path.contains(query))
+                .filter(|a| {
+                    a.relative_path.contains(query)
+                        && a.scope_id.as_deref().is_none_or(|s| auth.allows_scope(s))
+                })
                 .map(|a| a.source_sha256.as_str())
                 .collect();
             records.retain(|r| {
-                auth.allows_scope(&r.source_sha256)
+                let not_forgotten = !match (&r.scope_id, &r.memory_id) {
+                    (Some(s), Some(m)) => store.is_memory_forgotten(s, m),
+                    _ => false,
+                };
+                super::record_allowed(auth, r)
+                    && not_forgotten
                     && (r.source_sha256.contains(query)
                         || r.relative_path.as_deref().unwrap_or("").contains(query)
+                        || r.memory_id.as_deref().unwrap_or("").contains(query)
                         || alias_shas.contains(r.source_sha256.as_str()))
             });
-            records.sort_by(|a, b| a.source_sha256.cmp(&b.source_sha256));
+            records.sort_by(|a, b| {
+                a.source_sha256
+                    .cmp(&b.source_sha256)
+                    .then_with(|| a.memory_id.cmp(&b.memory_id))
+            });
             Ok(serde_json::json!({ "sources": records }))
         }
         "mla_inspect" => {
             require(auth, PermissionClass::Read)?;
             let sha = super::extract_sha_arg(&args)?;
-            if !auth.allows_scope(sha) {
-                return Err(MlaError::forbidden("source outside allowed scope"));
-            }
-            let mut records = store.list_records()?;
-            records.retain(|r| r.source_sha256 == sha);
-            if records.is_empty() {
+            let memory_id = args.get("memory_id").and_then(|v| v.as_str()).filter(|s| !s.is_empty());
+            let scope_id = args.get("scope_id").and_then(|v| v.as_str()).filter(|s| !s.is_empty());
+            let Some(rec) = super::resolve_authorized_record(store, auth, sha, memory_id, scope_id)? else {
                 return Err(MlaError::not_found("source not found"));
-            }
-            let mut val = serde_json::to_value(&records[0])?;
+            };
+            let mut val = serde_json::to_value(&rec)?;
             let aliases: Vec<String> = store
                 .list_aliases()?
                 .into_iter()
-                .filter(|a| a.source_sha256 == sha)
+                .filter(|a| {
+                    a.source_sha256 == sha
+                        && a.scope_id.as_deref().is_none_or(|s| auth.allows_scope(s))
+                        && (rec.memory_id.is_none() || a.memory_id.is_none() || a.memory_id == rec.memory_id)
+                })
                 .map(|a| a.relative_path)
                 .collect();
             if let Some(obj) = val.as_object_mut() {
-                obj.insert("logical_path_kind".into(), serde_json::to_value(crate::source::classify_logical_path(records[0].relative_path.as_deref()))?);
+                obj.insert("logical_path_kind".into(), serde_json::to_value(crate::source::classify_logical_path(rec.relative_path.as_deref()))?);
                 obj.insert("aliases".into(), serde_json::json!(aliases));
             }
             Ok(val)
