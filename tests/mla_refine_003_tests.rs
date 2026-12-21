@@ -249,6 +249,8 @@ fn media_job_queue_recovers_crash_and_preserves_input_on_encoder_failure() {
         attempts: 0,
         last_error: None,
         output_sha256: None,
+        worker_id: None,
+        heartbeat_epoch_secs: None,
     })
     .unwrap();
 

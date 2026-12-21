@@ -361,6 +361,17 @@ pub struct MediaJob {
     pub last_error: Option<String>,
     #[serde(default)]
     pub output_sha256: Option<String>,
+    #[serde(default)]
+    pub worker_id: Option<String>,
+    #[serde(default)]
+    pub heartbeat_epoch_secs: Option<u64>,
+}
+
+fn now_epoch_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 #[derive(Debug)]
@@ -431,6 +442,162 @@ impl MediaEncoder for HostUnavailableEncoder {
             codec,
             detail: "no AVIF/AV1/Opus encoder configured on this host".to_string(),
         })
+    }
+}
+
+/// Real runtime CLI encoder adapter (`avifenc`, `ffmpeg` libsvtav1/libopus, `zstd`).
+/// Zero compile-time C/crate dependencies; runtime binary presence is probed dynamically.
+pub struct ExternalCliEncoder;
+
+impl ExternalCliEncoder {
+    pub fn has_tool(name: &str) -> bool {
+        std::process::Command::new("which")
+            .arg(name)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+    }
+
+    pub fn probe_available() -> Vec<String> {
+        ["avifenc", "avifdec", "ffmpeg", "ffprobe", "opusenc", "zstd"]
+            .into_iter()
+            .filter(|t| Self::has_tool(t))
+            .map(String::from)
+            .collect()
+    }
+}
+
+impl MediaEncoder for ExternalCliEncoder {
+    fn supports(&self, codec: MediaCodec) -> bool {
+        match codec {
+            MediaCodec::Avif => Self::has_tool("avifenc"),
+            MediaCodec::Av1 | MediaCodec::Opus => Self::has_tool("ffmpeg"),
+            MediaCodec::Zstd => Self::has_tool("zstd"),
+            MediaCodec::Passthrough => true,
+            MediaCodec::JsonIndex => false,
+        }
+    }
+
+    fn encode(
+        &self,
+        input_path: &Path,
+        output_path: &Path,
+        codec: MediaCodec,
+        params: &ConversionParams,
+    ) -> Result<String, MediaError> {
+        use std::process::Command;
+        if !self.supports(codec) {
+            return Err(MediaError::EncoderUnavailable {
+                codec,
+                detail: format!("required CLI encoder for {codec:?} is not installed"),
+            });
+        }
+        static ENC_SEQ: AtomicU64 = AtomicU64::new(0);
+        let seq = ENC_SEQ.fetch_add(1, Ordering::Relaxed);
+        let parent = output_path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        fs::create_dir_all(parent)?;
+        let fname = output_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("output");
+        // Preserve target extension on temp file so ffmpeg/avifenc picks the right container.
+        let ext = output_path
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("bin");
+        let tmp_path = parent.join(format!(".{fname}.tmp.{}.{}.{ext}", std::process::id(), seq));
+
+        let run = (|| -> Result<(), MediaError> {
+            match codec {
+                MediaCodec::Passthrough => {
+                    fs::copy(input_path, &tmp_path)?;
+                }
+                MediaCodec::Zstd => {
+                    let status = Command::new("zstd")
+                        .arg("-q")
+                        .arg("-f")
+                        .arg("-o")
+                        .arg(&tmp_path)
+                        .arg(input_path)
+                        .status()?;
+                    if !status.success() {
+                        return Err(MediaError::InvalidManifest(format!(
+                            "zstd exited with {status}"
+                        )));
+                    }
+                }
+                MediaCodec::Avif => {
+                    let q = params.quality.unwrap_or(80).clamp(1, 100).to_string();
+                    let status = Command::new("avifenc")
+                        .arg("-q")
+                        .arg(&q)
+                        .arg("-s")
+                        .arg("6")
+                        .arg(input_path)
+                        .arg(&tmp_path)
+                        .status()?;
+                    if !status.success() {
+                        return Err(MediaError::InvalidManifest(format!(
+                            "avifenc exited with {status}"
+                        )));
+                    }
+                }
+                MediaCodec::Av1 => {
+                    let crf = params.quality.unwrap_or(35).clamp(1, 63).to_string();
+                    let status = Command::new("ffmpeg")
+                        .args(["-y", "-loglevel", "error", "-i"])
+                        .arg(input_path)
+                        .args(["-c:v", "libsvtav1", "-crf", &crf, "-preset", "8", "-an", "-f", "webm"])
+                        .arg(&tmp_path)
+                        .status()?;
+                    if !status.success() {
+                        return Err(MediaError::InvalidManifest(format!(
+                            "ffmpeg libsvtav1 exited with {status}"
+                        )));
+                    }
+                }
+                MediaCodec::Opus => {
+                    let kbps = format!("{}k", params.quality.unwrap_or(64).clamp(12, 255));
+                    let status = Command::new("ffmpeg")
+                        .args(["-y", "-loglevel", "error", "-i"])
+                        .arg(input_path)
+                        .args(["-vn", "-c:a", "libopus", "-b:a", &kbps, "-f", "ogg"])
+                        .arg(&tmp_path)
+                        .status()?;
+                    if !status.success() {
+                        return Err(MediaError::InvalidManifest(format!(
+                            "ffmpeg libopus exited with {status}"
+                        )));
+                    }
+                }
+                MediaCodec::JsonIndex => {
+                    return Err(MediaError::InvalidManifest(
+                        "JsonIndex is not an encoder target".to_string(),
+                    ));
+                }
+            }
+            let meta = fs::metadata(&tmp_path)?;
+            if meta.len() == 0 {
+                return Err(MediaError::InvalidManifest(
+                    "encoder produced empty output".to_string(),
+                ));
+            }
+            Ok(())
+        })();
+
+        if let Err(e) = run {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(e);
+        }
+        let bytes = fs::read(&tmp_path)?;
+        let out_sha = sha256_hex(&bytes);
+        File::open(&tmp_path).and_then(|f| f.sync_all())?;
+        fs::rename(&tmp_path, output_path)?;
+        Ok(out_sha)
     }
 }
 
@@ -555,12 +722,28 @@ impl MediaJobQueue {
 
     /// Resets any `Running` jobs left behind after a crash back to `Pending`.
     pub fn recover_interrupted(&self) -> Result<usize, MediaError> {
+        self.recover_stale_running(0)
+    }
+
+    /// Resets only `Running` jobs whose heartbeat is older than `stale_after_secs`.
+    /// Actively running workers with a fresh heartbeat are NEVER reset.
+    pub fn recover_stale_running(&self, stale_after_secs: u64) -> Result<usize, MediaError> {
         let _lock = MediaQueueLock::acquire(&self.root)?;
         let mut jobs = self.load_unlocked()?;
+        let now = now_epoch_secs();
         let mut recovered = 0usize;
         for j in &mut jobs {
-            if j.state == MediaJobState::Running {
+            if j.state != MediaJobState::Running {
+                continue;
+            }
+            let age = match j.heartbeat_epoch_secs {
+                Some(ts) => now.saturating_sub(ts),
+                None => stale_after_secs,
+            };
+            if stale_after_secs == 0 || age >= stale_after_secs {
                 j.state = MediaJobState::Pending;
+                j.worker_id = None;
+                j.heartbeat_epoch_secs = None;
                 recovered += 1;
             }
         }
@@ -570,8 +753,29 @@ impl MediaJobQueue {
         Ok(recovered)
     }
 
+    /// Refreshes heartbeat for an active worker executing `job_id`.
+    pub fn heartbeat(&self, job_id: &str, worker_id: &str) -> Result<(), MediaError> {
+        let _lock = MediaQueueLock::acquire(&self.root)?;
+        let mut jobs = self.load_unlocked()?;
+        let Some(job) = jobs.iter_mut().find(|j| j.job_id == job_id) else {
+            return Err(MediaError::JobNotFound(job_id.to_string()));
+        };
+        if job.state == MediaJobState::Running && job.worker_id.as_deref() == Some(worker_id) {
+            job.heartbeat_epoch_secs = Some(now_epoch_secs());
+            self.save_unlocked(&jobs)?;
+        }
+        Ok(())
+    }
+
     /// Transitions one pending job to `Running` atomically under lock.
     pub fn claim_next_pending(&self) -> Result<Option<MediaJob>, MediaError> {
+        self.claim_next_pending_for_worker("default-worker")
+    }
+
+    pub fn claim_next_pending_for_worker(
+        &self,
+        worker_id: &str,
+    ) -> Result<Option<MediaJob>, MediaError> {
         let _lock = MediaQueueLock::acquire(&self.root)?;
         let mut jobs = self.load_unlocked()?;
         let Some(job) = jobs.iter_mut().find(|j| j.state == MediaJobState::Pending) else {
@@ -579,6 +783,8 @@ impl MediaJobQueue {
         };
         job.state = MediaJobState::Running;
         job.attempts += 1;
+        job.worker_id = Some(worker_id.to_string());
+        job.heartbeat_epoch_secs = Some(now_epoch_secs());
         let claimed = job.clone();
         self.save_unlocked(&jobs)?;
         Ok(Some(claimed))
@@ -622,9 +828,77 @@ impl MediaJobQueue {
             return Ok(None);
         };
         fs::create_dir_all(output_dir)?;
-        let out_path = output_dir.join(format!("{}.{:?}", job.input_sha256, job.target_codec).to_lowercase());
+        let ext = match job.target_codec {
+            MediaCodec::Avif => "avif",
+            MediaCodec::Av1 => "webm",
+            MediaCodec::Opus => "ogg",
+            MediaCodec::Zstd => "zst",
+            MediaCodec::Passthrough => "bin",
+            MediaCodec::JsonIndex => "json",
+        };
+        let out_path = output_dir.join(format!("{}.{ext}", job.input_sha256));
         match encoder.encode(input_path, &out_path, job.target_codec, &job.params) {
             Ok(out_sha) => {
+                self.mark_completed(&job.job_id, out_sha.clone())?;
+                let mut done = job;
+                done.state = MediaJobState::Completed;
+                done.output_sha256 = Some(out_sha);
+                Ok(Some(done))
+            }
+            Err(err) => {
+                let _ = fs::remove_file(&out_path);
+                self.mark_failed(&job.job_id, err.to_string())?;
+                let mut failed = job;
+                failed.state = MediaJobState::Failed;
+                failed.last_error = Some(err.to_string());
+                Ok(Some(failed))
+            }
+        }
+    }
+
+    /// Runs one pending job and atomically updates `representations/<input_sha256>/manifest.json`
+    /// upon success. Failure leaves the existing manifest and input untouched.
+    pub fn run_one_and_update_manifest(
+        &self,
+        input_path: &Path,
+        encoder: &dyn MediaEncoder,
+    ) -> Result<Option<MediaJob>, MediaError> {
+        let Some(job) = self.claim_next_pending()? else {
+            return Ok(None);
+        };
+        let rep_dir = self.root.join("representations").join(&job.input_sha256);
+        fs::create_dir_all(&rep_dir)?;
+        let ext = match job.target_codec {
+            MediaCodec::Avif => "avif",
+            MediaCodec::Av1 => "webm",
+            MediaCodec::Opus => "ogg",
+            MediaCodec::Zstd => "zst",
+            MediaCodec::Passthrough => "bin",
+            MediaCodec::JsonIndex => "json",
+        };
+        let out_path = rep_dir.join(format!("payload.{ext}"));
+        match encoder.encode(input_path, &out_path, job.target_codec, &job.params) {
+            Ok(out_sha) => {
+                let input_size = fs::metadata(input_path)?.len();
+                let stored_size = fs::metadata(&out_path)?.len();
+                let manifest = MediaManifest {
+                    input_sha256: job.input_sha256.clone(),
+                    stored_sha256: out_sha.clone(),
+                    media_kind: job.media_kind,
+                    policy: job.policy,
+                    codec: job.target_codec,
+                    lossless: job.target_codec.is_lossless(),
+                    original_retained: job.retain_original,
+                    conversion_params: job.params.clone(),
+                    input_size_bytes: input_size,
+                    stored_size_bytes: stored_size,
+                    transformation_reason: Some(format!(
+                        "async job {} ({:?})",
+                        job.job_id, job.target_codec
+                    )),
+                    derived: Vec::new(),
+                };
+                save_media_manifest(&self.root, &manifest)?;
                 self.mark_completed(&job.job_id, out_sha.clone())?;
                 let mut done = job;
                 done.state = MediaJobState::Completed;
