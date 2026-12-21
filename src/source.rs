@@ -205,6 +205,20 @@ impl SourceStore {
     }
 
     pub fn register_file(&self, input: &Path) -> Result<RegistrationResult, SourceError> {
+        self.register_file_with_logical_path(input, None)
+    }
+
+    pub fn register_file_with_logical_path(
+        &self,
+        input: &Path,
+        logical_path: Option<&str>,
+    ) -> Result<RegistrationResult, SourceError> {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        use std::sync::{Mutex, OnceLock};
+        static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+        static CATALOG_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+        let next_seq = || TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+
         let bytes = fs::read(input)?;
         let source_sha256 = sha256_hex(&bytes);
         let extension = input
@@ -218,6 +232,7 @@ impl SourceStore {
         if self.is_forgotten(&source_sha256)? {
             return Err(SourceError::SourceForgotten(source_sha256));
         }
+        let normalized_logical = logical_path.and_then(normalize_logical_path);
         let source_root = self.root.join("sources");
         let source_dir = source_root.join(&source_sha256);
         fs::create_dir_all(&source_dir)?;
@@ -255,7 +270,11 @@ impl SourceStore {
             }
         }
         if !already_present {
-            let temporary = source_dir.join(format!(".original.tmp-{}", std::process::id()));
+            let temporary = source_dir.join(format!(
+                ".original.tmp-{}-{}",
+                std::process::id(),
+                next_seq()
+            ));
             {
                 let mut file = File::create(&temporary)?;
                 file.write_all(&bytes)?;
@@ -273,7 +292,11 @@ impl SourceStore {
         fs::create_dir_all(&normalized_dir)?;
         let source_map_path = normalized_dir.join("source-map.json");
         if !source_map_path.exists() {
-            let temporary = normalized_dir.join(format!(".source-map.tmp-{}", std::process::id()));
+            let temporary = normalized_dir.join(format!(
+                ".source-map.tmp-{}-{}",
+                std::process::id(),
+                next_seq()
+            ));
             {
                 let mut file = File::create(&temporary)?;
                 serde_json::to_writer_pretty(&mut file, &parsed)?;
@@ -283,6 +306,10 @@ impl SourceStore {
             fs::rename(&temporary, &source_map_path)?;
         }
 
+        let _catalog_guard = CATALOG_LOCK
+            .get_or_init(|| Mutex::new(()))
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let mut records = self.list_records()?;
         let catalog_appended = !records
             .iter()
@@ -296,9 +323,11 @@ impl SourceStore {
                 source_id: Some(source_sha256.clone()),
                 source_sha256: source_sha256.clone(),
                 source_generation: Some(format!("original:{}:{}", source_sha256, bytes.len() * 8)),
-                relative_path: input
-                    .file_name()
-                    .map(|name| name.to_string_lossy().into_owned()),
+                relative_path: normalized_logical.or_else(|| {
+                    input
+                        .file_name()
+                        .map(|name| name.to_string_lossy().into_owned())
+                }),
                 size_bytes: Some(bytes.len() as u64),
                 original_path: None,
                 source_type: Some(extension),
@@ -475,6 +504,23 @@ struct ForgetTombstone {
     source_generation: String,
     byte_len: u64,
     valid_bit_len: u64,
+}
+
+fn normalize_logical_path(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.len() > 4096 || trimmed.chars().any(|c| c.is_control()) {
+        return None;
+    }
+    let slash_norm = trimmed.replace('\\', "/");
+    let parts: Vec<&str> = slash_norm
+        .split('/')
+        .filter(|seg| !seg.is_empty() && *seg != "." && *seg != "..")
+        .collect();
+    if parts.is_empty() {
+        None
+    } else {
+        Some(parts.join("/"))
+    }
 }
 
 fn is_sha256(value: &str) -> bool {

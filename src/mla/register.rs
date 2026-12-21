@@ -53,10 +53,12 @@ pub fn dispatch(store: &SourceStore, auth: &AuthContext, name: &str, args: serde
     let ext = std::path::Path::new(canonical_path).extension().and_then(|e| e.to_str()).unwrap_or("bin").to_string();
     let tmp_dir = store.root().join(".mla-tmp");
     std::fs::create_dir_all(&tmp_dir).map_err(|e| MlaError::internal(e.to_string()))?;
-    let tmp_path = tmp_dir.join(format!("reg-{}.{}", actual_sha, ext));
+    static REG_TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seq = REG_TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let tmp_path = tmp_dir.join(format!("reg-{}-{}-{}.{}", actual_sha, std::process::id(), seq, ext));
     std::fs::write(&tmp_path, &bytes).map_err(|e| MlaError::internal(e.to_string()))?;
 
-    let res = store.register_file(&tmp_path);
+    let res = store.register_file_with_logical_path(&tmp_path, Some(canonical_path));
     let _ = std::fs::remove_file(&tmp_path);
     let reg = res?;
     serde_json::to_value(reg).map_err(|e| MlaError::internal(e.to_string()))
