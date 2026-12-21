@@ -46,6 +46,34 @@ impl From<crate::source::SourceError> for MlaError {
     }
 }
 
+pub(crate) fn record_allowed(auth: &AuthContext, rec: &crate::source::SourceRecord) -> bool {
+    if let Some(ref scope) = rec.scope_id {
+        auth.allows_scope(scope)
+    } else {
+        auth.allows_scope(&rec.source_sha256)
+    }
+}
+
+pub(crate) fn check_source_access(
+    store: &crate::source::SourceStore,
+    auth: &AuthContext,
+    sha: &str,
+) -> Result<(), MlaError> {
+    if !auth.can_read() {
+        return Err(MlaError::forbidden("read permission required"));
+    }
+    if let Ok(Some(rec)) = store.find_record(sha) {
+        if !record_allowed(auth, &rec) {
+            return Err(MlaError::forbidden("scope not permitted"));
+        }
+        return Ok(());
+    }
+    if !auth.allows_scope(sha) {
+        return Err(MlaError::forbidden("scope not permitted"));
+    }
+    Ok(())
+}
+
 pub(crate) fn extract_sha_arg<'a>(args: &'a serde_json::Value) -> Result<&'a str, MlaError> {
     let sha = args.get("sha").and_then(|v| v.as_str()).filter(|s| !s.is_empty());
     let compat = args

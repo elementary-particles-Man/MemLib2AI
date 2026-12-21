@@ -3,14 +3,8 @@ use super::{AuthContext, MlaError};
 use crate::resolution::{MemoryStore, Resolution};
 use crate::source::{ByteRange, SourceStore};
 
-fn check_access(auth: &AuthContext, sha: &str) -> Result<(), MlaError> {
-    if !auth.can_read() {
-        return Err(MlaError::forbidden("read permission required"));
-    }
-    if !auth.allows_scope(sha) {
-        return Err(MlaError::forbidden("scope not permitted"));
-    }
-    Ok(())
+fn check_access(store: &SourceStore, auth: &AuthContext, sha: &str) -> Result<(), MlaError> {
+    super::check_source_access(store, auth, sha)
 }
 
 fn decode_hex(hex: &str) -> Result<Vec<u8>, MlaError> {
@@ -50,7 +44,7 @@ pub fn dispatch(store: &SourceStore, auth: &AuthContext, name: &str, args: serde
 
 fn mla_search(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) -> Result<serde_json::Value, MlaError> {
     let sha = super::extract_sha_arg(&args)?;
-    check_access(auth, sha)?;
+    check_access(store, auth, sha)?;
 
     let needle: Vec<u8> = if let Some(utf8) = args.get("needle_utf8").and_then(|v| v.as_str()) {
         utf8.as_bytes().to_vec()
@@ -106,7 +100,7 @@ fn mla_search(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) 
 
 fn mla_children(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) -> Result<serde_json::Value, MlaError> {
     let sha = super::extract_sha_arg(&args)?;
-    check_access(auth, sha)?;
+    check_access(store, auth, sha)?;
     let limit = args.get("limit").and_then(|v| v.as_u64()).map(|v| v as usize);
     let mem = MemoryStore::open(store.root());
     let mut nodes = mem.children(sha, None)?;
@@ -131,7 +125,7 @@ fn hex_to_bytes(hex: &str) -> Vec<u8> {
 
 fn mla_read(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) -> Result<serde_json::Value, MlaError> {
     let sha = super::extract_sha_arg(&args)?;
-    check_access(auth, sha)?;
+    check_access(store, auth, sha)?;
 
     let resolution_str = args.get("resolution").and_then(|v| v.as_str()).unwrap_or("RAW");
     let resolution = match resolution_str {
@@ -228,7 +222,7 @@ fn mla_read(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) ->
 
 fn mla_read_many(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) -> Result<serde_json::Value, MlaError> {
     let sha = super::extract_sha_arg(&args)?;
-    check_access(auth, sha)?;
+    check_access(store, auth, sha)?;
     let ranges = args.get("ranges").and_then(|v| v.as_array()).ok_or_else(|| MlaError::invalid("missing ranges"))?;
     let total_budget_bytes = args.get("total_budget_bytes").and_then(|v| v.as_u64()).ok_or_else(|| MlaError::invalid("missing total_budget_bytes"))? as usize;
     let doc = store.source(sha)?;
@@ -265,7 +259,7 @@ fn mla_read_many(store: &SourceStore, auth: &AuthContext, args: serde_json::Valu
 
 fn mla_verify(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) -> Result<serde_json::Value, MlaError> {
     let sha = super::extract_sha_arg(&args)?;
-    check_access(auth, sha)?;
+    check_access(store, auth, sha)?;
     let expected = args.get("expected_generation")
         .or_else(|| args.get("source_generation"))
         .and_then(|v| v.as_str().map(String::from).or_else(|| v.as_u64().map(|n| n.to_string())))

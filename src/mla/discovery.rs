@@ -71,7 +71,7 @@ pub fn dispatch(
         "mla_list_sources" => {
             require(auth, PermissionClass::Read)?;
             let mut records = store.list_records()?;
-            records.retain(|r| auth.allows_scope(&r.source_sha256));
+            records.retain(|r| super::record_allowed(auth, r));
             records.sort_by(|a, b| a.source_sha256.cmp(&b.source_sha256));
             Ok(serde_json::json!({ "sources": records }))
         }
@@ -86,7 +86,7 @@ pub fn dispatch(
                 .map(|a| a.source_sha256.as_str())
                 .collect();
             records.retain(|r| {
-                auth.allows_scope(&r.source_sha256)
+                super::record_allowed(auth, r)
                     && (r.source_sha256.contains(query)
                         || r.relative_path.as_deref().unwrap_or("").contains(query)
                         || alias_shas.contains(r.source_sha256.as_str()))
@@ -97,13 +97,16 @@ pub fn dispatch(
         "mla_inspect" => {
             require(auth, PermissionClass::Read)?;
             let sha = super::extract_sha_arg(&args)?;
-            if !auth.allows_scope(sha) {
-                return Err(MlaError::forbidden("source outside allowed scope"));
-            }
             let mut records = store.list_records()?;
             records.retain(|r| r.source_sha256 == sha);
             if records.is_empty() {
+                if !auth.allows_scope(sha) {
+                    return Err(MlaError::forbidden("source outside allowed scope"));
+                }
                 return Err(MlaError::not_found("source not found"));
+            }
+            if !super::record_allowed(auth, &records[0]) {
+                return Err(MlaError::forbidden("source outside allowed scope"));
             }
             let mut val = serde_json::to_value(&records[0])?;
             let aliases: Vec<String> = store
