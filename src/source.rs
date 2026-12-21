@@ -401,7 +401,32 @@ impl SourceStore {
             if !man_path.is_file() {
                 return Err(SourceError::SourceNotFound(memory_id.clone()));
             }
-            let byte_len = rec.size_bytes.unwrap_or(0);
+            // CR7-02: Validate CompactManifest header ONLY (no chunk decompression) against record.
+            let man_bytes = fs::read(&man_path)?;
+            let man = crate::chunk_pool::CompactManifest::from_bytes(&man_bytes)
+                .map_err(|e| SourceError::Io(io::Error::new(io::ErrorKind::InvalidData, e.to_string())))?;
+            let man_sha_hex: String = man.input_sha256.iter().map(|b| format!("{b:02x}")).collect();
+            if man_sha_hex != sha {
+                return Err(SourceError::SourceHashMismatch {
+                    expected: sha,
+                    actual: man_sha_hex,
+                });
+            }
+            if man.physical_layout_version != crate::chunk_pool::PHYSICAL_LAYOUT_VERSION {
+                return Err(SourceError::Io(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("unsupported physical_layout_version {}", man.physical_layout_version),
+                )));
+            }
+            if let Some(expected_len) = rec.size_bytes {
+                if man.raw_len != expected_len {
+                    return Err(SourceError::Io(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        format!("manifest raw_len mismatch: record={expected_len}, manifest={}", man.raw_len),
+                    )));
+                }
+            }
+            let byte_len = man.raw_len;
             return Ok(SourceDocument {
                 path: man_path,
                 expected_sha256: sha,
@@ -561,11 +586,35 @@ impl SourceStore {
             if !man_path.is_file() {
                 return Err(SourceError::SourceNotFound(memory_id.to_string()));
             }
-            let byte_len = rec.size_bytes.unwrap_or(0);
+            // CR7-02: header-only validation (no chunk decompression).
+            let man_bytes = fs::read(&man_path)?;
+            let man = crate::chunk_pool::CompactManifest::from_bytes(&man_bytes)
+                .map_err(|e| SourceError::Io(io::Error::new(io::ErrorKind::InvalidData, e.to_string())))?;
+            let man_sha_hex: String = man.input_sha256.iter().map(|b| format!("{b:02x}")).collect();
+            if man_sha_hex != sha {
+                return Err(SourceError::SourceHashMismatch {
+                    expected: sha,
+                    actual: man_sha_hex,
+                });
+            }
+            if man.physical_layout_version != crate::chunk_pool::PHYSICAL_LAYOUT_VERSION {
+                return Err(SourceError::Io(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("unsupported physical_layout_version {}", man.physical_layout_version),
+                )));
+            }
+            if let Some(expected_len) = rec.size_bytes {
+                if man.raw_len != expected_len {
+                    return Err(SourceError::Io(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        format!("manifest raw_len mismatch: record={expected_len}, manifest={}", man.raw_len),
+                    )));
+                }
+            }
             return Ok(SourceDocument {
                 path: man_path,
                 expected_sha256: sha,
-                byte_len,
+                byte_len: man.raw_len,
                 record: Some(rec),
                 root: self.root.clone(),
                 chunk_pool_ref: Some((scope_id.to_string(), memory_id.to_string())),
@@ -1941,7 +1990,9 @@ impl SourceDocument {
                 .restore_range(scope_id, memory_id, range.start, range.end)
                 .map_err(|e| SourceError::Io(io::Error::new(io::ErrorKind::InvalidData, e.to_string())));
         }
-        // CR6-02: Re-check durable tombstones before reading legacy bytes so post-open forget blocks reads.
+        // CR6-02 / CR7-03: Linearize legacy tombstone verification and actual byte read
+        // under shared `catalog/.sources.lock` (blocks concurrent exclusive forget/GC with zero re-hash).
+        let _read_lock = CatalogLock::acquire(&self.root, false)?;
         if self
             .root
             .join("forgotten")
