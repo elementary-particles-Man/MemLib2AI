@@ -236,6 +236,29 @@ impl SourceStore {
         Ok(records)
     }
 
+    fn find_record_unlocked(
+        &self,
+        expected_sha256: &str,
+    ) -> Result<Option<SourceRecord>, SourceError> {
+        let catalog_path = self.root.join("catalog/sources.jsonl");
+        let meta = match fs::metadata(&catalog_path) {
+            Ok(m) => m,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(SourceError::Io(e)),
+        };
+        let cur_len = meta.len();
+        let loc = lookup_catalog_offset(&self.root, &catalog_path, cur_len, expected_sha256)?;
+        let Some((offset, len)) = loc else {
+            return Ok(None);
+        };
+        let mut file = File::open(&catalog_path)?;
+        file.seek(SeekFrom::Start(offset))?;
+        let mut buf = vec![0u8; len as usize];
+        file.read_exact(&mut buf)?;
+        let record: SourceRecord = serde_json::from_slice(&buf)?;
+        Ok(Some(record))
+    }
+
     pub fn list_aliases(&self) -> Result<Vec<SourceAliasRecord>, SourceError> {
         let _lock = CatalogLock::acquire(&self.root, false)?;
         self.list_aliases_unlocked()
@@ -367,16 +390,14 @@ impl SourceStore {
         if self.is_forgotten(&source_sha256)? {
             return Err(SourceError::SourceForgotten(source_sha256));
         }
-        let mut records = self.list_records_unlocked()?;
-        let catalog_appended = !records
-            .iter()
-            .any(|record| record.source_sha256 == source_sha256);
+        let catalog = self.root.join("catalog/sources.jsonl");
+        let existing = self.find_record_unlocked(&source_sha256)?;
+        let catalog_appended = existing.is_none();
         let fallback_rel = input
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
             .filter(|name| !name.starts_with("reg-") && !name.starts_with('.'));
-        if catalog_appended {
-            let catalog = self.root.join("catalog/sources.jsonl");
+        let saved_record = if catalog_appended {
             if let Some(parent) = catalog.parent() {
                 fs::create_dir_all(parent)?;
             }
@@ -396,50 +417,58 @@ impl SourceStore {
                     "lf-or-none".to_string()
                 }),
             };
-            let mut file = OpenOptions::new().create(true).append(true).open(catalog)?;
-            serde_json::to_writer(&mut file, &record)?;
-            file.write_all(b"\n")?;
+            let mut line = serde_json::to_vec(&record)?;
+            let line_len = line.len() as u64;
+            line.push(b'\n');
+            let mut file = OpenOptions::new().create(true).append(true).open(&catalog)?;
+            let offset = file.seek(SeekFrom::End(0))?;
+            file.write_all(&line)?;
             file.sync_all()?;
-            records.push(record);
-        } else if let Some(ref alias_path) = normalized_logical {
-            let primary_path = records
-                .iter()
-                .find(|record| record.source_sha256 == source_sha256)
-                .and_then(|record| record.relative_path.as_deref());
-            if primary_path != Some(alias_path.as_str()) {
-                let aliases = self.list_aliases_unlocked()?;
-                let already_aliased = aliases.iter().any(|a| {
-                    a.source_sha256 == source_sha256 && a.relative_path == *alias_path
-                });
-                if !already_aliased {
-                    let alias_file = self.root.join("catalog/aliases.jsonl");
-                    if let Some(parent) = alias_file.parent() {
-                        fs::create_dir_all(parent)?;
+            let new_len = offset + line.len() as u64;
+            update_catalog_index_after_append(
+                &self.root,
+                &catalog,
+                &source_sha256,
+                offset,
+                line_len,
+                new_len,
+            );
+            record
+        } else {
+            let rec = existing.expect("existing record present");
+            if let Some(ref alias_path) = normalized_logical {
+                if rec.relative_path.as_deref() != Some(alias_path.as_str()) {
+                    let aliases = self.list_aliases_unlocked()?;
+                    let already_aliased = aliases.iter().any(|a| {
+                        a.source_sha256 == source_sha256 && a.relative_path == *alias_path
+                    });
+                    if !already_aliased {
+                        let alias_file = self.root.join("catalog/aliases.jsonl");
+                        if let Some(parent) = alias_file.parent() {
+                            fs::create_dir_all(parent)?;
+                        }
+                        let alias_rec = SourceAliasRecord {
+                            source_sha256: source_sha256.clone(),
+                            relative_path: alias_path.clone(),
+                        };
+                        let mut file = OpenOptions::new()
+                            .create(true)
+                            .append(true)
+                            .open(alias_file)?;
+                        serde_json::to_writer(&mut file, &alias_rec)?;
+                        file.write_all(b"\n")?;
+                        file.sync_all()?;
                     }
-                    let alias_rec = SourceAliasRecord {
-                        source_sha256: source_sha256.clone(),
-                        relative_path: alias_path.clone(),
-                    };
-                    let mut file = OpenOptions::new()
-                        .create(true)
-                        .append(true)
-                        .open(alias_file)?;
-                    serde_json::to_writer(&mut file, &alias_rec)?;
-                    file.write_all(b"\n")?;
-                    file.sync_all()?;
                 }
             }
-        }
-        let saved = records
-            .iter()
-            .find(|record| record.source_sha256 == source_sha256);
-        let source_generation = saved
-            .and_then(|record| record.source_generation.clone())
+            rec
+        };
+        let source_generation = saved_record
+            .source_generation
+            .clone()
             .unwrap_or_else(|| format!("original:{source_sha256}:{}", bytes.len() * 8));
-        let size_bytes = saved
-            .and_then(|record| record.size_bytes)
-            .unwrap_or(bytes.len() as u64);
-        let relative_path = saved.and_then(|record| record.relative_path.clone());
+        let size_bytes = saved_record.size_bytes.unwrap_or(bytes.len() as u64);
+        let relative_path = saved_record.relative_path.clone();
         Ok(RegistrationResult {
             source_generation,
             source_sha256,
@@ -495,10 +524,7 @@ impl SourceStore {
             return Err(SourceError::UnsafePath(path));
         }
         let metadata = fs::metadata(&path)?;
-        let record = self
-            .list_records_unlocked()?
-            .into_iter()
-            .find(|record| record.source_sha256 == expected_sha256);
+        let record = self.find_record_unlocked(expected_sha256)?;
         Ok(SourceDocument {
             path,
             expected_sha256: expected_sha256.to_string(),
@@ -610,6 +636,195 @@ struct ForgetTombstone {
     valid_bit_len: u64,
 }
 
+const CATALOG_IDX_MAGIC: &[u8; 8] = b"MLAIDX01";
+const CATALOG_IDX_ENTRY_LEN: usize = 32 + 8 + 8;
+
+type CatalogOffsetMap = std::collections::HashMap<[u8; 32], (u64, u64)>;
+
+struct CachedCatalogIndex {
+    catalog_len: u64,
+    offsets: CatalogOffsetMap,
+}
+
+fn catalog_index_cache() -> &'static std::sync::Mutex<std::collections::HashMap<PathBuf, CachedCatalogIndex>> {
+    use std::sync::{Mutex, OnceLock};
+    static CACHE: OnceLock<Mutex<std::collections::HashMap<PathBuf, CachedCatalogIndex>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(std::collections::HashMap::new()))
+}
+
+fn decode_sha32(hex: &str) -> Option<[u8; 32]> {
+    if hex.len() != 64 {
+        return None;
+    }
+    let mut out = [0u8; 32];
+    let bytes = hex.as_bytes();
+    for i in 0..32 {
+        let hi = (bytes[2 * i] as char).to_digit(16)? as u8;
+        let lo = (bytes[2 * i + 1] as char).to_digit(16)? as u8;
+        out[i] = (hi << 4) | lo;
+    }
+    Some(out)
+}
+
+fn scan_catalog_tail(
+    catalog_path: &Path,
+    start_offset: u64,
+    offsets: &mut CatalogOffsetMap,
+) -> Result<u64, SourceError> {
+    use std::io::{BufRead, BufReader};
+    let mut file = File::open(catalog_path)?;
+    file.seek(SeekFrom::Start(start_offset))?;
+    let mut reader = BufReader::new(file);
+    let mut pos = start_offset;
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        let n = reader.read_until(b'\n', &mut line)?;
+        if n == 0 {
+            break;
+        }
+        let line_start = pos;
+        pos += n as u64;
+        let trimmed_len = line
+            .iter()
+            .rposition(|&b| b != b'\n' && b != b'\r')
+            .map(|idx| idx + 1)
+            .unwrap_or(0);
+        if trimmed_len == 0 {
+            continue;
+        }
+        let slice = &line[..trimmed_len];
+        if slice.iter().all(|b| b.is_ascii_whitespace()) {
+            continue;
+        }
+        let rec: SourceRecord = serde_json::from_slice(slice)?;
+        if let Some(key) = decode_sha32(&rec.source_sha256) {
+            offsets.entry(key).or_insert((line_start, trimmed_len as u64));
+        }
+    }
+    Ok(pos)
+}
+
+fn lookup_catalog_offset(
+    root: &Path,
+    catalog_path: &Path,
+    cur_len: u64,
+    expected_sha256: &str,
+) -> Result<Option<(u64, u64)>, SourceError> {
+    let Some(key) = decode_sha32(expected_sha256) else {
+        return Ok(None);
+    };
+    let cache_key = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    {
+        let mut cache = catalog_index_cache().lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(entry) = cache.get_mut(&cache_key) {
+            if entry.catalog_len == cur_len {
+                return Ok(entry.offsets.get(&key).copied());
+            }
+            if cur_len > entry.catalog_len {
+                let new_len = scan_catalog_tail(catalog_path, entry.catalog_len, &mut entry.offsets)?;
+                entry.catalog_len = new_len;
+                return Ok(entry.offsets.get(&key).copied());
+            }
+        }
+    }
+    // Try loading sidecar catalog/sources.idx on cold start if it matches cur_len.
+    let idx_path = root.join("catalog/sources.idx");
+    let mut offsets = if let Ok(idx_bytes) = fs::read(&idx_path) {
+        if idx_bytes.len() >= 16
+            && &idx_bytes[0..8] == CATALOG_IDX_MAGIC
+            && u64::from_le_bytes(idx_bytes[8..16].try_into().unwrap()) == cur_len
+            && (idx_bytes.len() - 16) % CATALOG_IDX_ENTRY_LEN == 0
+        {
+            let count = (idx_bytes.len() - 16) / CATALOG_IDX_ENTRY_LEN;
+            let mut map = CatalogOffsetMap::with_capacity(count);
+            for chunk in idx_bytes[16..].chunks_exact(CATALOG_IDX_ENTRY_LEN) {
+                let mut k = [0u8; 32];
+                k.copy_from_slice(&chunk[0..32]);
+                let off = u64::from_le_bytes(chunk[32..40].try_into().unwrap());
+                let len = u64::from_le_bytes(chunk[40..48].try_into().unwrap());
+                map.entry(k).or_insert((off, len));
+            }
+            Some(map)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
+    if offsets.is_none() {
+        let mut map = CatalogOffsetMap::new();
+        let scanned_len = scan_catalog_tail(catalog_path, 0, &mut map)?;
+        debug_assert_eq!(scanned_len, cur_len);
+        // Best-effort persist sidecar index (derived cache only).
+        let mut out = Vec::with_capacity(16 + map.len() * CATALOG_IDX_ENTRY_LEN);
+        out.extend_from_slice(CATALOG_IDX_MAGIC);
+        out.extend_from_slice(&scanned_len.to_le_bytes());
+        for (k, (off, len)) in &map {
+            out.extend_from_slice(k);
+            out.extend_from_slice(&off.to_le_bytes());
+            out.extend_from_slice(&len.to_le_bytes());
+        }
+        let _ = write_atomic_file(&idx_path, &out);
+        offsets = Some(map);
+    }
+
+    let map = offsets.unwrap();
+    let found = map.get(&key).copied();
+    let mut cache = catalog_index_cache().lock().unwrap_or_else(|e| e.into_inner());
+    cache.insert(
+        cache_key,
+        CachedCatalogIndex {
+            catalog_len: cur_len,
+            offsets: map,
+        },
+    );
+    Ok(found)
+}
+
+fn update_catalog_index_after_append(
+    root: &Path,
+    _catalog_path: &Path,
+    sha256: &str,
+    offset: u64,
+    line_len: u64,
+    new_len: u64,
+) {
+    let Some(key) = decode_sha32(sha256) else {
+        return;
+    };
+    let cache_key = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    let mut cache = catalog_index_cache().lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(entry) = cache.get_mut(&cache_key) {
+        if entry.catalog_len == offset {
+            entry.offsets.entry(key).or_insert((offset, line_len));
+            entry.catalog_len = new_len;
+        }
+    }
+    drop(cache);
+
+    // Best-effort incremental append to sidecar sources.idx if it matches previous offset.
+    let idx_path = root.join("catalog/sources.idx");
+    if let Ok(mut file) = OpenOptions::new().read(true).write(true).open(&idx_path) {
+        let mut hdr = [0u8; 16];
+        if file.read_exact(&mut hdr).is_ok()
+            && &hdr[0..8] == CATALOG_IDX_MAGIC
+            && u64::from_le_bytes(hdr[8..16].try_into().unwrap()) == offset
+        {
+            if file.seek(SeekFrom::End(0)).is_ok() {
+                let mut rec = [0u8; CATALOG_IDX_ENTRY_LEN];
+                rec[0..32].copy_from_slice(&key);
+                rec[32..40].copy_from_slice(&offset.to_le_bytes());
+                rec[40..48].copy_from_slice(&line_len.to_le_bytes());
+                if file.write_all(&rec).is_ok() && file.seek(SeekFrom::Start(8)).is_ok() {
+                    let _ = file.write_all(&new_len.to_le_bytes());
+                }
+            }
+        }
+    }
+}
+
 fn is_original_filename(name: &str) -> bool {
     name.starts_with("original.") && !name.contains(".tmp")
 }
@@ -688,6 +903,8 @@ fn is_sha256(value: &str) -> bool {
 }
 
 fn write_atomic_file(path: &Path, bytes: &[u8]) -> Result<(), SourceError> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static ATOMIC_SEQ: AtomicU64 = AtomicU64::new(0);
     let parent = path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
@@ -697,7 +914,8 @@ fn write_atomic_file(path: &Path, bytes: &[u8]) -> Result<(), SourceError> {
         .file_name()
         .and_then(|name| name.to_str())
         .ok_or_else(|| SourceError::UnsafePath(path.to_path_buf()))?;
-    let temporary = parent.join(format!(".{file_name}.tmp-{}", std::process::id()));
+    let seq = ATOMIC_SEQ.fetch_add(1, Ordering::Relaxed);
+    let temporary = parent.join(format!(".{file_name}.tmp-{}-{}", std::process::id(), seq));
     let result = (|| {
         let mut file = OpenOptions::new()
             .write(true)
