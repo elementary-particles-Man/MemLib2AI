@@ -117,6 +117,10 @@ pub struct RegistrationResult {
 pub struct SourceAliasRecord {
     pub source_sha256: String,
     pub relative_path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory_id: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -289,15 +293,102 @@ impl SourceStore {
         self.find_record_unlocked(expected_sha256)
     }
 
+    pub fn find_records_by_sha(&self, expected_sha256: &str) -> Result<Vec<SourceRecord>, SourceError> {
+        let _lock = CatalogLock::acquire(&self.root, false)?;
+        let mut out = self.list_records_unlocked()?;
+        out.retain(|r| r.source_sha256 == expected_sha256);
+        Ok(out)
+    }
+
+    pub fn find_record_by_memory_id(&self, memory_id: &str) -> Result<Option<SourceRecord>, SourceError> {
+        let _lock = CatalogLock::acquire(&self.root, false)?;
+        let out = self.list_records_unlocked()?;
+        Ok(out.into_iter().find(|r| r.memory_id.as_deref() == Some(memory_id)))
+    }
+
+    /// Deterministic logical memory ID decoupled from content SHA-256 alone (CR2-01).
+    pub fn derive_memory_id(scope_id: &str, logical_path: &str, source_sha256: &str) -> String {
+        let seed = format!("{scope_id}\0{logical_path}\0{source_sha256}");
+        let digest = sha256_hex(seed.as_bytes());
+        format!("mem_{}", &digest[..24])
+    }
+
+    /// Checks whether a specific logical `(scope_id, memory_id)` has a durable tombstone.
+    pub fn is_memory_forgotten(&self, scope_id: &str, memory_id: &str) -> bool {
+        self.root
+            .join("scopes")
+            .join(scope_id)
+            .join("tombstones")
+            .join(format!("{memory_id}.json"))
+            .exists()
+    }
+
+    /// CR2-02: Logical-memory-scoped forget.
+    /// Does NOT publish a SHA-wide `forgotten/<sha>.json` tombstone and does NOT remove
+    /// chunks/normalized data shared with other live logical memories.
+    pub fn forget_memory(
+        &self,
+        scope_id: &str,
+        memory_id: &str,
+        reason: &str,
+    ) -> Result<(), SourceError> {
+        let _catalog_guard = CatalogLock::acquire(&self.root, true)?;
+        let pool = crate::chunk_pool::ChunkPoolStore::open(&self.root);
+        pool.forget_logical_with_catalog_lock(scope_id, memory_id, reason)
+            .map_err(|e| match e {
+                crate::chunk_pool::ChunkPoolError::MemoryNotFound(m) => SourceError::SourceNotFound(m),
+                other => SourceError::Io(io::Error::new(io::ErrorKind::Other, other.to_string())),
+            })
+    }
+
+    /// Resolves a specific `SourceDocument` by `(scope_id, memory_id)` for CR2-01/CR2-02.
+    pub fn source_by_memory_id(
+        &self,
+        scope_id: &str,
+        memory_id: &str,
+    ) -> Result<SourceDocument, SourceError> {
+        let _lock = CatalogLock::acquire(&self.root, false)?;
+        if self.is_memory_forgotten(scope_id, memory_id) {
+            return Err(SourceError::SourceForgotten(memory_id.to_string()));
+        }
+        let records = self.list_records_unlocked()?;
+        let rec = records
+            .into_iter()
+            .find(|r| r.scope_id.as_deref() == Some(scope_id) && r.memory_id.as_deref() == Some(memory_id))
+            .ok_or_else(|| SourceError::SourceNotFound(memory_id.to_string()))?;
+        if self.is_forgotten(&rec.source_sha256)? {
+            return Err(SourceError::SourceForgotten(rec.source_sha256));
+        }
+        let sha = rec.source_sha256.clone();
+        let man_path = self
+            .root
+            .join("scopes")
+            .join(scope_id)
+            .join("manifests")
+            .join(format!("{sha}.mlac"));
+        if !man_path.is_file() {
+            return Err(SourceError::SourceNotFound(memory_id.to_string()));
+        }
+        let byte_len = rec.size_bytes.unwrap_or(0);
+        Ok(SourceDocument {
+            path: man_path,
+            expected_sha256: sha,
+            byte_len,
+            record: Some(rec),
+            root: self.root.clone(),
+            chunk_pool_ref: Some((scope_id.to_string(), memory_id.to_string())),
+        })
+    }
+
     /// Registers a byte-aligned source directly into the scope-isolated `ChunkPoolStore`
-    /// without duplicating `sources/<sha>/original.*`. Still maintains `catalog/sources.jsonl`,
-    /// `catalog/aliases.jsonl`, `sources.idx`, and `normalized/.../source-map.json`.
-    pub fn register_file_in_chunk_pool(
+    /// with an independent logical `memory_id` (CR2-01) and zero duplicate `sources/<sha>/original.*`.
+    pub fn register_file_in_chunk_pool_with_id(
         &self,
         input: &Path,
         logical_path: Option<&str>,
         scope_id: &str,
-    ) -> Result<RegistrationResult, SourceError> {
+        explicit_memory_id: Option<&str>,
+    ) -> Result<(RegistrationResult, String), SourceError> {
         use std::sync::atomic::{AtomicU64, Ordering};
         static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
         let next_seq = || TMP_SEQ.fetch_add(1, Ordering::Relaxed);
@@ -326,7 +417,6 @@ impl SourceStore {
             return Err(SourceError::SourceForgotten(source_sha256));
         }
 
-        let memory_id = format!("mem-{source_sha256}");
         let logical_for_pool = normalized_logical
             .clone()
             .or_else(|| {
@@ -336,6 +426,15 @@ impl SourceStore {
                     .filter(|n| !n.starts_with("reg-") && !n.starts_with('.'))
             })
             .unwrap_or_else(|| format!("{source_sha256}.{extension}"));
+
+        // CR2-01: independent logical memory_id decoupled from content SHA alone.
+        let memory_id = match explicit_memory_id {
+            Some(mid) if !mid.is_empty() => mid.to_string(),
+            _ => Self::derive_memory_id(scope_id, &logical_for_pool, &source_sha256),
+        };
+        if self.is_memory_forgotten(scope_id, &memory_id) {
+            return Err(SourceError::SourceForgotten(memory_id));
+        }
 
         let pool = crate::chunk_pool::ChunkPoolStore::open(&self.root);
         let pool_rep = pool
@@ -347,7 +446,10 @@ impl SourceStore {
                 &bytes,
                 Some(bytes.len() as u64 * 8),
             )
-            .map_err(|e| SourceError::Io(io::Error::new(io::ErrorKind::InvalidData, e.to_string())))?;
+            .map_err(|e| match e {
+                crate::chunk_pool::ChunkPoolError::MemoryForgotten(m) => SourceError::SourceForgotten(m),
+                other => SourceError::Io(io::Error::new(io::ErrorKind::InvalidData, other.to_string())),
+            })?;
 
         let parsed = crate::parser::parse_source(&bytes)
             .map_err(|error| SourceError::Io(io::Error::new(io::ErrorKind::InvalidData, error)))?;
@@ -374,15 +476,20 @@ impl SourceStore {
         }
 
         let catalog = self.root.join("catalog/sources.jsonl");
-        let existing = self.find_record_unlocked(&source_sha256)?;
-        let catalog_appended = existing.is_none();
+        let existing_records = self.list_records_unlocked()?;
+        let existing_same_mem = existing_records.iter().find(|r| {
+            r.scope_id.as_deref() == Some(scope_id) && r.memory_id.as_deref() == Some(&memory_id)
+        });
+        let catalog_appended = existing_same_mem.is_none();
         let already_present = !catalog_appended;
-        let saved_record = if catalog_appended {
+        let saved_record = if let Some(rec) = existing_same_mem {
+            rec.clone()
+        } else {
             if let Some(parent) = catalog.parent() {
                 fs::create_dir_all(parent)?;
             }
             let record = SourceRecord {
-                source_id: Some(source_sha256.clone()),
+                source_id: Some(memory_id.clone()),
                 source_sha256: source_sha256.clone(),
                 source_generation: Some(format!("original:{}:{}", source_sha256, bytes.len() * 8)),
                 relative_path: Some(logical_for_pool.clone()),
@@ -398,7 +505,7 @@ impl SourceStore {
                 }),
                 storage_backend: Some("chunk_pool".to_string()),
                 scope_id: Some(scope_id.to_string()),
-                memory_id: Some(pool_rep.memory_id),
+                memory_id: Some(pool_rep.memory_id.clone()),
             };
             let mut line = serde_json::to_vec(&record)?;
             let line_len = line.len() as u64;
@@ -417,34 +524,6 @@ impl SourceStore {
                 new_len,
             );
             record
-        } else {
-            let rec = existing.expect("existing record present");
-            if let Some(ref alias_path) = normalized_logical {
-                if rec.relative_path.as_deref() != Some(alias_path.as_str()) {
-                    let aliases = self.list_aliases_unlocked()?;
-                    let already_aliased = aliases.iter().any(|a| {
-                        a.source_sha256 == source_sha256 && a.relative_path == *alias_path
-                    });
-                    if !already_aliased {
-                        let alias_file = self.root.join("catalog/aliases.jsonl");
-                        if let Some(parent) = alias_file.parent() {
-                            fs::create_dir_all(parent)?;
-                        }
-                        let alias_rec = SourceAliasRecord {
-                            source_sha256: source_sha256.clone(),
-                            relative_path: alias_path.clone(),
-                        };
-                        let mut file = OpenOptions::new()
-                            .create(true)
-                            .append(true)
-                            .open(alias_file)?;
-                        serde_json::to_writer(&mut file, &alias_rec)?;
-                        file.write_all(b"\n")?;
-                        file.sync_all()?;
-                    }
-                }
-            }
-            rec
         };
         let source_generation = saved_record
             .source_generation
@@ -458,17 +537,33 @@ impl SourceStore {
             .join(scope_id)
             .join("manifests")
             .join(format!("{source_sha256}.mlac"));
-        Ok(RegistrationResult {
-            source_generation,
-            source_sha256,
-            byte_len: size_bytes,
-            size_bytes,
-            relative_path,
-            source_path,
-            source_map_path,
-            catalog_appended,
-            already_present,
-        })
+        Ok((
+            RegistrationResult {
+                source_generation,
+                source_sha256,
+                byte_len: size_bytes,
+                size_bytes,
+                relative_path,
+                source_path,
+                source_map_path,
+                catalog_appended,
+                already_present,
+            },
+            memory_id,
+        ))
+    }
+
+    /// Registers a byte-aligned source directly into the scope-isolated `ChunkPoolStore`
+    /// without duplicating `sources/<sha>/original.*`. Still maintains `catalog/sources.jsonl`,
+    /// `catalog/aliases.jsonl`, `sources.idx`, and `normalized/.../source-map.json`.
+    pub fn register_file_in_chunk_pool(
+        &self,
+        input: &Path,
+        logical_path: Option<&str>,
+        scope_id: &str,
+    ) -> Result<RegistrationResult, SourceError> {
+        self.register_file_in_chunk_pool_with_id(input, logical_path, scope_id, None)
+            .map(|(reg, _)| reg)
     }
 
     pub fn register_file(&self, input: &Path) -> Result<RegistrationResult, SourceError> {
@@ -646,6 +741,8 @@ impl SourceStore {
                         let alias_rec = SourceAliasRecord {
                             source_sha256: source_sha256.clone(),
                             relative_path: alias_path.clone(),
+                            scope_id: None,
+                            memory_id: None,
                         };
                         let mut file = OpenOptions::new()
                             .create(true)
@@ -816,11 +913,15 @@ impl SourceStore {
         let tombstone_bytes = serde_json::to_vec_pretty(&tombstone)?;
         write_atomic_file(&tombstone_path, &tombstone_bytes)?;
 
-        // CR-06: if backed by ChunkPoolStore, publish logical forget tombstone under the same catalog lock.
-        if let Some((ref scope_id, ref memory_id)) = source.chunk_pool_ref {
-            let pool = crate::chunk_pool::ChunkPoolStore::open(&self.root);
-            pool.forget_logical_with_catalog_lock(scope_id, memory_id, "forget_source")
-                .map_err(|e| SourceError::Io(io::Error::new(io::ErrorKind::Other, e.to_string())))?;
+        // CR-06 / CR2-02: legacy SHA-wide forget marks all matching chunk_pool logical memories forgotten.
+        let matching_records = self.list_records_unlocked()?;
+        for mr in matching_records.into_iter().filter(|r| r.source_sha256 == expected_sha256) {
+            if mr.storage_backend.as_deref() == Some("chunk_pool") {
+                if let (Some(ref scope_id), Some(ref memory_id)) = (&mr.scope_id, &mr.memory_id) {
+                    let pool = crate::chunk_pool::ChunkPoolStore::open(&self.root);
+                    let _ = pool.forget_logical_with_catalog_lock(scope_id, memory_id, "forget_source");
+                }
+            }
         }
 
         let mut removed_paths = Vec::new();

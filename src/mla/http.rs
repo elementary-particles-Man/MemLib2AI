@@ -289,6 +289,7 @@ fn handle_client(
     store_root: std::path::PathBuf,
     bearer_token: String,
     auth: super::AuthContext,
+    extra_tokens: Vec<(String, super::AuthContext)>,
     max_request_bytes: usize,
     timeout_secs: u64,
     oauth: std::sync::Arc<OAuthState>,
@@ -531,16 +532,25 @@ fn handle_client(
         return;
     }
 
-    let token_ok = match auth_header.as_deref().and_then(|h| h.strip_prefix("Bearer ")) {
-        Some(t) => constant_time_eq(t, &bearer_token) || oauth.is_access_token_valid(t),
-        None => false,
+    let resolved_auth = match auth_header.as_deref().and_then(|h| h.strip_prefix("Bearer ")) {
+        Some(t) => {
+            if constant_time_eq(t, &bearer_token) || oauth.is_access_token_valid(t) {
+                Some(auth)
+            } else {
+                extra_tokens
+                    .iter()
+                    .find(|(tok, _)| constant_time_eq(t, tok))
+                    .map(|(_, ctx)| ctx.clone())
+            }
+        }
+        None => None,
     };
 
-    if !token_ok {
+    let Some(auth) = resolved_auth else {
         let www_auth = format!("WWW-Authenticate: Bearer resource_metadata=\"{}/.well-known/oauth-protected-resource\"\r\n", origin);
         let _ = send_response_with_headers(&mut stream, "HTTP/1.1 401 Unauthorized", &www_auth, r#"{"error":"unauthorized"}"#);
         return;
-    }
+    };
     if method == "POST" && path.starts_with("/mla/") {
         let raw = path.trim_start_matches("/mla/").to_string();
         let tool = if raw.starts_with("mla_") { raw } else { format!("mla_{}", raw) };
@@ -651,6 +661,17 @@ pub fn serve_http_with_config(
     auth: super::AuthContext,
     cfg: &super::config::MlaConfig,
 ) -> std::io::Result<()> {
+    serve_http_with_tokens(store_root, bind_addr, bearer_token, auth, Vec::new(), cfg)
+}
+
+pub fn serve_http_with_tokens(
+    store_root: std::path::PathBuf,
+    bind_addr: &str,
+    bearer_token: String,
+    auth: super::AuthContext,
+    extra_tokens: Vec<(String, super::AuthContext)>,
+    cfg: &super::config::MlaConfig,
+) -> std::io::Result<()> {
     use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
     let listener = TcpListener::bind(bind_addr)?;
     let active = Arc::new(AtomicUsize::new(0));
@@ -670,10 +691,11 @@ pub fn serve_http_with_config(
                 let sr = store_root.clone();
                 let bt = bearer_token.clone();
                 let ac = auth.clone();
+                let et = extra_tokens.clone();
                 let oa = Arc::clone(&oauth);
                 std::thread::spawn(move || {
                     let _guard = ActiveConnGuard(active_c);
-                    handle_client(stream, sr, bt, ac, max_req, timeout_secs, oa);
+                    handle_client(stream, sr, bt, ac, et, max_req, timeout_secs, oa);
                 });
             }
             Err(_) => continue,

@@ -3,8 +3,30 @@ use super::{AuthContext, MlaError};
 use crate::resolution::{MemoryStore, Resolution};
 use crate::source::{ByteRange, SourceStore};
 
-fn check_access(store: &SourceStore, auth: &AuthContext, sha: &str) -> Result<(), MlaError> {
-    super::check_source_access(store, auth, sha)
+fn check_access(
+    store: &SourceStore,
+    auth: &AuthContext,
+    sha: &str,
+    args: &serde_json::Value,
+) -> Result<Option<crate::source::SourceRecord>, MlaError> {
+    let memory_id = args.get("memory_id").and_then(|v| v.as_str()).filter(|s| !s.is_empty());
+    let scope_id = args.get("scope_id").and_then(|v| v.as_str()).filter(|s| !s.is_empty());
+    super::resolve_authorized_record(store, auth, sha, memory_id, scope_id)
+}
+
+fn open_resolved_doc(
+    store: &SourceStore,
+    sha: &str,
+    rec: Option<&crate::source::SourceRecord>,
+) -> Result<crate::source::SourceDocument, MlaError> {
+    if let Some(r) = rec {
+        if r.storage_backend.as_deref() == Some("chunk_pool") {
+            if let (Some(ref s), Some(ref m)) = (&r.scope_id, &r.memory_id) {
+                return Ok(store.source_by_memory_id(s, m)?);
+            }
+        }
+    }
+    Ok(store.source(sha)?)
 }
 
 fn decode_hex(hex: &str) -> Result<Vec<u8>, MlaError> {
@@ -44,7 +66,7 @@ pub fn dispatch(store: &SourceStore, auth: &AuthContext, name: &str, args: serde
 
 fn mla_search(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) -> Result<serde_json::Value, MlaError> {
     let sha = super::extract_sha_arg(&args)?;
-    check_access(store, auth, sha)?;
+    let resolved = check_access(store, auth, sha, &args)?;
 
     let needle: Vec<u8> = if let Some(utf8) = args.get("needle_utf8").and_then(|v| v.as_str()) {
         utf8.as_bytes().to_vec()
@@ -62,7 +84,7 @@ fn mla_search(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) 
     let budget_bytes = args.get("budget_bytes").and_then(|v| v.as_u64()).unwrap_or(65536) as usize;
     let _bit_len = args.get("bit_len").and_then(|v| v.as_u64());
 
-    let doc = store.source(sha)?;
+    let doc = open_resolved_doc(store, sha, resolved.as_ref())?;
     let source_generation = doc.record().and_then(|r| r.source_generation.clone());
     let bytes = doc.read_byte_range(ByteRange::new(0, doc.byte_len())?)?;
     let mut matches = Vec::new();
@@ -100,7 +122,7 @@ fn mla_search(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) 
 
 fn mla_children(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) -> Result<serde_json::Value, MlaError> {
     let sha = super::extract_sha_arg(&args)?;
-    check_access(store, auth, sha)?;
+    let _resolved = check_access(store, auth, sha, &args)?;
     let limit = args.get("limit").and_then(|v| v.as_u64()).map(|v| v as usize);
     let mem = MemoryStore::open(store.root());
     let mut nodes = mem.children(sha, None)?;
@@ -125,7 +147,7 @@ fn hex_to_bytes(hex: &str) -> Vec<u8> {
 
 fn mla_read(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) -> Result<serde_json::Value, MlaError> {
     let sha = super::extract_sha_arg(&args)?;
-    check_access(store, auth, sha)?;
+    let resolved = check_access(store, auth, sha, &args)?;
 
     let resolution_str = args.get("resolution").and_then(|v| v.as_str()).unwrap_or("RAW");
     let resolution = match resolution_str {
@@ -151,7 +173,7 @@ fn mla_read(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) ->
             let e = args.get("end").and_then(|v| v.as_u64()).ok_or_else(|| MlaError::invalid("missing end"))?;
             (s, e)
         };
-        let doc = store.source(sha)?;
+        let doc = open_resolved_doc(store, sha, resolved.as_ref())?;
         let bytes = doc.read_byte_range(ByteRange::new(byte_start, byte_end)?)?;
         return Ok(json!({
             "resolution": "RAW",
@@ -222,10 +244,10 @@ fn mla_read(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) ->
 
 fn mla_read_many(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) -> Result<serde_json::Value, MlaError> {
     let sha = super::extract_sha_arg(&args)?;
-    check_access(store, auth, sha)?;
+    let resolved = check_access(store, auth, sha, &args)?;
     let ranges = args.get("ranges").and_then(|v| v.as_array()).ok_or_else(|| MlaError::invalid("missing ranges"))?;
     let total_budget_bytes = args.get("total_budget_bytes").and_then(|v| v.as_u64()).ok_or_else(|| MlaError::invalid("missing total_budget_bytes"))? as usize;
-    let doc = store.source(sha)?;
+    let doc = open_resolved_doc(store, sha, resolved.as_ref())?;
     let mut used = 0usize;
     let mut results = Vec::new();
     let mut all_complete = true;
@@ -259,12 +281,12 @@ fn mla_read_many(store: &SourceStore, auth: &AuthContext, args: serde_json::Valu
 
 fn mla_verify(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) -> Result<serde_json::Value, MlaError> {
     let sha = super::extract_sha_arg(&args)?;
-    check_access(store, auth, sha)?;
+    let resolved = check_access(store, auth, sha, &args)?;
     let expected = args.get("expected_generation")
         .or_else(|| args.get("source_generation"))
         .and_then(|v| v.as_str().map(String::from).or_else(|| v.as_u64().map(|n| n.to_string())))
         .ok_or_else(|| MlaError::invalid("missing expected_generation"))?;
-    let doc = store.source(sha)?;
+    let doc = open_resolved_doc(store, sha, resolved.as_ref())?;
     if doc.stream_sha256()? != sha {
         return Err(MlaError::forbidden("sha mismatch"));
     }

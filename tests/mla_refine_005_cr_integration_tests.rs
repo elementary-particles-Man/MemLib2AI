@@ -122,6 +122,7 @@ fn cr06_cr15_mcp_e2e_chunk_pool_dedup_auth_and_bit_order() {
     )
     .unwrap();
     let sha1 = r1["source_sha256"].as_str().unwrap().to_string();
+    let mid1 = r1["memory_id"].as_str().unwrap().to_string();
     let gen1 = r1["source_generation"].as_str().unwrap().to_string();
     assert_eq!(r1["storage_backend"], "chunk_pool");
     assert_eq!(r1["scope_id"], "pj-a");
@@ -227,7 +228,7 @@ fn cr06_cr15_mcp_e2e_chunk_pool_dedup_auth_and_bit_order() {
     assert!(matches!(store.source(&sha1), Err(SourceError::SourceForgotten(_))));
     let pool = ChunkPoolStore::open(&root);
     assert!(matches!(
-        pool.restore_full("pj-a", &format!("mem-{sha1}")),
+        pool.restore_full("pj-a", &mid1),
         Err(ChunkPoolError::MemoryForgotten(_))
     ));
     // Re-registration stays blocked
