@@ -99,10 +99,33 @@ pub struct RegistrationResult {
     pub source_sha256: String,
     pub source_generation: String,
     pub byte_len: u64,
+    pub size_bytes: u64,
+    pub relative_path: Option<String>,
     pub source_path: PathBuf,
     pub source_map_path: PathBuf,
     pub catalog_appended: bool,
     pub already_present: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct SourceAliasRecord {
+    pub source_sha256: String,
+    pub relative_path: String,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+pub enum LogicalPathKind {
+    Canonical,
+    LegacyTempUnknown,
+    Missing,
+}
+
+pub fn classify_logical_path(relative_path: Option<&str>) -> LogicalPathKind {
+    match relative_path.map(str::trim) {
+        None | Some("") => LogicalPathKind::Missing,
+        Some(p) if p.starts_with("reg-") => LogicalPathKind::LegacyTempUnknown,
+        Some(_) => LogicalPathKind::Canonical,
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -126,6 +149,7 @@ pub enum SourceError {
     RangeOutOfBounds { range: ByteRange, byte_len: u64 },
     Bit(BitError),
     UnsafePath(PathBuf),
+    InvalidLogicalPath(String),
 }
 
 impl fmt::Display for SourceError {
@@ -151,6 +175,9 @@ impl fmt::Display for SourceError {
             Self::Bit(error) => write!(f, "bit error: {error}"),
             Self::UnsafePath(path) => {
                 write!(f, "source path escapes store root: {}", path.display())
+            }
+            Self::InvalidLogicalPath(path) => {
+                write!(f, "invalid logical path: {path}")
             }
         }
     }
@@ -191,6 +218,11 @@ impl SourceStore {
     }
 
     pub fn list_records(&self) -> Result<Vec<SourceRecord>, SourceError> {
+        let _lock = CatalogLock::acquire(&self.root, false)?;
+        self.list_records_unlocked()
+    }
+
+    fn list_records_unlocked(&self) -> Result<Vec<SourceRecord>, SourceError> {
         let path = self.root.join("catalog/sources.jsonl");
         if !path.exists() {
             return Ok(Vec::new());
@@ -204,6 +236,25 @@ impl SourceStore {
         Ok(records)
     }
 
+    pub fn list_aliases(&self) -> Result<Vec<SourceAliasRecord>, SourceError> {
+        let _lock = CatalogLock::acquire(&self.root, false)?;
+        self.list_aliases_unlocked()
+    }
+
+    fn list_aliases_unlocked(&self) -> Result<Vec<SourceAliasRecord>, SourceError> {
+        let path = self.root.join("catalog/aliases.jsonl");
+        if !path.exists() {
+            return Ok(Vec::new());
+        }
+        let mut aliases = Vec::new();
+        for line in fs::read_to_string(path)?.lines() {
+            if !line.trim().is_empty() {
+                aliases.push(serde_json::from_str(line)?);
+            }
+        }
+        Ok(aliases)
+    }
+
     pub fn register_file(&self, input: &Path) -> Result<RegistrationResult, SourceError> {
         self.register_file_with_logical_path(input, None)
     }
@@ -214,10 +265,16 @@ impl SourceStore {
         logical_path: Option<&str>,
     ) -> Result<RegistrationResult, SourceError> {
         use std::sync::atomic::{AtomicU64, Ordering};
-        use std::sync::{Mutex, OnceLock};
         static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
-        static CATALOG_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
         let next_seq = || TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+
+        let normalized_logical = match logical_path {
+            Some(raw) => Some(
+                normalize_logical_path(raw)
+                    .ok_or_else(|| SourceError::InvalidLogicalPath(raw.to_string()))?,
+            ),
+            None => None,
+        };
 
         let bytes = fs::read(input)?;
         let source_sha256 = sha256_hex(&bytes);
@@ -232,7 +289,6 @@ impl SourceStore {
         if self.is_forgotten(&source_sha256)? {
             return Err(SourceError::SourceForgotten(source_sha256));
         }
-        let normalized_logical = logical_path.and_then(normalize_logical_path);
         let source_root = self.root.join("sources");
         let source_dir = source_root.join(&source_sha256);
         fs::create_dir_all(&source_dir)?;
@@ -252,9 +308,9 @@ impl SourceStore {
             for entry in fs::read_dir(&source_dir)? {
                 let entry = entry?;
                 let candidate = entry.path();
-                if !entry.file_type()?.is_file()
-                    || !entry.file_name().to_string_lossy().starts_with("original.")
-                {
+                let name = entry.file_name();
+                let name_str = name.to_string_lossy();
+                if !entry.file_type()?.is_file() || !is_original_filename(&name_str) {
                     continue;
                 }
                 let actual = sha256_reader(File::open(&candidate)?)?;
@@ -306,14 +362,19 @@ impl SourceStore {
             fs::rename(&temporary, &source_map_path)?;
         }
 
-        let _catalog_guard = CATALOG_LOCK
-            .get_or_init(|| Mutex::new(()))
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        let mut records = self.list_records()?;
+        let _catalog_guard = CatalogLock::acquire(&self.root, true)?;
+        // Re-check forgotten state under exclusive lock to prevent register/forget races.
+        if self.is_forgotten(&source_sha256)? {
+            return Err(SourceError::SourceForgotten(source_sha256));
+        }
+        let mut records = self.list_records_unlocked()?;
         let catalog_appended = !records
             .iter()
             .any(|record| record.source_sha256 == source_sha256);
+        let fallback_rel = input
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .filter(|name| !name.starts_with("reg-") && !name.starts_with('.'));
         if catalog_appended {
             let catalog = self.root.join("catalog/sources.jsonl");
             if let Some(parent) = catalog.parent() {
@@ -323,11 +384,7 @@ impl SourceStore {
                 source_id: Some(source_sha256.clone()),
                 source_sha256: source_sha256.clone(),
                 source_generation: Some(format!("original:{}:{}", source_sha256, bytes.len() * 8)),
-                relative_path: normalized_logical.or_else(|| {
-                    input
-                        .file_name()
-                        .map(|name| name.to_string_lossy().into_owned())
-                }),
+                relative_path: normalized_logical.clone().or(fallback_rel),
                 size_bytes: Some(bytes.len() as u64),
                 original_path: None,
                 source_type: Some(extension),
@@ -344,16 +401,51 @@ impl SourceStore {
             file.write_all(b"\n")?;
             file.sync_all()?;
             records.push(record);
+        } else if let Some(ref alias_path) = normalized_logical {
+            let primary_path = records
+                .iter()
+                .find(|record| record.source_sha256 == source_sha256)
+                .and_then(|record| record.relative_path.as_deref());
+            if primary_path != Some(alias_path.as_str()) {
+                let aliases = self.list_aliases_unlocked()?;
+                let already_aliased = aliases.iter().any(|a| {
+                    a.source_sha256 == source_sha256 && a.relative_path == *alias_path
+                });
+                if !already_aliased {
+                    let alias_file = self.root.join("catalog/aliases.jsonl");
+                    if let Some(parent) = alias_file.parent() {
+                        fs::create_dir_all(parent)?;
+                    }
+                    let alias_rec = SourceAliasRecord {
+                        source_sha256: source_sha256.clone(),
+                        relative_path: alias_path.clone(),
+                    };
+                    let mut file = OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open(alias_file)?;
+                    serde_json::to_writer(&mut file, &alias_rec)?;
+                    file.write_all(b"\n")?;
+                    file.sync_all()?;
+                }
+            }
         }
-        let source_generation = records
+        let saved = records
             .iter()
-            .find(|record| record.source_sha256 == source_sha256)
+            .find(|record| record.source_sha256 == source_sha256);
+        let source_generation = saved
             .and_then(|record| record.source_generation.clone())
             .unwrap_or_else(|| format!("original:{source_sha256}:{}", bytes.len() * 8));
+        let size_bytes = saved
+            .and_then(|record| record.size_bytes)
+            .unwrap_or(bytes.len() as u64);
+        let relative_path = saved.and_then(|record| record.relative_path.clone());
         Ok(RegistrationResult {
             source_generation,
             source_sha256,
-            byte_len: bytes.len() as u64,
+            byte_len: size_bytes,
+            size_bytes,
+            relative_path,
             source_path,
             source_map_path,
             catalog_appended,
@@ -362,6 +454,11 @@ impl SourceStore {
     }
 
     pub fn source(&self, expected_sha256: &str) -> Result<SourceDocument, SourceError> {
+        let _lock = CatalogLock::acquire(&self.root, false)?;
+        self.source_unlocked(expected_sha256)
+    }
+
+    fn source_unlocked(&self, expected_sha256: &str) -> Result<SourceDocument, SourceError> {
         if !is_sha256(expected_sha256) {
             return Err(SourceError::SourceNotFound(expected_sha256.to_string()));
         }
@@ -373,7 +470,13 @@ impl SourceStore {
             .map_err(|_| SourceError::SourceNotFound(expected_sha256.to_string()))?
             .filter_map(Result::ok)
             .map(|entry| entry.path())
-            .filter(|path| path.is_file())
+            .filter(|path| {
+                path.is_file()
+                    && path
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .is_some_and(is_original_filename)
+            })
             .collect::<Vec<_>>();
         candidates.sort();
         let path = candidates
@@ -393,7 +496,7 @@ impl SourceStore {
         }
         let metadata = fs::metadata(&path)?;
         let record = self
-            .list_records()?
+            .list_records_unlocked()?
             .into_iter()
             .find(|record| record.source_sha256 == expected_sha256);
         Ok(SourceDocument {
@@ -417,6 +520,7 @@ impl SourceStore {
         if !is_sha256(expected_sha256) {
             return Err(SourceError::SourceNotFound(expected_sha256.to_string()));
         }
+        let _catalog_guard = CatalogLock::acquire(&self.root, true)?;
         let tombstone_path = self.tombstone_path(expected_sha256);
         if tombstone_path.is_file() {
             let tombstone: ForgetTombstone = serde_json::from_slice(&fs::read(&tombstone_path)?)?;
@@ -436,7 +540,7 @@ impl SourceStore {
             });
         }
 
-        let source = self.source(expected_sha256)?;
+        let source = self.source_unlocked(expected_sha256)?;
         let identity = source.identity()?;
         validate_exact_files(derived_paths)?;
         let normalized_dir = self
@@ -504,6 +608,62 @@ struct ForgetTombstone {
     source_generation: String,
     byte_len: u64,
     valid_bit_len: u64,
+}
+
+fn is_original_filename(name: &str) -> bool {
+    name.starts_with("original.") && !name.contains(".tmp")
+}
+
+struct CatalogLock {
+    #[cfg(unix)]
+    file: File,
+}
+
+impl CatalogLock {
+    fn acquire(root: &Path, exclusive: bool) -> Result<Self, SourceError> {
+        let catalog_dir = root.join("catalog");
+        fs::create_dir_all(&catalog_dir)?;
+        let lock_path = catalog_dir.join(".sources.lock");
+        let file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .open(lock_path)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::io::AsRawFd;
+            const LOCK_SH: i32 = 1;
+            const LOCK_EX: i32 = 2;
+            extern "C" {
+                fn flock(fd: i32, operation: i32) -> i32;
+            }
+            let op = if exclusive { LOCK_EX } else { LOCK_SH };
+            let rc = unsafe { flock(file.as_raw_fd(), op) };
+            if rc != 0 {
+                return Err(SourceError::Io(io::Error::last_os_error()));
+            }
+            return Ok(Self { file });
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = (file, exclusive);
+            Ok(Self {})
+        }
+    }
+}
+
+#[cfg(unix)]
+impl Drop for CatalogLock {
+    fn drop(&mut self) {
+        use std::os::unix::io::AsRawFd;
+        const LOCK_UN: i32 = 8;
+        extern "C" {
+            fn flock(fd: i32, operation: i32) -> i32;
+        }
+        unsafe {
+            let _ = flock(self.file.as_raw_fd(), LOCK_UN);
+        }
+    }
 }
 
 fn normalize_logical_path(raw: &str) -> Option<String> {

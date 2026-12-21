@@ -33,7 +33,33 @@ impl MlaError {
 }
 
 impl From<crate::source::SourceError> for MlaError {
-    fn from(e: crate::source::SourceError) -> Self { Self::internal(e.to_string()) }
+    fn from(e: crate::source::SourceError) -> Self {
+        match e {
+            crate::source::SourceError::InvalidLogicalPath(_)
+            | crate::source::SourceError::UnsupportedSourceType(_)
+            | crate::source::SourceError::InvalidByteRange { .. }
+            | crate::source::SourceError::RangeOutOfBounds { .. } => Self::invalid(e.to_string()),
+            crate::source::SourceError::SourceNotFound(_) => Self::not_found(e.to_string()),
+            crate::source::SourceError::SourceForgotten(_) => Self::forbidden(e.to_string()),
+            _ => Self::internal(e.to_string()),
+        }
+    }
+}
+
+pub(crate) fn extract_sha_arg<'a>(args: &'a serde_json::Value) -> Result<&'a str, MlaError> {
+    let sha = args.get("sha").and_then(|v| v.as_str()).filter(|s| !s.is_empty());
+    let compat = args
+        .get("source_sha256")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty());
+    match (sha, compat) {
+        (Some(a), Some(b)) if a != b => Err(MlaError::invalid(
+            "conflicting sha and source_sha256",
+        )),
+        (Some(a), _) => Ok(a),
+        (None, Some(b)) => Ok(b),
+        (None, None) => Err(MlaError::invalid("sha is required")),
+    }
 }
 
 impl From<crate::resolution::ResolutionError> for MlaError {

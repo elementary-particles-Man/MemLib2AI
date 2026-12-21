@@ -62,13 +62,77 @@ fn send_response(stream: &mut TcpStream, status: &str, body: &str) -> std::io::R
     send_response_with_headers(stream, status, "", body)
 }
 
+const ACCESS_TOKEN_TTL_SECS: u64 = 3600;
+const REFRESH_TOKEN_TTL_SECS: u64 = 30 * 24 * 3600;
+
+fn now_epoch_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+struct OAuthFileLock {
+    #[cfg(unix)]
+    file: std::fs::File,
+}
+
+impl OAuthFileLock {
+    fn acquire(state_path: &std::path::Path) -> Option<Self> {
+        let lock_path = state_path.with_extension("lock");
+        if let Some(parent) = lock_path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .open(lock_path)
+            .ok()?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::io::AsRawFd;
+            const LOCK_EX: i32 = 2;
+            extern "C" {
+                fn flock(fd: i32, operation: i32) -> i32;
+            }
+            if unsafe { flock(file.as_raw_fd(), LOCK_EX) } != 0 {
+                return None;
+            }
+            return Some(Self { file });
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = file;
+            Some(Self {})
+        }
+    }
+}
+
+#[cfg(unix)]
+impl Drop for OAuthFileLock {
+    fn drop(&mut self) {
+        use std::os::unix::io::AsRawFd;
+        const LOCK_UN: i32 = 8;
+        extern "C" {
+            fn flock(fd: i32, operation: i32) -> i32;
+        }
+        unsafe {
+            let _ = flock(self.file.as_raw_fd(), LOCK_UN);
+        }
+    }
+}
+
 #[derive(Default)]
 struct OAuthState {
     path: Option<std::path::PathBuf>,
     clients: std::sync::Mutex<std::collections::HashMap<String, Vec<String>>>,
     codes: std::sync::Mutex<std::collections::HashMap<String, (String, String)>>,
     tokens: std::sync::Mutex<std::collections::HashSet<String>>,
+    token_expires: std::sync::Mutex<std::collections::HashMap<String, u64>>,
     refresh_tokens: std::sync::Mutex<std::collections::HashMap<String, String>>,
+    refresh_expires: std::sync::Mutex<std::collections::HashMap<String, u64>>,
+    revoked_tokens: std::sync::Mutex<std::collections::HashSet<String>>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Default)]
@@ -78,12 +142,19 @@ struct OAuthSnapshot {
     #[serde(default)]
     tokens: std::collections::HashSet<String>,
     #[serde(default)]
+    token_expires: std::collections::HashMap<String, u64>,
+    #[serde(default)]
     refresh_tokens: std::collections::HashMap<String, String>,
+    #[serde(default)]
+    refresh_expires: std::collections::HashMap<String, u64>,
+    #[serde(default)]
+    revoked_tokens: std::collections::HashSet<String>,
 }
 
 impl OAuthState {
     fn load(store_root: &std::path::Path) -> Self {
         let path = store_root.join(".mla-oauth-state.json");
+        let _guard = OAuthFileLock::acquire(&path);
         let snap: OAuthSnapshot = std::fs::read_to_string(&path)
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
@@ -93,24 +164,65 @@ impl OAuthState {
             clients: std::sync::Mutex::new(snap.clients),
             codes: std::sync::Mutex::new(std::collections::HashMap::new()),
             tokens: std::sync::Mutex::new(snap.tokens),
+            token_expires: std::sync::Mutex::new(snap.token_expires),
             refresh_tokens: std::sync::Mutex::new(snap.refresh_tokens),
+            refresh_expires: std::sync::Mutex::new(snap.refresh_expires),
+            revoked_tokens: std::sync::Mutex::new(snap.revoked_tokens),
         }
     }
 
     fn persist(&self) {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
         let Some(ref path) = self.path else { return };
+        let _guard = OAuthFileLock::acquire(path);
         let clients = self.clients.lock().map(|c| c.clone()).unwrap_or_default();
         let tokens = self.tokens.lock().map(|t| t.clone()).unwrap_or_default();
+        let token_expires = self.token_expires.lock().map(|t| t.clone()).unwrap_or_default();
         let refresh_tokens = self.refresh_tokens.lock().map(|r| r.clone()).unwrap_or_default();
-        let Ok(data) = serde_json::to_string(&OAuthSnapshot { clients, tokens, refresh_tokens }) else { return };
-        let tmp = path.with_extension("json.tmp");
-        if std::fs::write(&tmp, data).is_ok() {
+        let refresh_expires = self.refresh_expires.lock().map(|r| r.clone()).unwrap_or_default();
+        let revoked_tokens = self.revoked_tokens.lock().map(|r| r.clone()).unwrap_or_default();
+        let Ok(data) = serde_json::to_string(&OAuthSnapshot {
+            clients,
+            tokens,
+            token_expires,
+            refresh_tokens,
+            refresh_expires,
+            revoked_tokens,
+        }) else { return };
+        let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+        let tmp = path.with_extension(format!("json.tmp.{}.{}", std::process::id(), seq));
+        let write_ok = std::fs::File::create(&tmp)
+            .and_then(|mut f| {
+                f.write_all(data.as_bytes())?;
+                f.sync_all()
+            })
+            .is_ok();
+        if write_ok {
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
                 let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
             }
             let _ = std::fs::rename(&tmp, path);
+        } else {
+            let _ = std::fs::remove_file(&tmp);
+        }
+    }
+
+    fn is_access_token_valid(&self, token: &str) -> bool {
+        if self.revoked_tokens.lock().map(|r| r.contains(token)).unwrap_or(true) {
+            return false;
+        }
+        let present = self.tokens.lock().map(|t| t.contains(token)).unwrap_or(false);
+        if !present {
+            return false;
+        }
+        let now = now_epoch_secs();
+        match self.token_expires.lock().ok().and_then(|m| m.get(token).copied()) {
+            Some(exp) => now < exp,
+            // Legacy persisted tokens without expires_at remain valid for restart compatibility.
+            None => true,
         }
     }
 }
@@ -317,8 +429,24 @@ fn handle_client(
                 parse_query_param(&body_str, "redirect_uri"),
             )
         };
+        let now = now_epoch_secs();
         let issued_client_id = if grant_type == "refresh_token" {
-            let stored_cid = oauth.refresh_tokens.lock().ok().and_then(|r| r.get(&refresh_tok).cloned());
+            let expired = oauth
+                .refresh_expires
+                .lock()
+                .ok()
+                .and_then(|m| m.get(&refresh_tok).copied())
+                .is_some_and(|exp| now >= exp);
+            let revoked = oauth
+                .revoked_tokens
+                .lock()
+                .map(|r| r.contains(&refresh_tok))
+                .unwrap_or(false);
+            let stored_cid = if expired || revoked {
+                None
+            } else {
+                oauth.refresh_tokens.lock().ok().and_then(|r| r.get(&refresh_tok).cloned())
+            };
             match stored_cid {
                 Some(cid) if req_client_id.as_deref().map(|c| c == cid).unwrap_or(true) => cid,
                 _ => {
@@ -339,30 +467,72 @@ fn handle_client(
             }
         };
         let token = gen_id("mla_tok");
-        let new_refresh = if grant_type == "refresh_token" {
-            refresh_tok
-        } else {
-            gen_id("mla_rtok")
-        };
+        let new_refresh = gen_id("mla_rtok");
+        if grant_type == "refresh_token" && !refresh_tok.is_empty() {
+            if let Ok(mut rtoks) = oauth.refresh_tokens.lock() {
+                rtoks.remove(&refresh_tok);
+            }
+            if let Ok(mut rexp) = oauth.refresh_expires.lock() {
+                rexp.remove(&refresh_tok);
+            }
+            if let Ok(mut rev) = oauth.revoked_tokens.lock() {
+                rev.insert(refresh_tok.clone());
+            }
+        }
         if let Ok(mut toks) = oauth.tokens.lock() {
             toks.insert(token.clone());
         }
+        if let Ok(mut texp) = oauth.token_expires.lock() {
+            texp.insert(token.clone(), now + ACCESS_TOKEN_TTL_SECS);
+        }
         if let Ok(mut rtoks) = oauth.refresh_tokens.lock() {
             rtoks.insert(new_refresh.clone(), issued_client_id);
+        }
+        if let Ok(mut rexp) = oauth.refresh_expires.lock() {
+            rexp.insert(new_refresh.clone(), now + REFRESH_TOKEN_TTL_SECS);
         }
         oauth.persist();
         let resp = json!({
             "access_token": token,
             "refresh_token": new_refresh,
             "token_type": "Bearer",
-            "expires_in": 3600
+            "expires_in": ACCESS_TOKEN_TTL_SECS
         });
         let _ = send_response(&mut stream, "HTTP/1.1 200 OK", &resp.to_string());
         return;
     }
 
+    if method == "POST" && path == "/oauth/revoke" {
+        let body_str = String::from_utf8_lossy(&body_bytes);
+        let tok = if let Ok(v) = serde_json::from_slice::<Value>(&body_bytes) {
+            v.get("token").and_then(|c| c.as_str()).unwrap_or("").to_string()
+        } else {
+            parse_query_param(&body_str, "token").unwrap_or_default()
+        };
+        if !tok.is_empty() {
+            if let Ok(mut toks) = oauth.tokens.lock() {
+                toks.remove(&tok);
+            }
+            if let Ok(mut texp) = oauth.token_expires.lock() {
+                texp.remove(&tok);
+            }
+            if let Ok(mut rtoks) = oauth.refresh_tokens.lock() {
+                rtoks.remove(&tok);
+            }
+            if let Ok(mut rexp) = oauth.refresh_expires.lock() {
+                rexp.remove(&tok);
+            }
+            if let Ok(mut rev) = oauth.revoked_tokens.lock() {
+                rev.insert(tok);
+            }
+            oauth.persist();
+        }
+        let _ = send_response(&mut stream, "HTTP/1.1 200 OK", r#"{"revoked":true}"#);
+        return;
+    }
+
     let token_ok = match auth_header.as_deref().and_then(|h| h.strip_prefix("Bearer ")) {
-        Some(t) => constant_time_eq(t, &bearer_token) || oauth.tokens.lock().map(|toks| toks.contains(t)).unwrap_or(false),
+        Some(t) => constant_time_eq(t, &bearer_token) || oauth.is_access_token_valid(t),
         None => false,
     };
 

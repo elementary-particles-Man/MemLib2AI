@@ -49,7 +49,7 @@ pub fn dispatch(store: &SourceStore, auth: &AuthContext, name: &str, args: serde
 }
 
 fn mla_search(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) -> Result<serde_json::Value, MlaError> {
-    let sha = args.get("sha").and_then(|v| v.as_str()).ok_or_else(|| MlaError::invalid("missing sha"))?;
+    let sha = super::extract_sha_arg(&args)?;
     check_access(auth, sha)?;
 
     let needle: Vec<u8> = if let Some(utf8) = args.get("needle_utf8").and_then(|v| v.as_str()) {
@@ -105,7 +105,7 @@ fn mla_search(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) 
 }
 
 fn mla_children(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) -> Result<serde_json::Value, MlaError> {
-    let sha = args.get("sha").and_then(|v| v.as_str()).ok_or_else(|| MlaError::invalid("missing sha"))?;
+    let sha = super::extract_sha_arg(&args)?;
     check_access(auth, sha)?;
     let limit = args.get("limit").and_then(|v| v.as_u64()).map(|v| v as usize);
     let mem = MemoryStore::open(store.root());
@@ -116,51 +116,118 @@ fn mla_children(store: &SourceStore, auth: &AuthContext, args: serde_json::Value
     Ok(json!({ "children": nodes }))
 }
 
+fn hex_to_bytes(hex: &str) -> Vec<u8> {
+    let mut out = Vec::with_capacity(hex.len() / 2);
+    let b = hex.as_bytes();
+    let mut i = 0;
+    while i + 1 < b.len() {
+        if let Ok(byte) = u8::from_str_radix(&hex[i..i + 2], 16) {
+            out.push(byte);
+        }
+        i += 2;
+    }
+    out
+}
+
 fn mla_read(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) -> Result<serde_json::Value, MlaError> {
-    let sha = args.get("sha").and_then(|v| v.as_str()).ok_or_else(|| MlaError::invalid("missing sha"))?;
+    let sha = super::extract_sha_arg(&args)?;
     check_access(auth, sha)?;
 
-    let resolution = args.get("resolution").and_then(|v| v.as_str()).unwrap_or("RAW");
-    let (byte_start, byte_end) = if let (Some(bs), Some(be)) = (
+    let resolution_str = args.get("resolution").and_then(|v| v.as_str()).unwrap_or("RAW");
+    let resolution = match resolution_str {
+        "R0" => Resolution::R0,
+        "R1" => Resolution::R1,
+        "R2" => Resolution::R2,
+        "R3" => Resolution::R3,
+        "RAW" => Resolution::Raw,
+        _ => return Err(MlaError::invalid("invalid resolution")),
+    };
+
+    if resolution == Resolution::Raw {
+        let (byte_start, byte_end) = if let (Some(bs), Some(be)) = (
+            args.get("bit_start").and_then(|v| v.as_u64()),
+            args.get("bit_end").and_then(|v| v.as_u64()),
+        ) {
+            if be < bs {
+                return Err(MlaError::invalid("bit_end < bit_start"));
+            }
+            (bs / 8, (be + 7) / 8)
+        } else {
+            let s = args.get("start").and_then(|v| v.as_u64()).ok_or_else(|| MlaError::invalid("missing start"))?;
+            let e = args.get("end").and_then(|v| v.as_u64()).ok_or_else(|| MlaError::invalid("missing end"))?;
+            (s, e)
+        };
+        let doc = store.source(sha)?;
+        let bytes = doc.read_byte_range(ByteRange::new(byte_start, byte_end)?)?;
+        return Ok(json!({
+            "resolution": "RAW",
+            "start": byte_start,
+            "end": byte_end,
+            "bytes": bytes,
+            "receipt": {
+                "sha": sha,
+                "source_generation": doc.record().and_then(|r| r.source_generation.clone()),
+                "byte_len": bytes.len()
+            }
+        }));
+    }
+
+    // R0..=R3: route through MemoryStore::read() (no generated summaries; exact source metadata/slices).
+    let mem = MemoryStore::open(store.root());
+    let mut req = crate::resolution::ReadRequest::new(resolution);
+    req.node_id = args.get("node_id").and_then(|v| v.as_str()).map(String::from);
+    req.ordinal = args.get("ordinal").and_then(|v| v.as_u64()).map(|n| n as u32);
+    req.budget_bytes = args.get("budget_bytes").and_then(|v| v.as_u64());
+    req.cursor = args.get("cursor").and_then(|v| v.as_u64());
+    if let (Some(bs), Some(be)) = (
         args.get("bit_start").and_then(|v| v.as_u64()),
         args.get("bit_end").and_then(|v| v.as_u64()),
     ) {
         if be < bs {
             return Err(MlaError::invalid("bit_end < bit_start"));
         }
-        (bs / 8, (be + 7) / 8)
-    } else {
-        let s = args.get("start").and_then(|v| v.as_u64()).ok_or_else(|| MlaError::invalid("missing start"))?;
-        let e = args.get("end").and_then(|v| v.as_u64()).ok_or_else(|| MlaError::invalid("missing end"))?;
-        (s, e)
-    };
-
-    let doc = store.source(sha)?;
-    let bytes = doc.read_byte_range(ByteRange::new(byte_start, byte_end)?)?;
-    let _tier = match resolution {
-        "R0" => Some(Resolution::R0),
-        "R1" => Some(Resolution::R1),
-        "R2" => Some(Resolution::R2),
-        "R3" => Some(Resolution::R3),
-        "RAW" => None,
-        _ => return Err(MlaError::invalid("invalid resolution")),
-    };
-
+        req.bit_range = Some(crate::bits::BitRange::new(bs, be).map_err(|e| MlaError::invalid(e.to_string()))?);
+    } else if let (Some(s), Some(e)) = (
+        args.get("start").and_then(|v| v.as_u64()),
+        args.get("end").and_then(|v| v.as_u64()),
+    ) {
+        req.byte_range = Some(ByteRange::new(s, e)?);
+    }
+    let resp = mem.read(sha, req)?;
+    let bytes = resp
+        .payload_hex
+        .as_deref()
+        .map(hex_to_bytes)
+        .unwrap_or_default();
+    let start = resp.byte_range.map(|r| r.start).unwrap_or(0);
+    let end = resp.byte_range.map(|r| r.end).unwrap_or(0);
     Ok(json!({
-        "resolution": resolution,
-        "start": byte_start,
-        "end": byte_end,
+        "resolution": resolution_str,
+        "status": resp.status,
+        "start": start,
+        "end": end,
+        "byte_range": resp.byte_range,
+        "bit_range": resp.bit_range,
+        "valid_bit_len": resp.valid_bit_len,
+        "selected_node": resp.selected_node,
+        "payload_utf8": resp.payload_utf8,
+        "next_cursor": resp.next_cursor,
+        "missing": resp.missing,
+        "integrity": resp.integrity,
+        "message": resp.message,
         "bytes": bytes,
         "receipt": {
             "sha": sha,
-            "source_generation": doc.record().and_then(|r| r.source_generation.clone()),
+            "source_generation": resp.source_generation,
+            "payload_sha256": resp.integrity.payload_sha256,
+            "source_map_verified": resp.integrity.source_map_verified,
             "byte_len": bytes.len()
         }
     }))
 }
 
 fn mla_read_many(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) -> Result<serde_json::Value, MlaError> {
-    let sha = args.get("sha").and_then(|v| v.as_str()).ok_or_else(|| MlaError::invalid("missing sha"))?;
+    let sha = super::extract_sha_arg(&args)?;
     check_access(auth, sha)?;
     let ranges = args.get("ranges").and_then(|v| v.as_array()).ok_or_else(|| MlaError::invalid("missing ranges"))?;
     let total_budget_bytes = args.get("total_budget_bytes").and_then(|v| v.as_u64()).ok_or_else(|| MlaError::invalid("missing total_budget_bytes"))? as usize;
@@ -197,7 +264,7 @@ fn mla_read_many(store: &SourceStore, auth: &AuthContext, args: serde_json::Valu
 }
 
 fn mla_verify(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) -> Result<serde_json::Value, MlaError> {
-    let sha = args.get("sha").and_then(|v| v.as_str()).ok_or_else(|| MlaError::invalid("missing sha"))?;
+    let sha = super::extract_sha_arg(&args)?;
     check_access(auth, sha)?;
     let expected = args.get("expected_generation")
         .or_else(|| args.get("source_generation"))

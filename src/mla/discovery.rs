@@ -35,9 +35,9 @@ pub fn tool_definitions() -> Vec<serde_json::Value> {
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "source_sha256": {"type": "string"}
-                },
-                "required": ["source_sha256"]
+                    "sha": {"type": "string", "description": "Canonical source SHA-256."},
+                    "source_sha256": {"type": "string", "description": "Deprecated compatibility alias for sha."}
+                }
             }
         }),
     ]
@@ -79,17 +79,24 @@ pub fn dispatch(
             require(auth, PermissionClass::Read)?;
             let query = args.get("query").and_then(|v| v.as_str()).ok_or_else(|| MlaError::invalid("query is required"))?;
             let mut records = store.list_records()?;
+            let aliases = store.list_aliases()?;
+            let alias_shas: std::collections::HashSet<&str> = aliases
+                .iter()
+                .filter(|a| a.relative_path.contains(query))
+                .map(|a| a.source_sha256.as_str())
+                .collect();
             records.retain(|r| {
-                auth.allows_scope(&r.source_sha256) &&
-                    (r.source_sha256.contains(query) ||
-                        r.relative_path.as_deref().unwrap_or("").contains(query))
+                auth.allows_scope(&r.source_sha256)
+                    && (r.source_sha256.contains(query)
+                        || r.relative_path.as_deref().unwrap_or("").contains(query)
+                        || alias_shas.contains(r.source_sha256.as_str()))
             });
             records.sort_by(|a, b| a.source_sha256.cmp(&b.source_sha256));
             Ok(serde_json::json!({ "sources": records }))
         }
         "mla_inspect" => {
             require(auth, PermissionClass::Read)?;
-            let sha = args.get("source_sha256").and_then(|v| v.as_str()).ok_or_else(|| MlaError::invalid("source_sha256 is required"))?;
+            let sha = super::extract_sha_arg(&args)?;
             if !auth.allows_scope(sha) {
                 return Err(MlaError::forbidden("source outside allowed scope"));
             }
@@ -98,7 +105,18 @@ pub fn dispatch(
             if records.is_empty() {
                 return Err(MlaError::not_found("source not found"));
             }
-            Ok(serde_json::to_value(&records[0])?)
+            let mut val = serde_json::to_value(&records[0])?;
+            let aliases: Vec<String> = store
+                .list_aliases()?
+                .into_iter()
+                .filter(|a| a.source_sha256 == sha)
+                .map(|a| a.relative_path)
+                .collect();
+            if let Some(obj) = val.as_object_mut() {
+                obj.insert("logical_path_kind".into(), serde_json::to_value(crate::source::classify_logical_path(records[0].relative_path.as_deref()))?);
+                obj.insert("aliases".into(), serde_json::json!(aliases));
+            }
+            Ok(val)
         }
         _ => Err(MlaError::invalid(format!("unknown tool: {}", name))),
     }
