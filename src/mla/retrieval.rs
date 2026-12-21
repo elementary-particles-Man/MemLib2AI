@@ -20,10 +20,8 @@ fn open_resolved_doc(
     rec: Option<&crate::source::SourceRecord>,
 ) -> Result<crate::source::SourceDocument, MlaError> {
     if let Some(r) = rec {
-        if r.storage_backend.as_deref() == Some("chunk_pool") {
-            if let (Some(ref s), Some(ref m)) = (&r.scope_id, &r.memory_id) {
-                return Ok(store.source_by_memory_id(s, m)?);
-            }
+        if let (Some(ref s), Some(ref m)) = (&r.scope_id, &r.memory_id) {
+            return Ok(store.source_by_memory_id(s, m)?);
         }
     }
     Ok(store.source(sha)?)
@@ -122,10 +120,11 @@ fn mla_search(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) 
 
 fn mla_children(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) -> Result<serde_json::Value, MlaError> {
     let sha = super::extract_sha_arg(&args)?;
-    let _resolved = check_access(store, auth, sha, &args)?;
+    let resolved = check_access(store, auth, sha, &args)?;
+    let doc = open_resolved_doc(store, sha, resolved.as_ref())?;
     let limit = args.get("limit").and_then(|v| v.as_u64()).map(|v| v as usize);
     let mem = MemoryStore::open(store.root());
-    let mut nodes = mem.children(sha, None)?;
+    let mut nodes = mem.children_for_document(&doc, None)?;
     if let Some(lim) = limit {
         nodes.truncate(lim);
     }
@@ -209,7 +208,8 @@ fn mla_read(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) ->
     ) {
         req.byte_range = Some(ByteRange::new(s, e)?);
     }
-    let resp = mem.read(sha, req)?;
+    let doc = open_resolved_doc(store, sha, resolved.as_ref())?;
+    let resp = mem.read_document(&doc, req)?;
     let bytes = resp
         .payload_hex
         .as_deref()

@@ -22,18 +22,60 @@ pub fn tool_definitions() -> Vec<serde_json::Value> {
     })]
 }
 
-struct TempFileGuard(std::path::PathBuf);
-impl Drop for TempFileGuard {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
+/// CR3-03: Removes orphaned `.mla-tmp/reg-<sha>-<pid>-<seq>.<ext>` temp files ONLY
+/// when the owning `<pid>` is provably dead on Unix (`kill(pid, 0) == -1 && errno == ESRCH`).
+/// Never removes temp files owned by any live process.
+pub fn cleanup_stale_mla_tmp(store_root: &std::path::Path) -> usize {
+    let tmp_dir = store_root.join(".mla-tmp");
+    let Ok(rd) = std::fs::read_dir(&tmp_dir) else {
+        return 0;
+    };
+    let mut removed = 0usize;
+    for entry in rd.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !name.starts_with("reg-") {
+            continue;
+        }
+        let parts: Vec<&str> = name.split('-').collect();
+        if parts.len() < 4 {
+            continue;
+        }
+        let Ok(pid) = parts[2].parse::<u32>() else {
+            continue;
+        };
+        if pid == 0 || pid == std::process::id() {
+            continue;
+        }
+        if is_pid_dead(pid) && std::fs::remove_file(entry.path()).is_ok() {
+            removed += 1;
+        }
     }
+    removed
+}
+
+#[cfg(unix)]
+fn is_pid_dead(pid: u32) -> bool {
+    extern "C" {
+        fn kill(pid: i32, sig: i32) -> i32;
+    }
+    let rc = unsafe { kill(pid as i32, 0) };
+    if rc == 0 {
+        return false;
+    }
+    // ESRCH (3 on Linux) means the process does not exist.
+    std::io::Error::last_os_error().raw_os_error() == Some(3)
+}
+
+#[cfg(not(unix))]
+fn is_pid_dead(_pid: u32) -> bool {
+    false // fail safe: never delete unknown PID temp files on non-Unix
 }
 
 pub fn dispatch(store: &SourceStore, auth: &AuthContext, name: &str, args: serde_json::Value) -> Result<serde_json::Value, MlaError> {
     if name != "mla_register" { return Err(MlaError::not_found("unknown tool")); }
     if !auth.has_permission(PermissionClass::Register) { return Err(MlaError::forbidden("register permission required")); }
 
-    // CR2-03: Validate scope, storage_mode, path, content, and SHA BEFORE creating any temp file.
+    // CR2-03: Validate scope, storage_mode, path, content, and SHA BEFORE any store write.
     let scope_id = args.get("scope_id").and_then(|v| v.as_str()).filter(|s| !s.is_empty());
     let storage_mode = args.get("storage_mode").and_then(|v| v.as_str()).unwrap_or("legacy");
     if let Some(s) = scope_id {
@@ -95,44 +137,40 @@ pub fn dispatch(store: &SourceStore, auth: &AuthContext, name: &str, args: serde
         }
     }
 
-    let tmp_dir = store.root().join(".mla-tmp");
-    std::fs::create_dir_all(&tmp_dir).map_err(|e| MlaError::internal(e.to_string()))?;
-    static REG_TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let seq = REG_TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let tmp_path = tmp_dir.join(format!("reg-{}-{}-{}.{}", actual_sha, std::process::id(), seq, ext));
-    let _tmp_guard = TempFileGuard(tmp_path.clone());
-    std::fs::write(&tmp_path, &bytes).map_err(|e| MlaError::internal(e.to_string()))?;
-
-    let (reg, maybe_mid) = match selected_mode {
+    // CR3-03: Register directly from in-memory bytes (ZERO `.mla-tmp/` file created on disk).
+    let (reg, saved_record) = match selected_mode {
         "chunk_pool" => {
             let scope = scope_id.unwrap_or("default");
-            let (r, mid) = store.register_file_in_chunk_pool_with_id(
-                &tmp_path,
+            store.register_bytes_in_chunk_pool_with_id(
+                &bytes,
+                &ext,
                 Some(canonical_path),
                 scope,
                 explicit_memory_id,
-            )?;
-            (r, Some(mid))
+            )?
         }
-        _ => {
-            let r = store.register_file_with_logical_path(&tmp_path, Some(canonical_path))?;
-            (r, None)
-        }
+        _ => store.register_bytes_legacy_with_scope(
+            &bytes,
+            &ext,
+            Some(canonical_path),
+            scope_id,
+            explicit_memory_id,
+        )?,
     };
+    // CR3-01: Return actually persisted backend/scope_id/memory_id from saved_record (never echo args).
     let mut val = serde_json::to_value(reg).map_err(|e| MlaError::internal(e.to_string()))?;
     if let Some(obj) = val.as_object_mut() {
         obj.insert("selected_storage_mode".into(), serde_json::json!(selected_mode));
-        if selected_mode == "chunk_pool" {
-            obj.insert("storage_backend".into(), serde_json::json!("chunk_pool"));
-            obj.insert("scope_id".into(), serde_json::json!(scope_id.unwrap_or("default")));
-            if let Some(mid) = maybe_mid {
-                obj.insert("memory_id".into(), serde_json::json!(mid));
-            }
+        if let Some(ref b) = saved_record.storage_backend {
+            obj.insert("storage_backend".into(), serde_json::json!(b));
         } else {
             obj.insert("storage_backend".into(), serde_json::json!("legacy"));
-            if let Some(s) = scope_id {
-                obj.insert("scope_id".into(), serde_json::json!(s));
-            }
+        }
+        if let Some(ref s) = saved_record.scope_id {
+            obj.insert("scope_id".into(), serde_json::json!(s));
+        }
+        if let Some(ref m) = saved_record.memory_id {
+            obj.insert("memory_id".into(), serde_json::json!(m));
         }
     }
     Ok(val)
