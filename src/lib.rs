@@ -5,6 +5,7 @@
 //! never replace the source.
 
 pub mod bits;
+pub mod chunk_pool;
 pub mod compression;
 pub mod experiments;
 pub mod media;
