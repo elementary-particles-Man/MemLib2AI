@@ -323,9 +323,9 @@ impl SourceStore {
             .exists()
     }
 
-    /// CR2-02: Logical-memory-scoped forget.
+    /// CR2-02 / CR6-03: Logical-memory-scoped forget for both `chunk_pool` and `legacy` scoped records.
     /// Does NOT publish a SHA-wide `forgotten/<sha>.json` tombstone and does NOT remove
-    /// chunks/normalized data shared with other live logical memories.
+    /// chunks/original/normalized data shared with other live logical memories.
     pub fn forget_memory(
         &self,
         scope_id: &str,
@@ -333,6 +333,39 @@ impl SourceStore {
         reason: &str,
     ) -> Result<(), SourceError> {
         let _catalog_guard = CatalogLock::acquire(&self.root, true)?;
+        let records = self.list_records_unlocked()?;
+        if let Some(rec) = records.into_iter().find(|r| {
+            r.scope_id.as_deref() == Some(scope_id) && r.memory_id.as_deref() == Some(memory_id)
+        }) {
+            if rec.storage_backend.as_deref() == Some("chunk_pool") {
+                let pool = crate::chunk_pool::ChunkPoolStore::open(&self.root);
+                return pool
+                    .forget_logical_with_catalog_lock(scope_id, memory_id, reason)
+                    .map_err(|e| match e {
+                        crate::chunk_pool::ChunkPoolError::MemoryNotFound(m) => {
+                            SourceError::SourceNotFound(m)
+                        }
+                        other => SourceError::Io(io::Error::new(io::ErrorKind::Other, other.to_string())),
+                    });
+            }
+            // Legacy scoped logical forget: write durable logical tombstone only.
+            let tomb_path = self
+                .root
+                .join("scopes")
+                .join(scope_id)
+                .join("tombstones")
+                .join(format!("{memory_id}.json"));
+            let tomb = serde_json::json!({
+                "scope_id": scope_id,
+                "memory_id": memory_id,
+                "input_sha256": rec.source_sha256,
+                "storage_backend": rec.storage_backend.unwrap_or_else(|| "legacy".to_string()),
+                "reason": reason,
+            });
+            write_atomic_file(&tomb_path, &serde_json::to_vec_pretty(&tomb)?)?;
+            return Ok(());
+        }
+        // Fallback for standalone ChunkPoolStore records not listed in catalog/sources.jsonl.
         let pool = crate::chunk_pool::ChunkPoolStore::open(&self.root);
         pool.forget_logical_with_catalog_lock(scope_id, memory_id, reason)
             .map_err(|e| match e {
@@ -478,12 +511,16 @@ impl SourceStore {
                 if !is_internal_tmp {
                     continue;
                 }
-                // Extra safety: never remove if a recognizable PID is still alive.
-                if let Some(pid) = parse_internal_tmp_pid(&name) {
-                    if pid == std::process::id() || is_unix_pid_alive(pid) {
-                        report.skipped_unsafe += 1;
-                        continue;
-                    }
+                // CR6-01: Strictly require a known internal temp-file pattern with a parseable dead PID.
+                // Never delete when PID cannot be parsed, ownership is unknown, PID is live/current,
+                // or target OS cannot verify PID liveness.
+                let Some(pid) = parse_internal_tmp_pid(&name) else {
+                    report.skipped_unsafe += 1;
+                    continue;
+                };
+                if pid == 0 || pid == std::process::id() || is_unix_pid_alive(pid) {
+                    report.skipped_unsafe += 1;
+                    continue;
                 }
                 match fs::remove_file(&p) {
                     Ok(()) => report.removed += 1,
@@ -1397,11 +1434,29 @@ pub struct InternalTmpReport {
 }
 
 fn parse_internal_tmp_pid(name: &str) -> Option<u32> {
-    if let Some(rest) = name.split_once(".tmp-").map(|(_, r)| r) {
-        return rest.split('-').next()?.parse::<u32>().ok();
+    // Matches `source.rs::write_atomic_file`: `.<file_name>.tmp-<pid>-<seq>`
+    if name.starts_with('.') {
+        if let Some((prefix, rest)) = name.rsplit_once(".tmp-") {
+            if !prefix.is_empty() {
+                let mut parts = rest.split('-');
+                let pid = parts.next()?.parse::<u32>().ok()?;
+                let _seq = parts.next()?.parse::<u64>().ok()?;
+                if parts.next().is_none() && pid > 0 {
+                    return Some(pid);
+                }
+            }
+        }
     }
-    if let Some(rest) = name.split_once(".tmp.").map(|(_, r)| r) {
-        return rest.split('.').next()?.parse::<u32>().ok();
+    // Matches `chunk_pool.rs::write_atomic`: `.<file_name>.tmp.<pid>.<seq>`
+    if let Some((prefix, rest)) = name.rsplit_once(".tmp.") {
+        if !prefix.is_empty() {
+            let mut parts = rest.split('.');
+            let pid = parts.next()?.parse::<u32>().ok()?;
+            let _seq = parts.next()?.parse::<u64>().ok()?;
+            if parts.next().is_none() && pid > 0 {
+                return Some(pid);
+            }
+        }
     }
     None
 }
@@ -1885,6 +1940,29 @@ impl SourceDocument {
             return pool
                 .restore_range(scope_id, memory_id, range.start, range.end)
                 .map_err(|e| SourceError::Io(io::Error::new(io::ErrorKind::InvalidData, e.to_string())));
+        }
+        // CR6-02: Re-check durable tombstones before reading legacy bytes so post-open forget blocks reads.
+        if self
+            .root
+            .join("forgotten")
+            .join(format!("{}.json", self.expected_sha256))
+            .exists()
+        {
+            return Err(SourceError::SourceForgotten(self.expected_sha256.clone()));
+        }
+        if let Some(ref rec) = self.record {
+            if let (Some(ref scope_id), Some(ref memory_id)) = (&rec.scope_id, &rec.memory_id) {
+                if self
+                    .root
+                    .join("scopes")
+                    .join(scope_id)
+                    .join("tombstones")
+                    .join(format!("{memory_id}.json"))
+                    .exists()
+                {
+                    return Err(SourceError::SourceForgotten(memory_id.clone()));
+                }
+            }
         }
         let mut file = File::open(&self.path)?;
         file.seek(SeekFrom::Start(range.start))?;
