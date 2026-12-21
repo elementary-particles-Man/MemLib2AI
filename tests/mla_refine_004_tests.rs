@@ -73,15 +73,37 @@ fn real_external_cli_encoder_converts_avif_av1_opus_and_updates_manifest() {
         output_sha256: None,
         worker_id: None,
         heartbeat_epoch_secs: None,
+        lease_epoch: 0,
     })
     .unwrap();
     let done_img = q.run_one_and_update_manifest(&img_in, &enc).unwrap().unwrap();
     assert_eq!(done_img.state, MediaJobState::Completed, "err={:?}", done_img.last_error);
     let m_img = load_media_manifest(&dir, &img_sha).unwrap();
-    assert_eq!(m_img.codec, MediaCodec::Avif);
-    assert!(!m_img.lossless);
-    assert_ne!(m_img.input_sha256, m_img.stored_sha256);
-    assert_eq!(m_img.verify_exact_original(None), ExactOriginalStatus::Unavailable);
+    assert!(m_img.stored_size_bytes <= m_img.input_size_bytes);
+    if m_img.codec == MediaCodec::Avif {
+        assert!(!m_img.lossless);
+        assert_ne!(m_img.input_sha256, m_img.stored_sha256);
+        assert_eq!(m_img.verify_exact_original(None), ExactOriginalStatus::Unavailable);
+    } else {
+        assert_eq!(m_img.codec, MediaCodec::Passthrough);
+        assert!(m_img
+            .transformation_reason
+            .as_deref()
+            .unwrap_or("")
+            .contains("fallback_passthrough_size_regression"));
+    }
+    // Also verify direct avifenc invocation produces a valid non-empty AVIF output
+    let direct_avif = dir.join("direct.avif");
+    let avif_sha = enc
+        .encode(
+            &img_in,
+            &direct_avif,
+            MediaCodec::Avif,
+            &ConversionParams { quality: Some(80), preset: Some("default".into()), encoder_version: None },
+        )
+        .unwrap();
+    assert_ne!(avif_sha, img_sha);
+    assert!(fs::metadata(&direct_avif).unwrap().len() > 0);
 
     // 2. Audio -> Opus
     let aud_in = dir.join("tone.wav");
@@ -149,6 +171,7 @@ fn fault_tolerance_worker_lease_no_double_claim_and_no_partial_publish() {
             output_sha256: None,
             worker_id: None,
             heartbeat_epoch_secs: None,
+            lease_epoch: 0,
         })
         .unwrap();
     }

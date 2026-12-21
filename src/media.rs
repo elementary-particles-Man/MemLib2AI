@@ -365,6 +365,8 @@ pub struct MediaJob {
     pub worker_id: Option<String>,
     #[serde(default)]
     pub heartbeat_epoch_secs: Option<u64>,
+    #[serde(default)]
+    pub lease_epoch: u64,
 }
 
 fn now_epoch_secs() -> u64 {
@@ -380,6 +382,7 @@ pub enum MediaError {
     Json(serde_json::Error),
     EncoderUnavailable { codec: MediaCodec, detail: String },
     JobNotFound(String),
+    StaleLease(String),
     InvalidManifest(String),
 }
 
@@ -392,6 +395,7 @@ impl fmt::Display for MediaError {
                 write!(f, "external encoder unavailable for {codec:?}: {detail}")
             }
             Self::JobNotFound(id) => write!(f, "media job not found: {id}"),
+            Self::StaleLease(id) => write!(f, "stale or mismatched worker lease for job: {id}"),
             Self::InvalidManifest(msg) => write!(f, "invalid media manifest: {msg}"),
         }
     }
@@ -767,6 +771,29 @@ impl MediaJobQueue {
         Ok(())
     }
 
+    /// Fenced heartbeat: rejects stale workers whose `worker_id` or `lease_epoch` no longer matches.
+    pub fn heartbeat_fenced(
+        &self,
+        job_id: &str,
+        worker_id: &str,
+        lease_epoch: u64,
+    ) -> Result<(), MediaError> {
+        let _lock = MediaQueueLock::acquire(&self.root)?;
+        let mut jobs = self.load_unlocked()?;
+        let Some(job) = jobs.iter_mut().find(|j| j.job_id == job_id) else {
+            return Err(MediaError::JobNotFound(job_id.to_string()));
+        };
+        if job.state != MediaJobState::Running
+            || job.worker_id.as_deref() != Some(worker_id)
+            || job.lease_epoch != lease_epoch
+        {
+            return Err(MediaError::StaleLease(job_id.to_string()));
+        }
+        job.heartbeat_epoch_secs = Some(now_epoch_secs());
+        self.save_unlocked(&jobs)?;
+        Ok(())
+    }
+
     /// Transitions one pending job to `Running` atomically under lock.
     pub fn claim_next_pending(&self) -> Result<Option<MediaJob>, MediaError> {
         self.claim_next_pending_for_worker("default-worker")
@@ -783,6 +810,7 @@ impl MediaJobQueue {
         };
         job.state = MediaJobState::Running;
         job.attempts += 1;
+        job.lease_epoch = job.lease_epoch.saturating_add(1);
         job.worker_id = Some(worker_id.to_string());
         job.heartbeat_epoch_secs = Some(now_epoch_secs());
         let claimed = job.clone();
@@ -803,6 +831,32 @@ impl MediaJobQueue {
         Ok(())
     }
 
+    /// Fenced completion: rejects stale workers so they can never overwrite newer results.
+    pub fn mark_completed_fenced(
+        &self,
+        job_id: &str,
+        worker_id: &str,
+        lease_epoch: u64,
+        output_sha256: String,
+    ) -> Result<(), MediaError> {
+        let _lock = MediaQueueLock::acquire(&self.root)?;
+        let mut jobs = self.load_unlocked()?;
+        let Some(job) = jobs.iter_mut().find(|j| j.job_id == job_id) else {
+            return Err(MediaError::JobNotFound(job_id.to_string()));
+        };
+        if job.state != MediaJobState::Running
+            || job.worker_id.as_deref() != Some(worker_id)
+            || job.lease_epoch != lease_epoch
+        {
+            return Err(MediaError::StaleLease(job_id.to_string()));
+        }
+        job.state = MediaJobState::Completed;
+        job.output_sha256 = Some(output_sha256);
+        job.last_error = None;
+        self.save_unlocked(&jobs)?;
+        Ok(())
+    }
+
     /// Records failure while never deleting the sole input original.
     pub fn mark_failed(&self, job_id: &str, reason: impl Into<String>) -> Result<(), MediaError> {
         let _lock = MediaQueueLock::acquire(&self.root)?;
@@ -810,6 +864,31 @@ impl MediaJobQueue {
         let Some(job) = jobs.iter_mut().find(|j| j.job_id == job_id) else {
             return Err(MediaError::JobNotFound(job_id.to_string()));
         };
+        job.state = MediaJobState::Failed;
+        job.last_error = Some(reason.into());
+        self.save_unlocked(&jobs)?;
+        Ok(())
+    }
+
+    /// Fenced failure marking: stale workers cannot clobber a re-claimed or completed job.
+    pub fn mark_failed_fenced(
+        &self,
+        job_id: &str,
+        worker_id: &str,
+        lease_epoch: u64,
+        reason: impl Into<String>,
+    ) -> Result<(), MediaError> {
+        let _lock = MediaQueueLock::acquire(&self.root)?;
+        let mut jobs = self.load_unlocked()?;
+        let Some(job) = jobs.iter_mut().find(|j| j.job_id == job_id) else {
+            return Err(MediaError::JobNotFound(job_id.to_string()));
+        };
+        if job.state != MediaJobState::Running
+            || job.worker_id.as_deref() != Some(worker_id)
+            || job.lease_epoch != lease_epoch
+        {
+            return Err(MediaError::StaleLease(job_id.to_string()));
+        }
         job.state = MediaJobState::Failed;
         job.last_error = Some(reason.into());
         self.save_unlocked(&jobs)?;
@@ -863,9 +942,32 @@ impl MediaJobQueue {
         input_path: &Path,
         encoder: &dyn MediaEncoder,
     ) -> Result<Option<MediaJob>, MediaError> {
-        let Some(job) = self.claim_next_pending()? else {
+        self.run_one_and_update_manifest_with_lease(
+            input_path,
+            encoder,
+            "default-worker",
+            std::time::Duration::from_secs(1),
+        )
+    }
+
+    /// Lease-fenced variant: maintains heartbeat during long encodes, stages output
+    /// privately, and refuses to publish payload/manifest if the lease was reclaimed.
+    /// Also guards against size regression (falls back to Passthrough copy when
+    /// recompression would not shrink the payload).
+    pub fn run_one_and_update_manifest_with_lease(
+        &self,
+        input_path: &Path,
+        encoder: &dyn MediaEncoder,
+        worker_id: &str,
+        heartbeat_interval: std::time::Duration,
+    ) -> Result<Option<MediaJob>, MediaError> {
+        use std::sync::atomic::AtomicBool;
+        use std::sync::Arc;
+
+        let Some(job) = self.claim_next_pending_for_worker(worker_id)? else {
             return Ok(None);
         };
+        let lease_epoch = job.lease_epoch;
         let rep_dir = self.root.join("representations").join(&job.input_sha256);
         fs::create_dir_all(&rep_dir)?;
         let ext = match job.target_codec {
@@ -876,44 +978,167 @@ impl MediaJobQueue {
             MediaCodec::Passthrough => "bin",
             MediaCodec::JsonIndex => "json",
         };
-        let out_path = rep_dir.join(format!("payload.{ext}"));
-        match encoder.encode(input_path, &out_path, job.target_codec, &job.params) {
+        static STAGE_SEQ: AtomicU64 = AtomicU64::new(0);
+        let stage_seq = STAGE_SEQ.fetch_add(1, Ordering::Relaxed);
+        let staged_path = rep_dir.join(format!(
+            ".payload.stage.{}.{}.{ext}",
+            std::process::id(),
+            stage_seq
+        ));
+
+        let stop = Arc::new(AtomicBool::new(false));
+        let stop_bg = Arc::clone(&stop);
+        let q_bg = self.clone();
+        let jid_bg = job.job_id.clone();
+        let wid_bg = worker_id.to_string();
+        let hb_handle = std::thread::spawn(move || {
+            let sleep_step = heartbeat_interval.min(std::time::Duration::from_millis(200));
+            let mut waited = std::time::Duration::ZERO;
+            while !stop_bg.load(Ordering::Relaxed) {
+                std::thread::sleep(sleep_step);
+                waited += sleep_step;
+                if waited >= heartbeat_interval && !stop_bg.load(Ordering::Relaxed) {
+                    waited = std::time::Duration::ZERO;
+                    if q_bg.heartbeat_fenced(&jid_bg, &wid_bg, lease_epoch).is_err() {
+                        break;
+                    }
+                }
+            }
+        });
+
+        let enc_res = encoder.encode(input_path, &staged_path, job.target_codec, &job.params);
+        stop.store(true, Ordering::Relaxed);
+        let _ = hb_handle.join();
+
+        match enc_res {
             Ok(out_sha) => {
                 let input_size = fs::metadata(input_path)?.len();
-                let stored_size = fs::metadata(&out_path)?.len();
-                let manifest = MediaManifest {
-                    input_sha256: job.input_sha256.clone(),
-                    stored_sha256: out_sha.clone(),
-                    media_kind: job.media_kind,
-                    policy: job.policy,
-                    codec: job.target_codec,
-                    lossless: job.target_codec.is_lossless(),
-                    original_retained: job.retain_original,
-                    conversion_params: job.params.clone(),
-                    input_size_bytes: input_size,
-                    stored_size_bytes: stored_size,
-                    transformation_reason: Some(format!(
-                        "async job {} ({:?})",
+                let mut stored_size = fs::metadata(&staged_path)?.len();
+                let mut final_codec = job.target_codec;
+                let mut final_sha = out_sha;
+                let mut final_ext = ext;
+                let mut reason = format!("async job {} ({:?})", job.job_id, job.target_codec);
+
+                // Size regression guard: never adopt a larger derivative over the original bytes.
+                if job.target_codec != MediaCodec::Passthrough && stored_size >= input_size {
+                    let input_bytes = fs::read(input_path)?;
+                    final_sha = sha256_hex(&input_bytes);
+                    final_codec = MediaCodec::Passthrough;
+                    final_ext = "bin";
+                    stored_size = input_size;
+                    reason = format!(
+                        "fallback_passthrough_size_regression job {} (attempted {:?})",
                         job.job_id, job.target_codec
-                    )),
-                    derived: Vec::new(),
-                };
-                save_media_manifest(&self.root, &manifest)?;
-                self.mark_completed(&job.job_id, out_sha.clone())?;
+                    );
+                    let _ = fs::remove_file(&staged_path);
+                    let pt_stage = rep_dir.join(format!(
+                        ".payload.stage.{}.{}.bin",
+                        std::process::id(),
+                        stage_seq
+                    ));
+                    File::create(&pt_stage).and_then(|mut f| {
+                        f.write_all(&input_bytes)?;
+                        f.sync_all()
+                    })?;
+                    // Commit atomically only if our lease is still active.
+                    let commit = self.commit_manifest_fenced(
+                        &job,
+                        worker_id,
+                        lease_epoch,
+                        &pt_stage,
+                        &rep_dir.join(format!("payload.{final_ext}")),
+                        final_codec,
+                        final_sha.clone(),
+                        input_size,
+                        stored_size,
+                        reason,
+                    );
+                    if commit.is_err() {
+                        let _ = fs::remove_file(&pt_stage);
+                        return commit.map(Some);
+                    }
+                } else {
+                    let commit = self.commit_manifest_fenced(
+                        &job,
+                        worker_id,
+                        lease_epoch,
+                        &staged_path,
+                        &rep_dir.join(format!("payload.{final_ext}")),
+                        final_codec,
+                        final_sha.clone(),
+                        input_size,
+                        stored_size,
+                        reason,
+                    );
+                    if commit.is_err() {
+                        let _ = fs::remove_file(&staged_path);
+                        return commit.map(Some);
+                    }
+                }
+
                 let mut done = job;
                 done.state = MediaJobState::Completed;
-                done.output_sha256 = Some(out_sha);
+                done.output_sha256 = Some(final_sha);
                 Ok(Some(done))
             }
             Err(err) => {
-                let _ = fs::remove_file(&out_path);
-                self.mark_failed(&job.job_id, err.to_string())?;
+                let _ = fs::remove_file(&staged_path);
+                let _ = self.mark_failed_fenced(&job.job_id, worker_id, lease_epoch, err.to_string());
                 let mut failed = job;
                 failed.state = MediaJobState::Failed;
                 failed.last_error = Some(err.to_string());
                 Ok(Some(failed))
             }
         }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn commit_manifest_fenced(
+        &self,
+        job: &MediaJob,
+        worker_id: &str,
+        lease_epoch: u64,
+        staged_path: &Path,
+        final_path: &Path,
+        codec: MediaCodec,
+        output_sha256: String,
+        input_size_bytes: u64,
+        stored_size_bytes: u64,
+        reason: String,
+    ) -> Result<MediaJob, MediaError> {
+        let _lock = MediaQueueLock::acquire(&self.root)?;
+        let mut jobs = self.load_unlocked()?;
+        let Some(current) = jobs.iter_mut().find(|j| j.job_id == job.job_id) else {
+            return Err(MediaError::JobNotFound(job.job_id.clone()));
+        };
+        if current.state != MediaJobState::Running
+            || current.worker_id.as_deref() != Some(worker_id)
+            || current.lease_epoch != lease_epoch
+        {
+            return Err(MediaError::StaleLease(job.job_id.clone()));
+        }
+        fs::rename(staged_path, final_path)?;
+        let manifest = MediaManifest {
+            input_sha256: job.input_sha256.clone(),
+            stored_sha256: output_sha256.clone(),
+            media_kind: job.media_kind,
+            policy: job.policy,
+            codec,
+            lossless: codec.is_lossless(),
+            original_retained: job.retain_original,
+            conversion_params: job.params.clone(),
+            input_size_bytes,
+            stored_size_bytes,
+            transformation_reason: Some(reason),
+            derived: Vec::new(),
+        };
+        save_media_manifest(&self.root, &manifest)?;
+        current.state = MediaJobState::Completed;
+        current.output_sha256 = Some(output_sha256);
+        current.last_error = None;
+        let updated = current.clone();
+        self.save_unlocked(&jobs)?;
+        Ok(updated)
     }
 }
 
