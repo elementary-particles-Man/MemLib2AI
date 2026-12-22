@@ -66,11 +66,7 @@ pub fn dispatch(
             require(auth, PermissionClass::Read)?;
             let mut records = store.list_records()?;
             records.retain(|r| {
-                super::record_allowed(auth, r)
-                    && !match (&r.scope_id, &r.memory_id) {
-                        (Some(s), Some(m)) => store.is_memory_forgotten(s, m),
-                        _ => false,
-                    }
+                super::record_allowed(auth, r) && !store.is_record_forgotten(r)
             });
             Ok(serde_json::json!({
                 "api_version": MLA_API_VERSION,
@@ -81,11 +77,7 @@ pub fn dispatch(
             require(auth, PermissionClass::Read)?;
             let mut records = store.list_records()?;
             records.retain(|r| {
-                super::record_allowed(auth, r)
-                    && !match (&r.scope_id, &r.memory_id) {
-                        (Some(s), Some(m)) => store.is_memory_forgotten(s, m),
-                        _ => false,
-                    }
+                super::record_allowed(auth, r) && !store.is_record_forgotten(r)
             });
             records.sort_by(|a, b| {
                 a.source_sha256
@@ -102,18 +94,20 @@ pub fn dispatch(
             let alias_shas: std::collections::HashSet<&str> = aliases
                 .iter()
                 .filter(|a| {
-                    a.relative_path.contains(query)
+                    let alias_not_forgotten = match (&a.scope_id, &a.memory_id) {
+                        (Some(s), Some(m)) => !store.is_memory_forgotten(s, m),
+                        (None, Some(m)) => !store.is_unscoped_memory_forgotten(m),
+                        _ => true,
+                    };
+                    alias_not_forgotten
+                        && a.relative_path.contains(query)
                         && a.scope_id.as_deref().is_none_or(|s| auth.allows_scope(s))
                 })
                 .map(|a| a.source_sha256.as_str())
                 .collect();
             records.retain(|r| {
-                let not_forgotten = !match (&r.scope_id, &r.memory_id) {
-                    (Some(s), Some(m)) => store.is_memory_forgotten(s, m),
-                    _ => false,
-                };
                 super::record_allowed(auth, r)
-                    && not_forgotten
+                    && !store.is_record_forgotten(r)
                     && (r.source_sha256.contains(query)
                         || r.relative_path.as_deref().unwrap_or("").contains(query)
                         || r.memory_id.as_deref().unwrap_or("").contains(query)
@@ -139,7 +133,13 @@ pub fn dispatch(
                 .list_aliases()?
                 .into_iter()
                 .filter(|a| {
-                    a.source_sha256 == sha
+                    let alias_not_forgotten = match (&a.scope_id, &a.memory_id) {
+                        (Some(s), Some(m)) => !store.is_memory_forgotten(s, m),
+                        (None, Some(m)) => !store.is_unscoped_memory_forgotten(m),
+                        _ => true,
+                    };
+                    alias_not_forgotten
+                        && a.source_sha256 == sha
                         && a.scope_id.as_deref().is_none_or(|s| auth.allows_scope(s))
                         && (rec.memory_id.is_none() || a.memory_id.is_none() || a.memory_id == rec.memory_id)
                 })

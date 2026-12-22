@@ -98,7 +98,13 @@ pub(crate) fn resolve_authorized_record(
             "ambiguous sha matches multiple logical memories; specify memory_id or scope_id",
         ));
     }
-    Ok(authorized.into_iter().next())
+    let rec = authorized.into_iter().next().expect("exactly one authorized record");
+    // ADD-02: Uniformly block forgotten logical memories (scoped AND unscoped) across all MCP tools.
+    if store.is_record_forgotten(&rec) {
+        let label = rec.memory_id.as_deref().unwrap_or(&rec.source_sha256);
+        return Err(MlaError::forbidden(format!("source is forgotten: {label}")));
+    }
+    Ok(Some(rec))
 }
 
 pub(crate) fn extract_sha_arg<'a>(args: &'a serde_json::Value) -> Result<&'a str, MlaError> {
