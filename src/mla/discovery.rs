@@ -66,11 +66,7 @@ pub fn dispatch(
             require(auth, PermissionClass::Read)?;
             let mut records = store.list_records()?;
             records.retain(|r| {
-                super::record_allowed(auth, r)
-                    && !match (&r.scope_id, &r.memory_id) {
-                        (Some(s), Some(m)) => store.is_memory_forgotten(s, m),
-                        _ => false,
-                    }
+                super::record_allowed(auth, r) && !store.is_record_forgotten(r)
             });
             Ok(serde_json::json!({
                 "api_version": MLA_API_VERSION,
@@ -81,11 +77,7 @@ pub fn dispatch(
             require(auth, PermissionClass::Read)?;
             let mut records = store.list_records()?;
             records.retain(|r| {
-                super::record_allowed(auth, r)
-                    && !match (&r.scope_id, &r.memory_id) {
-                        (Some(s), Some(m)) => store.is_memory_forgotten(s, m),
-                        _ => false,
-                    }
+                super::record_allowed(auth, r) && !store.is_record_forgotten(r)
             });
             records.sort_by(|a, b| {
                 a.source_sha256
@@ -108,12 +100,8 @@ pub fn dispatch(
                 .map(|a| a.source_sha256.as_str())
                 .collect();
             records.retain(|r| {
-                let not_forgotten = !match (&r.scope_id, &r.memory_id) {
-                    (Some(s), Some(m)) => store.is_memory_forgotten(s, m),
-                    _ => false,
-                };
                 super::record_allowed(auth, r)
-                    && not_forgotten
+                    && !store.is_record_forgotten(r)
                     && (r.source_sha256.contains(query)
                         || r.relative_path.as_deref().unwrap_or("").contains(query)
                         || r.memory_id.as_deref().unwrap_or("").contains(query)

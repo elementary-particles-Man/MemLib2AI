@@ -1280,6 +1280,8 @@ impl ChunkPoolStore {
             return Err(ChunkPoolError::MemoryNotFound(memory_id.to_string()));
         };
         let tomb = serde_json::json!({
+            "contract_version": 1,
+            "state": "forgotten",
             "scope_id": scope_id,
             "memory_id": memory_id,
             "input_sha256": rec.input_sha256,

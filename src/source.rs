@@ -323,6 +323,100 @@ impl SourceStore {
             .exists()
     }
 
+    /// P0: Checks whether an unscoped logical `memory_id` has a durable tombstone
+    /// under `forgotten/memories/<memory_id>.json`.
+    pub fn is_unscoped_memory_forgotten(&self, memory_id: &str) -> bool {
+        if !is_safe_memory_id(memory_id) {
+            return false;
+        }
+        self.unscoped_memory_tombstone_path(memory_id).exists()
+    }
+
+    /// P0 / ADD-02: Unified check across SHA-wide, scoped logical, and unscoped logical tombstones.
+    pub fn is_record_forgotten(&self, rec: &SourceRecord) -> bool {
+        if self.is_forgotten(&rec.source_sha256).unwrap_or(true) {
+            return true;
+        }
+        match (&rec.scope_id, &rec.memory_id) {
+            (Some(s), Some(m)) => self.is_memory_forgotten(s, m),
+            (None, Some(m)) => self.is_unscoped_memory_forgotten(m),
+            _ => false,
+        }
+    }
+
+    fn unscoped_memory_tombstone_path(&self, memory_id: &str) -> PathBuf {
+        self.root
+            .join("forgotten")
+            .join("memories")
+            .join(format!("{memory_id}.json"))
+    }
+
+    /// P0: Independent logical forget for `legacy unscoped + explicit memory_id`.
+    /// Writes unified `contract_version: 1, state: "forgotten"` tombstone under
+    /// `forgotten/memories/<memory_id>.json` without affecting `forgotten/<sha>.json`,
+    /// shared originals, or sibling logical memories (including scoped memories with the same name).
+    pub fn forget_memory_unscoped(
+        &self,
+        memory_id: &str,
+        reason: &str,
+    ) -> Result<(), SourceError> {
+        self.forget_memory_unscoped_inner(memory_id, reason, None)
+    }
+
+    /// P0 / ADD-03: Authorized unscoped logical forget.
+    /// `allowed_scopes` must permit `"*"` or the target record's `source_sha256`
+    /// (matching `record_allowed()` for unscoped records). Unauthorized requests are refused
+    /// with `SourceError::InvalidLogicalPath` / `FORBIDDEN` without writing any tombstone.
+    pub fn forget_memory_unscoped_authorized(
+        &self,
+        memory_id: &str,
+        reason: &str,
+        allowed_scopes: &[String],
+    ) -> Result<(), SourceError> {
+        self.forget_memory_unscoped_inner(memory_id, reason, Some(allowed_scopes))
+    }
+
+    fn forget_memory_unscoped_inner(
+        &self,
+        memory_id: &str,
+        reason: &str,
+        allowed_scopes: Option<&[String]>,
+    ) -> Result<(), SourceError> {
+        if !is_safe_memory_id(memory_id) {
+            return Err(SourceError::InvalidLogicalPath(format!(
+                "invalid memory_id: {memory_id}"
+            )));
+        }
+        let _catalog_guard = CatalogLock::acquire(&self.root, true)?;
+        let records = self.list_records_unlocked()?;
+        let rec = records
+            .into_iter()
+            .find(|r| r.scope_id.is_none() && r.memory_id.as_deref() == Some(memory_id))
+            .ok_or_else(|| SourceError::SourceNotFound(memory_id.to_string()))?;
+        if let Some(scopes) = allowed_scopes {
+            let permitted = scopes.iter().any(|s| s == "*" || s == &rec.source_sha256);
+            if !permitted {
+                return Err(SourceError::SourceForgotten(format!(
+                    "unauthorized forget request for memory_id '{memory_id}'"
+                )));
+            }
+        }
+        let tomb = serde_json::json!({
+            "contract_version": 1,
+            "state": "forgotten",
+            "memory_id": memory_id,
+            "scope_id": serde_json::Value::Null,
+            "input_sha256": rec.source_sha256,
+            "storage_backend": rec.storage_backend.unwrap_or_else(|| "legacy".to_string()),
+            "reason": reason,
+        });
+        write_atomic_file(
+            &self.unscoped_memory_tombstone_path(memory_id),
+            &serde_json::to_vec_pretty(&tomb)?,
+        )?;
+        Ok(())
+    }
+
     /// CR2-02 / CR6-03: Logical-memory-scoped forget for both `chunk_pool` and `legacy` scoped records.
     /// Does NOT publish a SHA-wide `forgotten/<sha>.json` tombstone and does NOT remove
     /// chunks/original/normalized data shared with other live logical memories.
@@ -356,6 +450,8 @@ impl SourceStore {
                 .join("tombstones")
                 .join(format!("{memory_id}.json"));
             let tomb = serde_json::json!({
+                "contract_version": 1,
+                "state": "forgotten",
                 "scope_id": scope_id,
                 "memory_id": memory_id,
                 "input_sha256": rec.source_sha256,
@@ -384,6 +480,10 @@ impl SourceStore {
         }
         if let (Some(ref scope_id), Some(ref memory_id)) = (&rec.scope_id, &rec.memory_id) {
             if self.is_memory_forgotten(scope_id, memory_id) {
+                return Err(SourceError::SourceForgotten(memory_id.clone()));
+            }
+        } else if let (None, Some(ref memory_id)) = (&rec.scope_id, &rec.memory_id) {
+            if self.is_unscoped_memory_forgotten(memory_id) {
                 return Err(SourceError::SourceForgotten(memory_id.clone()));
             }
         }
@@ -887,6 +987,10 @@ impl SourceStore {
         };
         if let (Some(s), Some(m)) = (scope_id, memory_id.as_deref()) {
             if self.is_memory_forgotten(s, m) {
+                return Err(SourceError::SourceForgotten(m.to_string()));
+            }
+        } else if let (None, Some(m)) = (scope_id, memory_id.as_deref()) {
+            if self.is_unscoped_memory_forgotten(m) {
                 return Err(SourceError::SourceForgotten(m.to_string()));
             }
         }
@@ -1835,6 +1939,15 @@ fn normalize_logical_path(raw: &str) -> Option<String> {
     }
 }
 
+fn is_safe_memory_id(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 128
+        && !value.contains("..")
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.')
+}
+
 fn is_sha256(value: &str) -> bool {
     value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
@@ -2010,6 +2123,17 @@ impl SourceDocument {
                     .join("tombstones")
                     .join(format!("{memory_id}.json"))
                     .exists()
+                {
+                    return Err(SourceError::SourceForgotten(memory_id.clone()));
+                }
+            } else if let (None, Some(ref memory_id)) = (&rec.scope_id, &rec.memory_id) {
+                if is_safe_memory_id(memory_id)
+                    && self
+                        .root
+                        .join("forgotten")
+                        .join("memories")
+                        .join(format!("{memory_id}.json"))
+                        .exists()
                 {
                     return Err(SourceError::SourceForgotten(memory_id.clone()));
                 }
