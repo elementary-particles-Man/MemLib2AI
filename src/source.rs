@@ -314,22 +314,25 @@ impl SourceStore {
     }
 
     /// Checks whether a specific logical `(scope_id, memory_id)` has a durable tombstone.
+    /// FC-01: fail-closed on non-`NotFound` I/O errors (e.g. `EACCES`, `EIO`).
     pub fn is_memory_forgotten(&self, scope_id: &str, memory_id: &str) -> bool {
-        self.root
+        let path = self
+            .root
             .join("scopes")
             .join(scope_id)
             .join("tombstones")
-            .join(format!("{memory_id}.json"))
-            .exists()
+            .join(format!("{memory_id}.json"));
+        tombstone_exists_fail_closed(&path)
     }
 
     /// P0: Checks whether an unscoped logical `memory_id` has a durable tombstone
     /// under `forgotten/memories/<memory_id>.json`.
+    /// FC-01: fail-closed on non-`NotFound` I/O errors and unsafe `memory_id`.
     pub fn is_unscoped_memory_forgotten(&self, memory_id: &str) -> bool {
         if !is_safe_memory_id(memory_id) {
-            return false;
+            return true;
         }
-        self.unscoped_memory_tombstone_path(memory_id).exists()
+        tombstone_exists_fail_closed(&self.unscoped_memory_tombstone_path(memory_id))
     }
 
     /// P0 / ADD-02: Unified check across SHA-wide, scoped logical, and unscoped logical tombstones.
@@ -351,7 +354,9 @@ impl SourceStore {
             .join(format!("{memory_id}.json"))
     }
 
-    /// P0: Independent logical forget for `legacy unscoped + explicit memory_id`.
+    /// P0 (internal/trusted library API): Independent logical forget for
+    /// `legacy unscoped + explicit memory_id`. NOT exposed on the MCP tool surface.
+    /// External/untrusted callers MUST use `forget_memory_unscoped_authorized()`.
     /// Writes unified `contract_version: 1, state: "forgotten"` tombstone under
     /// `forgotten/memories/<memory_id>.json` without affecting `forgotten/<sha>.json`,
     /// shared originals, or sibling logical memories (including scoped memories with the same name).
@@ -363,10 +368,11 @@ impl SourceStore {
         self.forget_memory_unscoped_inner(memory_id, reason, None)
     }
 
-    /// P0 / ADD-03: Authorized unscoped logical forget.
+    /// P0 / ADD-03 / FC-04 (external authorization boundary API): Authorized unscoped logical forget.
     /// `allowed_scopes` must permit `"*"` or the target record's `source_sha256`
-    /// (matching `record_allowed()` for unscoped records). Unauthorized requests are refused
-    /// with `SourceError::InvalidLogicalPath` / `FORBIDDEN` without writing any tombstone.
+    /// (matching `record_allowed()` for unscoped records).
+    /// Unauthorized requests return `Err(SourceError::SourceForgotten(...))`, which maps to
+    /// `MlaError::forbidden("FORBIDDEN")` via `From<SourceError>`, without writing any tombstone.
     pub fn forget_memory_unscoped_authorized(
         &self,
         memory_id: &str,
@@ -1939,6 +1945,16 @@ fn normalize_logical_path(raw: &str) -> Option<String> {
     }
 }
 
+/// FC-01: Returns `false` ONLY when `NotFound`; any other error (e.g. `EACCES`, `EIO`)
+/// fails closed by returning `true` so forgotten memories cannot become readable again.
+fn tombstone_exists_fail_closed(path: &Path) -> bool {
+    match fs::symlink_metadata(path) {
+        Ok(_) => true,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => false,
+        Err(_) => true,
+    }
+}
+
 fn is_safe_memory_id(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 128
@@ -2103,37 +2119,38 @@ impl SourceDocument {
                 .restore_range(scope_id, memory_id, range.start, range.end)
                 .map_err(|e| SourceError::Io(io::Error::new(io::ErrorKind::InvalidData, e.to_string())));
         }
-        // CR6-02 / CR7-03: Linearize legacy tombstone verification and actual byte read
+        // CR6-02 / CR7-03 / FC-01: Linearize legacy fail-closed tombstone verification and actual byte read
         // under shared `catalog/.sources.lock` (blocks concurrent exclusive forget/GC with zero re-hash).
         let _read_lock = CatalogLock::acquire(&self.root, false)?;
-        if self
-            .root
-            .join("forgotten")
-            .join(format!("{}.json", self.expected_sha256))
-            .exists()
-        {
+        if tombstone_exists_fail_closed(
+            &self
+                .root
+                .join("forgotten")
+                .join(format!("{}.json", self.expected_sha256)),
+        ) {
             return Err(SourceError::SourceForgotten(self.expected_sha256.clone()));
         }
         if let Some(ref rec) = self.record {
             if let (Some(ref scope_id), Some(ref memory_id)) = (&rec.scope_id, &rec.memory_id) {
-                if self
-                    .root
-                    .join("scopes")
-                    .join(scope_id)
-                    .join("tombstones")
-                    .join(format!("{memory_id}.json"))
-                    .exists()
-                {
+                if tombstone_exists_fail_closed(
+                    &self
+                        .root
+                        .join("scopes")
+                        .join(scope_id)
+                        .join("tombstones")
+                        .join(format!("{memory_id}.json")),
+                ) {
                     return Err(SourceError::SourceForgotten(memory_id.clone()));
                 }
             } else if let (None, Some(ref memory_id)) = (&rec.scope_id, &rec.memory_id) {
-                if is_safe_memory_id(memory_id)
-                    && self
-                        .root
-                        .join("forgotten")
-                        .join("memories")
-                        .join(format!("{memory_id}.json"))
-                        .exists()
+                if !is_safe_memory_id(memory_id)
+                    || tombstone_exists_fail_closed(
+                        &self
+                            .root
+                            .join("forgotten")
+                            .join("memories")
+                            .join(format!("{memory_id}.json")),
+                    )
                 {
                     return Err(SourceError::SourceForgotten(memory_id.clone()));
                 }
