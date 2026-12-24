@@ -965,6 +965,7 @@ impl SourceStore {
         }
         let pool = crate::chunk_pool::ChunkPoolStore::open(&self.root);
         let mut reader = File::open(input)?;
+        reader.seek(SeekFrom::Start(0))?;
         // Reuse pool streaming put while holding the exclusive catalog lock.
         let report = pool.put_streaming_unlocked(scope_id, &memory_id, Some(scope_id), &logical_for_pool, &mut reader)
             .map_err(|e| SourceError::Io(io::Error::new(io::ErrorKind::InvalidData, e.to_string())))?;
@@ -1677,7 +1678,7 @@ impl SourceStore {
             .join(format!("{source_sha256}.json"))
     }
 
-    fn is_forgotten(&self, source_sha256: &str) -> Result<bool, SourceError> {
+    pub(crate) fn is_forgotten(&self, source_sha256: &str) -> Result<bool, SourceError> {
         match fs::symlink_metadata(self.tombstone_path(source_sha256)) {
             Ok(_) => Ok(true),
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),

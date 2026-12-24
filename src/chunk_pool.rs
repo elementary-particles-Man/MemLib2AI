@@ -1142,18 +1142,20 @@ impl ChunkPoolStore {
     }
 
     /// Streaming Passthrough put for large originals (MLA-REFINE-LARGE-INGEST-001).
-    /// Reads `reader` in 16KiB slices only; never materializes the whole input.
-    /// Caller holds the exclusive catalog lock. Idempotent for same (scope, memory_id, sha).
+    /// Two passes over `reader` (File): pass 1 hashes only (no writes) so an
+    /// existing memory_id conflict is rejected before any chunk is written;
+    /// pass 2 writes 16KiB slices with read_exact. Caller holds the exclusive
+    /// catalog lock and must have seeked `reader` to the start.
     pub(crate) fn put_streaming_unlocked(
         &self,
         scope_id: &str,
         memory_id: &str,
         project_id: Option<&str>,
         logical_path: &str,
-        reader: &mut dyn std::io::Read,
+        reader: &mut File,
     ) -> Result<PoolPutReport, ChunkPoolError> {
         use sha2::{Digest, Sha256};
-        use std::io::Read;
+        use std::io::{Read, Seek, SeekFrom};
         validate_id(scope_id, true)?;
         validate_id(memory_id, false)?;
         let tomb = self.tombstones_dir(scope_id).join(format!("{memory_id}.json"));
@@ -1166,39 +1168,18 @@ impl ChunkPoolStore {
                 return Err(ChunkPoolError::MemoryForgotten(memory_id.to_string()));
             }
         }
+        // Pass 1: hash only.
         let mut hasher = Sha256::new();
-        let mut entries: Vec<ChunkEntry> = Vec::new();
-        let mut seen: std::collections::HashMap<String, bool> = std::collections::HashMap::new();
-        let mut raw_len: u64 = 0;
-        let mut delta: u64 = 0;
-        let mut reused = 0usize;
-        let mut new_count = 0usize;
         let mut buf = vec![0u8; FIXED_16K];
+        let mut raw_len: u64 = 0;
         loop {
-            let n = match reader.read(&mut buf) {
+            match reader.read(&mut buf) {
                 Ok(0) => break,
-                Ok(n) => n,
+                Ok(n) => { hasher.update(&buf[..n]); raw_len += n as u64; }
                 Err(e) => return Err(ChunkPoolError::Io(e)),
-            };
-            let slice = &buf[..n];
-            hasher.update(slice);
-            let hex = sha256_hex(slice);
-            let sha32 = hex_to_bytes32(&hex)?;
-            let p = self.chunk_path(scope_id, &hex);
-            let already = seen.contains_key(&hex) || p.is_file();
-            if !already {
-                write_atomic(&p, slice)?;
-                new_count += 1;
-                delta += n as u64;
-            } else {
-                reused += 1;
             }
-            seen.insert(hex, true);
-            entries.push(ChunkEntry { chunk_sha256: sha32, raw_len: n as u32, stored_len: n as u32, zstd_compressed: false });
-            raw_len += n as u64;
         }
         let input_hex: String = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
-        // Idempotency / conflict: same memory_id already holding this sha -> no-op report.
         if let Some(existing) = records.iter().find(|r| r.memory_id == memory_id) {
             if existing.input_sha256 == input_hex && existing.raw_len == raw_len {
                 return Ok(PoolPutReport {
@@ -1208,10 +1189,10 @@ impl ChunkPoolStore {
                     selected_mode: StorageMode::Passthrough,
                     raw_len,
                     delta_stored_bytes: 0,
-                    manifest_bytes: (HEADER_BYTES + entries.len() * CHUNK_ENTRY_BYTES) as u64,
+                    manifest_bytes: HEADER_BYTES as u64 + (raw_len / FIXED_16K as u64 + u64::from(raw_len % FIXED_16K as u64 != 0)) * CHUNK_ENTRY_BYTES as u64,
                     metadata_overhead_bytes: MEMORY_RECORD_OVERHEAD_BYTES + logical_path.len() as u64,
                     total_added_bytes: 0,
-                    reused_chunks: entries.len(),
+                    reused_chunks: (raw_len / FIXED_16K as u64 + u64::from(raw_len % FIXED_16K as u64 != 0)) as usize,
                     new_chunks: 0,
                     selection_elapsed_us: 0,
                 });
@@ -1223,6 +1204,39 @@ impl ChunkPoolStore {
                     new_sha256: input_hex,
                 });
             }
+        }
+        // Pass 2: write 16KiB slices.
+        reader.seek(SeekFrom::Start(0)).map_err(|e| ChunkPoolError::Io(e))?;
+        let mut entries: Vec<ChunkEntry> = Vec::new();
+        let mut seen: std::collections::HashMap<String, bool> = std::collections::HashMap::new();
+        let mut delta: u64 = 0;
+        let mut reused = 0usize;
+        let mut new_count = 0usize;
+        loop {
+            let start_pos = reader.stream_position().map_err(|e| ChunkPoolError::Io(e))?;
+            let n = match reader.read_exact(&mut buf) {
+                Ok(()) => buf.len(),
+                Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
+                    let end_pos = reader.stream_position().map_err(|e| ChunkPoolError::Io(e))?;
+                    let n = (end_pos - start_pos) as usize;
+                    if n == 0 { break; }
+                    n
+                }
+                Err(e) => return Err(ChunkPoolError::Io(e)),
+            };
+            let slice = &buf[..n];
+            let hex = sha256_hex(slice);
+            let sha32 = hex_to_bytes32(&hex)?;
+            let p = self.chunk_path(scope_id, &hex);
+            if !seen.contains_key(&hex) && !p.is_file() {
+                write_atomic(&p, slice)?;
+                new_count += 1;
+                delta += n as u64;
+            } else {
+                reused += 1;
+            }
+            seen.insert(hex, true);
+            entries.push(ChunkEntry { chunk_sha256: sha32, raw_len: n as u32, stored_len: n as u32, zstd_compressed: false });
         }
         let input_sha32 = hex_to_bytes32(&input_hex)?;
         let manifest = CompactManifest {

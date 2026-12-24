@@ -4,6 +4,7 @@ use sha2::{Digest, Sha256};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::{Read, Write};
+use std::fs::OpenOptions;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -28,6 +29,7 @@ fn upload_dir(root: &Path, id: &str) -> PathBuf { ingest_dir(root).join(id) }
 fn meta_path(root: &Path, id: &str) -> PathBuf { upload_dir(root, id).join("meta.json") }
 
 fn load_meta(root: &Path, id: &str) -> Result<IngestMeta, MlaError> {
+    if !valid_upload_id(id) { return Err(MlaError::invalid("invalid upload_id")); }
     let p = meta_path(root, id);
     let text = fs::read_to_string(&p).map_err(|e| MlaError::invalid(format!("unknown upload_id {id}: {e}")))?;
     serde_json::from_str(&text).map_err(|e| MlaError::invalid(format!("corrupt meta: {e}")))
@@ -68,6 +70,42 @@ fn is_sha256(s: &str) -> bool {
     s.len() == 64 && s.chars().all(|c| c.is_ascii_hexdigit())
 }
 
+fn valid_upload_id(id: &str) -> bool {
+    let rest = id.strip_prefix("upl_").unwrap_or("");
+    let parts: Vec<&str> = rest.split('_').collect();
+    parts.len() == 2
+        && parts[0].len() == 32 && parts[0].chars().all(|c| c.is_ascii_hexdigit())
+        && !parts[1].is_empty() && parts[1].chars().all(|c| c.is_ascii_digit())
+}
+
+struct IngestLock { file: fs::File }
+impl IngestLock {
+    fn acquire(root: &Path, id: &str) -> Result<Self, MlaError> {
+        if !valid_upload_id(id) { return Err(MlaError::invalid("invalid upload_id")); }
+        let dir = upload_dir(root, id);
+        fs::create_dir_all(&dir).map_err(|e| MlaError::internal(e.to_string()))?;
+        let file = OpenOptions::new().create(true).read(true).write(true).open(dir.join(".lock"))
+            .map_err(|e| MlaError::internal(e.to_string()))?;
+        #[cfg(unix)]
+        unsafe {
+            use std::os::unix::io::AsRawFd;
+            extern "C" { fn flock(fd: i32, operation: i32) -> i32; }
+            if flock(file.as_raw_fd(), 2) != 0 { return Err(MlaError::internal("lock failed")); }
+        }
+        Ok(Self { file })
+    }
+}
+impl Drop for IngestLock {
+    fn drop(&mut self) {
+        #[cfg(unix)]
+        unsafe {
+            use std::os::unix::io::AsRawFd;
+            extern "C" { fn flock(fd: i32, operation: i32) -> i32; }
+            flock(self.file.as_raw_fd(), 8);
+        }
+    }
+}
+
 fn staging_total(root: &Path) -> u64 {
     let mut total = 0u64;
     if let Ok(rd) = fs::read_dir(ingest_dir(root)) {
@@ -85,6 +123,7 @@ fn decode_base64(input: &str) -> Result<Vec<u8>, MlaError> {
     if clean.len() % 4 != 0 {
         return Err(MlaError::invalid("invalid base64 length"));
     }
+    if clean.iter().enumerate().any(|(i, &b)| b == b'=' && i + 2 < clean.len()) { return Err(MlaError::invalid("base64 padding only allowed at end")); }
     let mut out = Vec::with_capacity(clean.len() * 3 / 4);
     for chunk in clean.chunks(4) {
         let mut vals = [0u8; 4];
@@ -158,6 +197,7 @@ fn begin(store: &SourceStore, auth: &AuthContext, args: &serde_json::Value) -> R
 
 fn chunk(store: &SourceStore, auth: &AuthContext, args: &serde_json::Value) -> Result<serde_json::Value, MlaError> {
     let upload_id = args.get("upload_id").and_then(|v| v.as_str()).unwrap_or("");
+    let _lock = IngestLock::acquire(&store.root(), upload_id)?;
     let meta = load_meta(&store.root(), upload_id)?;
     check_auth(auth, &meta)?;
     if meta.status == "committed" { return Err(MlaError::invalid("upload already committed")); }
@@ -223,13 +263,17 @@ fn status(store: &SourceStore, auth: &AuthContext, args: &serde_json::Value) -> 
 
 fn commit(store: &SourceStore, auth: &AuthContext, args: &serde_json::Value) -> Result<serde_json::Value, MlaError> {
     let upload_id = args.get("upload_id").and_then(|v| v.as_str()).unwrap_or("");
+    let _lock = IngestLock::acquire(&store.root(), upload_id)?;
     let mut meta = load_meta(&store.root(), upload_id)?;
     check_auth(auth, &meta)?;
     if meta.status == "committed" {
-        // Idempotent: return the already-registered record.
         if let Some(rec) = store.find_records_by_sha(&meta.expected_sha256).ok().and_then(|v| v.into_iter().find(|r| r.memory_id.as_deref() == Some(&meta.memory_id))) {
             return Ok(serde_json::json!({"upload_id": upload_id, "status": "committed", "already_present": true, "source_sha256": rec.source_sha256, "memory_id": meta.memory_id, "byte_len": rec.size_bytes}));
         }
+        return Err(MlaError::internal("committed upload has no catalog record; recovery required"));
+    }
+    if store.is_memory_forgotten(&meta.scope_id, &meta.memory_id) || store.is_forgotten(&meta.expected_sha256).unwrap_or(false) {
+        return Err(MlaError::forbidden("memory_id or source forgotten before commit"));
     }
     let dir = upload_dir(&store.root(), upload_id).join("chunks");
     let total_chunks = (meta.total_bytes + meta.chunk_size - 1) / meta.chunk_size;
@@ -274,6 +318,7 @@ fn commit(store: &SourceStore, auth: &AuthContext, args: &serde_json::Value) -> 
 
 fn abort(store: &SourceStore, auth: &AuthContext, args: &serde_json::Value) -> Result<serde_json::Value, MlaError> {
     let upload_id = args.get("upload_id").and_then(|v| v.as_str()).unwrap_or("");
+    let _lock = IngestLock::acquire(&store.root(), upload_id)?;
     let meta = load_meta(&store.root(), upload_id)?;
     check_auth(auth, &meta)?;
     if meta.status == "committed" { return Err(MlaError::invalid("cannot abort a committed upload")); }

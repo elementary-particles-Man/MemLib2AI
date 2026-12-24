@@ -693,6 +693,7 @@ pub fn serve_http_with_listener(
             cleanup.removed, cleanup.skipped_unsafe, cleanup.errors
         );
     }
+    let _ = super::large_ingest::cleanup_stale_ingests(&store_root, 3600);
     let internal_cleanup = SourceStore::open(&store_root).recover_internal_tmp_files();
     if !internal_cleanup.errors.is_empty() || internal_cleanup.removed > 0 {
         eprintln!(

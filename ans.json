@@ -1906,6 +1906,18 @@
         "chatgpt_real_path": "BLOCKED host-side file acquisition not connected"
       },
       "glimmer_review": "PENDING subagent ses_d55e3b690ffeNouiMk46Zq0hE3"
+    },
+    "glimmer_review": {
+      "status": "RECEIVED_AND_CORRECTED",
+      "priority_fixes": [
+        "upload_id traversal validation (upl_[hex32]_[pid])",
+        "IngestLock flock on chunk/commit/abort",
+        "put_streaming two-pass (hash-then-write, conflict before chunk write, read_exact 16KiB)",
+        "commit forgotten recheck + committed-missing internal error",
+        "cleanup_stale_ingests wired into HTTP startup",
+        "base64 padding validation"
+      ],
+      "retest": "cargo test --all-targets PASS after fixes"
     }
   }
 }
