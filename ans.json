@@ -1804,5 +1804,87 @@
     "signed": true,
     "sha512": "26b63d811e5ab0134dee889c4a07df64a47e4fb439bf27ebb938ffddbaec12a93c8ae326ec43edf5204f655ad3e68b3bfd59646858d973c0777a60a17c02a41a",
     "sha3_512": "7281f63be6f77e08641d448887798701ac72a712a056046d00db322c9336f1cd60e16a65b9bafa6956f8e7cbcde63e5b15714a48ebf8ef90d7621ef2cc089ec6"
+  },
+  "current_work_large_ingest_001": {
+    "task_id": "MLA-REFINE-LARGE-INGEST-001",
+    "status": "REQUEST_ONLY_NO_CODE_CHANGE",
+    "date": "2026-12-25",
+    "request_doc": "docs/MLA-REFINE-LARGE-INGEST-001.md",
+    "incident": {
+      "size_mb": 11.9,
+      "error": "HTTP 413",
+      "workaround": "Base64 8-split emergency evacuation (retained, not a single original)"
+    },
+    "primary_413_suspect": {
+      "config": "src/mla/config.rs:23 max_request_bytes=4MiB",
+      "http": "src/mla/http.rs:38-39,300-305",
+      "status": "PRIMARY_SUSPECT_NOT_CONFIRMED_BY_LIVE_MEASUREMENT"
+    },
+    "current_register": "src/mla/register.rs loads whole Vec<u8>, decodes Base64 and SHA-256 in one pass; auto->chunk_pool only md/txt/json/html >=1KiB else legacy",
+    "existing_reuse": [
+      "chunk_pool",
+      "MediaJobQueue src/media.rs:658",
+      "src/source.rs register_*_with_id",
+      ".mla-tmp orphan cleanup"
+    ],
+    "api_v1_tools": "11 via dispatch_tool; no split-transfer API; mla_capabilities call succeeded per user report",
+    "not_done": [
+      "code changes",
+      "100MB/1GiB measurement",
+      "ChatGPT real-path verification",
+      "8-part readback/restore",
+      "Cloudflare/MCP host limit measurement"
+    ],
+    "target_sha256": "ad2173e37201797bb365ed3e20e785d2f50cf40043697387c3b5ddc3b218593c",
+    "contract": "Logical single original; physical transfer/split/storage by MLA; streaming, no full RAM expansion; chunk+whole SHA-256; resume; single memory_id on commit",
+    "mla_registration_via_mcpfs": {
+      "mount": "/tmp/mcpfs-common",
+      "capabilities": "api_version mla-mcp-api-v1, 11 tools, no split-transfer API",
+      "status": "mla_status source_count 244 (before registration)",
+      "register": {
+        "tool": "mla_register",
+        "path": "docs/MLA-REFINE-LARGE-INGEST-001.md",
+        "memory_id": "mla-refine-large-ingest-001",
+        "scope_id": "default",
+        "storage_mode": "chunk_pool",
+        "storage_backend": "chunk_pool",
+        "byte_len": 6977,
+        "sha256": "47c0511647586ea455189f9a62d2784c8716fd21e4f85a88f16b94db59914162",
+        "source_generation": "original:47c0511647586ea455189f9a62d2784c8716fd21e4f85a88f16b94db59914162:55816",
+        "already_present": false,
+        "catalog_appended": true
+      },
+      "verify": {
+        "mla_inspect": "PASS memory_id/scope/backend/size match",
+        "mla_read_RAW": "PASS first 80 bytes decode to '# MLA-REFINE-LARGE-INGEST-001'"
+      },
+      "next": "実装フェーズの承認待ち（分割転送API実装は未開始）"
+    },
+    "implementation": {
+      "status": "IMPLEMENTED_TESTED_LOCAL_ONLY",
+      "files": [
+        "src/mla/large_ingest.rs",
+        "src/chunk_pool.rs:put_streaming_unlocked",
+        "src/source.rs:register_streamed_file_in_chunk_pool_with_id",
+        "src/mla/mod.rs",
+        "tests/large_ingest_001_tests.rs",
+        "tests/large_ingest_100mib_tests.rs",
+        "docs/MLA-REFINE-LARGE-INGEST-001-IMPLEMENTATION.md"
+      ],
+      "tools": "16 (11 + begin/chunk/status/commit/abort)",
+      "tests": {
+        "large_ingest_001": "PASS 2",
+        "large_ingest_100mib": "PASS VmHWM growth 37560kB",
+        "all_targets": "PASS",
+        "http413": "REPRODUCED 4MiB+100 -> 413 payload too large"
+      },
+      "blocked": [
+        "1GiB measurement",
+        "existing 11.9MB PDF restore (index location unconfirmed)",
+        "ChatGPT real path",
+        "Glimmer independent review"
+      ],
+      "production": "NOT_DEPLOYED_ADMIN_APPROVAL_REQUIRED"
+    }
   }
 }

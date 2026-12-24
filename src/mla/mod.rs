@@ -3,6 +3,7 @@ pub mod discovery;
 pub mod http;
 pub mod retrieval;
 pub mod register;
+pub mod large_ingest;
 
 pub const MLA_API_VERSION: &str = "mla-mcp-api-v1";
 
@@ -135,13 +136,14 @@ impl std::fmt::Display for MlaError { fn fmt(&self, f: &mut std::fmt::Formatter<
 impl std::error::Error for MlaError {}
 impl serde::Serialize for MlaError { fn serialize<S>(&self, s: S) -> Result<S::Ok, S::Error> where S: serde::Serializer { #[derive(serde::Serialize)] struct E<'a>{ code: &'a str, message: &'a str } E{ code: &self.code, message: &self.message }.serialize(s) } }
 
-pub fn tool_definitions() -> Vec<serde_json::Value> { let mut v = discovery::tool_definitions(); v.extend(retrieval::tool_definitions()); v.extend(register::tool_definitions()); v }
+pub fn tool_definitions() -> Vec<serde_json::Value> { let mut v = discovery::tool_definitions(); v.extend(retrieval::tool_definitions()); v.extend(register::tool_definitions()); v.extend(large_ingest::tool_definitions()); v }
 
 pub fn dispatch_tool(store: &crate::source::SourceStore, auth: &AuthContext, name: &str, args: serde_json::Value) -> Result<serde_json::Value, MlaError> {
     match name {
         "mla_capabilities" | "mla_status" | "mla_list_sources" | "mla_find_sources" | "mla_inspect" => discovery::dispatch(store, auth, name, args),
         "mla_search" | "mla_children" | "mla_read" | "mla_read_many" | "mla_verify" => retrieval::dispatch(store, auth, name, args),
         "mla_register" => register::dispatch(store, auth, name, args),
+        "mla_register_begin" | "mla_register_chunk" | "mla_register_status" | "mla_register_commit" | "mla_register_abort" => large_ingest::dispatch(store, auth, name, args),
         _ => Err(MlaError{ code: "unknown_tool".into(), message: format!("tool {} not found", name) }),
     }
 }

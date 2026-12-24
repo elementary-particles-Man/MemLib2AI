@@ -185,8 +185,9 @@ fn tc10_error_handling_codes() {
 }
 
 #[test]
-fn tool_definitions_count_is_11() {
-    assert_eq!(tool_definitions().len(), 11);
+fn tool_definitions_count_is_16() {
+    // 11 original + 5 large-ingest (begin/chunk/status/commit/abort)
+    assert_eq!(tool_definitions().len(), 16);
 }
 
 #[test]

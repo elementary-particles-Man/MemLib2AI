@@ -921,6 +921,108 @@ impl SourceStore {
         ))
     }
 
+    /// Streaming binary-original registration (MLA-REFINE-LARGE-INGEST-001).
+    /// Streams `input` into the Chunk Pool in 16KiB slices (no full-file RAM load),
+    /// skips the text-only extension gate and the text parser. SHA-256 is computed
+    /// by the pool over the streamed bytes; the caller must have already verified
+    /// the whole-original SHA-256 against the declared value before calling.
+    pub fn register_streamed_file_in_chunk_pool_with_id(
+        &self,
+        input: &Path,
+        logical_path: Option<&str>,
+        scope_id: &str,
+        explicit_memory_id: Option<&str>,
+    ) -> Result<(RegistrationResult, SourceRecord), SourceError> {
+        use std::io::Read;
+        let normalized_logical = match logical_path {
+            Some(raw) => Some(
+                normalize_logical_path(raw)
+                    .ok_or_else(|| SourceError::InvalidLogicalPath(raw.to_string()))?,
+            ),
+            None => None,
+        };
+        let ext = input
+            .extension()
+            .and_then(|v| v.to_str())
+            .unwrap_or("bin")
+            .to_ascii_lowercase();
+        let logical_for_pool = normalized_logical
+            .clone()
+            .unwrap_or_else(|| input.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "original".to_string()));
+        let _catalog_guard = CatalogLock::acquire(&self.root, true)?;
+        // Whole-file SHA is computed by a streaming pass first, so forgotten /
+        // idempotency checks use the true original hash without loading bytes.
+        let sha = sha256_reader(File::open(input)?)?;
+        if self.is_forgotten(&sha)? {
+            return Err(SourceError::SourceForgotten(sha));
+        }
+        let memory_id = match explicit_memory_id {
+            Some(mid) if !mid.is_empty() => mid.to_string(),
+            _ => Self::derive_memory_id(scope_id, &logical_for_pool, &sha),
+        };
+        if self.is_memory_forgotten(scope_id, &memory_id) {
+            return Err(SourceError::SourceForgotten(memory_id));
+        }
+        let pool = crate::chunk_pool::ChunkPoolStore::open(&self.root);
+        let mut reader = File::open(input)?;
+        // Reuse pool streaming put while holding the exclusive catalog lock.
+        let report = pool.put_streaming_unlocked(scope_id, &memory_id, Some(scope_id), &logical_for_pool, &mut reader)
+            .map_err(|e| SourceError::Io(io::Error::new(io::ErrorKind::InvalidData, e.to_string())))?;
+        let existing_records = self.list_records_unlocked()?;
+        let existing_same_mem = existing_records.iter().find(|r| {
+            r.scope_id.as_deref() == Some(scope_id) && r.memory_id.as_deref() == Some(&memory_id)
+        });
+        let catalog_appended = existing_same_mem.is_none();
+        let saved_record = if let Some(rec) = existing_same_mem {
+            rec.clone()
+        } else {
+            let record = SourceRecord {
+                source_id: Some(memory_id.clone()),
+                source_sha256: sha.clone(),
+                source_generation: Some(format!("original:{}:{}", sha, report.raw_len * 8)),
+                relative_path: Some(logical_for_pool.clone()),
+                size_bytes: Some(report.raw_len),
+                original_path: None,
+                source_type: Some(ext),
+                encoding: Some("utf-8-or-binary".to_string()),
+                bom: Some(false),
+                newline: Some("lf-or-none".to_string()),
+                storage_backend: Some("chunk_pool".to_string()),
+                scope_id: Some(scope_id.to_string()),
+                memory_id: Some(memory_id.clone()),
+            };
+            let catalog = self.root.join("catalog/sources.jsonl");
+            if let Some(parent) = catalog.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            let mut line = serde_json::to_vec(&record)?;
+            let line_len = line.len() as u64;
+            line.push(b'\n');
+            let mut file = OpenOptions::new().create(true).append(true).open(&catalog)?;
+            let offset = file.seek(SeekFrom::End(0))?;
+            file.write_all(&line)?;
+            file.sync_all()?;
+            let new_len = offset + line.len() as u64;
+            update_catalog_index_after_append(&self.root, &catalog, &sha, offset, line_len, new_len);
+            record
+        };
+        let source_path = self.root.join("scopes").join(scope_id).join("manifests").join(format!("{sha}.mlac"));
+        Ok((
+            RegistrationResult {
+                source_generation: saved_record.source_generation.clone().unwrap_or_default(),
+                source_sha256: sha,
+                byte_len: report.raw_len,
+                size_bytes: report.raw_len,
+                relative_path: saved_record.relative_path.clone(),
+                source_path: source_path.clone(),
+                source_map_path: source_path,
+                catalog_appended,
+                already_present: !catalog_appended,
+            },
+            saved_record,
+        ))
+    }
+
     /// Registers a byte-aligned source directly into the scope-isolated `ChunkPoolStore`
     /// with an independent logical `memory_id` (CR2-01) and zero duplicate `sources/<sha>/original.*`.
     pub fn register_file_in_chunk_pool_with_id(
