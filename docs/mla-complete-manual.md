@@ -385,3 +385,13 @@ Qwen4 のオンボーディング研修では、以下の3ラウンドの実施�
 ---
 
 *本マニュアルはMLA-MCPシステムの安定運用と品質保証のために作成された。各セクションの内容を遵守することで、安全かつ効率的なAIクライアント運用が可能となる。*
+
+
+## COSM-MLA-MCPFS-CONTRACT-001 公開Schema照合（2026-12-24）
+
+- `mla_verify`: `required:["sha"]` に加え `anyOf` で `expected_generation` または `source_generation` のいずれか必須。両方指定時は `expected_generation` が優先される（実行時 `retrieval.rs` の `.or_else`）。両方欠如で `INVALID_INPUT`、世代不一致で `verified:false`。
+- `mla_inspect`: `sha` を主、互換エイリアス `source_sha256` と `anyOf` でいずれか必須。単独指定を無効化しない。
+- `mla_search`: `sha` に加え `anyOf` で `needle_utf8` または `needle_hex` 必須。
+- `mla_read`: `resolution` が `RAW`（省略時既定も含む）の場合のみ `anyOf` で `start+end` または `bit_start+bit_end` 必須。`R0`〜`R3` は範囲任意。`bytes` は JSON 整数配列（0..255）のまま。
+- `mla_register`: `path` に加え `anyOf` で `content_utf8` または `content_base64` 必須。
+- 効率化: Schema は初回取得後にセッション内で再利用する。検索は `mla_find_sources` を優先し `mla_list_sources` は最終手段。RAW `bytes` は base64 変換せず整数配列として直接復号する。新規キャッシュ機構は追加しない。

@@ -135,3 +135,8 @@ MemLib2AIの記憶源（特に辞書）は、時間とともに更新される�
 *   **追記型更新**: 検出された新規情報は、既存の原本を変更することなく、新たな記憶源として登録されます。これにより、過去の情報も保持されつつ、最新の情報を反映できます。
 
 このメンテナンスプロセスは、MemLib2AIの永続性と信頼性を保つために不可欠です。
+
+
+## COSM-MLA-MCPFS-CONTRACT-001（2026-12-24）
+
+公開Schemaは実行時契約に一致させた。`mla_verify` は `expected_generation` または `source_generation`（両方指定時は前者が優先）のいずれか必須。`mla_inspect` は `sha` または `source_sha256`。`mla_search` は `needle_utf8` または `needle_hex`。`mla_read` の `RAW`（省略時既定含む）は `start+end` または `bit_start+bit_end` 必須で、`R0`〜`R3` は範囲任意。`bytes` は整数配列として直接復号する。検索は `mla_find_sources` 優先。

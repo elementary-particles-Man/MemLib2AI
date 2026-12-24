@@ -17,7 +17,11 @@ pub fn tool_definitions() -> Vec<serde_json::Value> {
                 "memory_id": { "type": "string", "description": "Optional caller-supplied logical memory ID (independent of SHA-256)." },
                 "storage_mode": { "type": "string", "enum": ["auto", "legacy", "chunk_pool"], "description": "Storage backend selector: omitted defaults to legacy; auto selects chunk_pool for >=1KiB byte-aligned text and legacy otherwise." }
             },
-            "required": ["path"]
+            "required": ["path"],
+            "anyOf": [
+                {"required": ["content_utf8"]},
+                {"required": ["content_base64"]}
+            ]
         }
     })]
 }

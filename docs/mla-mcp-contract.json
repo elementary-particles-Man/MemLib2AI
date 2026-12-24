@@ -3,41 +3,138 @@
   "title": "MLA MCP Tool Contract",
   "version": "mla-mcp-api-v1",
   "commonErrors": [
-    { "code": "FORBIDDEN", "message": "権限不足またはスコープ外アクセス" },
-    { "code": "NOT_FOUND", "message": "対象原本・リソースが見つからない" },
-    { "code": "INVALID_INPUT", "message": "不正な入力パラメータ" },
-    { "code": "INTERNAL_ERROR", "message": "内部エラー" }
+    {
+      "code": "FORBIDDEN",
+      "message": "権限不足またはスコープ外アクセス"
+    },
+    {
+      "code": "NOT_FOUND",
+      "message": "対象原本・リソースが見つからない"
+    },
+    {
+      "code": "INVALID_INPUT",
+      "message": "不正な入力パラメータ"
+    },
+    {
+      "code": "INTERNAL_ERROR",
+      "message": "内部エラー"
+    }
   ],
   "tools": [
     {
       "name": "mla_capabilities",
       "description": "List supported MLA capabilities",
-      "inputSchema": { "type": "object", "properties": {} },
-      "outputSchema": { "type": "object", "properties": { "version": { "type": "string" }, "tools": { "type": "array" } } }
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "tools": {
+            "type": "array"
+          }
+        }
+      }
     },
     {
       "name": "mla_status",
       "description": "Get MLA runtime status",
-      "inputSchema": { "type": "object", "properties": {} },
-      "outputSchema": { "type": "object", "properties": { "status": { "type": "string" }, "source_count": { "type": "integer" } } }
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "source_count": {
+            "type": "integer"
+          }
+        }
+      }
     },
     {
       "name": "mla_list_sources",
       "description": "List registered sources",
-      "inputSchema": { "type": "object", "properties": {} },
-      "outputSchema": { "type": "object", "properties": { "sources": { "type": "array" } } }
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "sources": {
+            "type": "array"
+          }
+        }
+      }
     },
     {
       "name": "mla_find_sources",
       "description": "Find sources matching query",
-      "inputSchema": { "type": "object", "properties": { "query": { "type": "string" } }, "required": ["query"] },
-      "outputSchema": { "type": "object", "properties": { "sources": { "type": "array" } } }
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "sources": {
+            "type": "array"
+          }
+        }
+      }
     },
     {
       "name": "mla_inspect",
       "description": "Inspect source metadata",
-      "inputSchema": { "type": "object", "properties": { "source_sha256": { "type": "string" } }, "required": ["source_sha256"] },
-      "outputSchema": { "type": "object" }
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sha": {
+            "type": "string",
+            "description": "Canonical source SHA-256."
+          },
+          "source_sha256": {
+            "type": "string",
+            "description": "Deprecated compatibility alias for sha."
+          },
+          "memory_id": {
+            "type": "string"
+          },
+          "scope_id": {
+            "type": "string"
+          }
+        },
+        "anyOf": [
+          {
+            "required": [
+              "sha"
+            ]
+          },
+          {
+            "required": [
+              "source_sha256"
+            ]
+          }
+        ]
+      },
+      "outputSchema": {
+        "type": "object"
+      }
     },
     {
       "name": "mla_search",
@@ -45,23 +142,65 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "sha": { "type": "string" },
-          "needle_utf8": { "type": "string" },
-          "needle_hex": { "type": "string" },
-          "bit_len": { "type": "integer" },
-          "cursor": { "type": "integer" },
-          "limit": { "type": "integer" },
-          "budget_bytes": { "type": "integer" }
+          "sha": {
+            "type": "string"
+          },
+          "needle_utf8": {
+            "type": "string"
+          },
+          "needle_hex": {
+            "type": "string"
+          },
+          "bit_len": {
+            "type": "integer"
+          },
+          "cursor": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "budget_bytes": {
+            "type": "integer"
+          }
         },
-        "required": ["sha"]
+        "required": [
+          "sha"
+        ],
+        "anyOf": [
+          {
+            "required": [
+              "needle_utf8"
+            ]
+          },
+          {
+            "required": [
+              "needle_hex"
+            ]
+          }
+        ]
       },
       "outputSchema": {
         "type": "object",
         "properties": {
-          "matches": { "type": "array" },
-          "next_cursor": { "type": ["integer", "null"] },
-          "source_generation": { "type": ["string", "null"] },
-          "receipt": { "type": "object" }
+          "matches": {
+            "type": "array"
+          },
+          "next_cursor": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "source_generation": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "receipt": {
+            "type": "object"
+          }
         }
       }
     },
@@ -70,10 +209,26 @@
       "description": "List children of node",
       "inputSchema": {
         "type": "object",
-        "properties": { "sha": { "type": "string" }, "limit": { "type": "integer" } },
-        "required": ["sha"]
+        "properties": {
+          "sha": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sha"
+        ]
       },
-      "outputSchema": { "type": "object", "properties": { "children": { "type": "array" } } }
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "children": {
+            "type": "array"
+          }
+        }
+      }
     },
     {
       "name": "mla_read",
@@ -81,23 +236,111 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "sha": { "type": "string" },
-          "start": { "type": "integer" },
-          "end": { "type": "integer" },
-          "bit_start": { "type": "integer" },
-          "bit_end": { "type": "integer" },
-          "resolution": { "type": "string", "enum": ["R0", "R1", "R2", "R3", "RAW"] }
+          "sha": {
+            "type": "string"
+          },
+          "start": {
+            "type": "integer"
+          },
+          "end": {
+            "type": "integer"
+          },
+          "bit_start": {
+            "type": "integer"
+          },
+          "bit_end": {
+            "type": "integer"
+          },
+          "resolution": {
+            "type": "string",
+            "enum": [
+              "R0",
+              "R1",
+              "R2",
+              "R3",
+              "RAW"
+            ]
+          }
         },
-        "required": ["sha"]
+        "required": [
+          "sha"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "resolution": {
+                  "enum": [
+                    "RAW"
+                  ]
+                }
+              },
+              "required": [
+                "resolution"
+              ]
+            },
+            "then": {
+              "anyOf": [
+                {
+                  "required": [
+                    "start",
+                    "end"
+                  ]
+                },
+                {
+                  "required": [
+                    "bit_start",
+                    "bit_end"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "if": {
+              "not": {
+                "required": [
+                  "resolution"
+                ]
+              }
+            },
+            "then": {
+              "anyOf": [
+                {
+                  "required": [
+                    "start",
+                    "end"
+                  ]
+                },
+                {
+                  "required": [
+                    "bit_start",
+                    "bit_end"
+                  ]
+                }
+              ]
+            }
+          }
+        ]
       },
       "outputSchema": {
         "type": "object",
         "properties": {
-          "resolution": { "type": "string" },
-          "start": { "type": "integer" },
-          "end": { "type": "integer" },
-          "bytes": { "type": "array" },
-          "receipt": { "type": "object" }
+          "resolution": {
+            "type": "string"
+          },
+          "start": {
+            "type": "integer"
+          },
+          "end": {
+            "type": "integer"
+          },
+          "bytes": {
+            "type": "array"
+          },
+          "receipt": {
+            "type": "object"
+          }
         }
       }
     },
@@ -107,18 +350,38 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "sha": { "type": "string" },
-          "ranges": { "type": "array" },
-          "total_budget_bytes": { "type": "integer" }
+          "sha": {
+            "type": "string"
+          },
+          "ranges": {
+            "type": "array"
+          },
+          "total_budget_bytes": {
+            "type": "integer"
+          }
         },
-        "required": ["sha", "ranges", "total_budget_bytes"]
+        "required": [
+          "sha",
+          "ranges",
+          "total_budget_bytes"
+        ]
       },
       "outputSchema": {
         "type": "object",
         "properties": {
-          "status": { "type": "string", "enum": ["complete", "partial"] },
-          "used_bytes": { "type": "integer" },
-          "results": { "type": "array" }
+          "status": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "partial"
+            ]
+          },
+          "used_bytes": {
+            "type": "integer"
+          },
+          "results": {
+            "type": "array"
+          }
         }
       }
     },
@@ -128,18 +391,50 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "sha": { "type": "string" },
-          "expected_generation": { "type": ["string", "integer"] },
-          "source_generation": { "type": ["string", "integer"] }
+          "sha": {
+            "type": "string"
+          },
+          "expected_generation": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          },
+          "source_generation": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          }
         },
-        "required": ["sha"]
+        "required": [
+          "sha"
+        ],
+        "anyOf": [
+          {
+            "required": [
+              "expected_generation"
+            ]
+          },
+          {
+            "required": [
+              "source_generation"
+            ]
+          }
+        ]
       },
       "outputSchema": {
         "type": "object",
         "properties": {
-          "verified": { "type": "boolean" },
-          "expected_generation": { "type": "string" },
-          "actual_generation": { "type": "string" }
+          "verified": {
+            "type": "boolean"
+          },
+          "expected_generation": {
+            "type": "string"
+          },
+          "actual_generation": {
+            "type": "string"
+          }
         }
       }
     },
@@ -148,10 +443,30 @@
       "description": "Register a source document",
       "inputSchema": {
         "type": "object",
-        "properties": { "path": { "type": "string" } },
-        "required": ["path"]
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "anyOf": [
+          {
+            "required": [
+              "content_utf8"
+            ]
+          },
+          {
+            "required": [
+              "content_base64"
+            ]
+          }
+        ]
       },
-      "outputSchema": { "type": "object" }
+      "outputSchema": {
+        "type": "object"
+      }
     }
   ]
 }
