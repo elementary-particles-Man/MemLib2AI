@@ -1884,7 +1884,28 @@
         "ChatGPT real path",
         "Glimmer independent review"
       ],
-      "production": "NOT_DEPLOYED_ADMIN_APPROVAL_REQUIRED"
+      "production": "NOT_DEPLOYED_ADMIN_APPROVAL_REQUIRED",
+      "pdf_restore_and_single_register": {
+        "index_sha": "ad2173e37201797bb365ed3e20e785d2f50cf40043697387c3b5ddc3b218593c",
+        "pdf_sha": "f032d4b6888cbabf1ad6490cd53484444696710f13efc98fd6aefaabe9138978",
+        "pdf_bytes": 11900350,
+        "parts": 8,
+        "restore": "PASS via MCP RAW readback, per-part SHA-256, whole SHA match",
+        "single_register": {
+          "server": "local 18199 new binary",
+          "memory_id": "pdf-systemic-deadlock",
+          "readback": "PASS whole SHA match",
+          "retained_parts": true
+        }
+      },
+      "1gib_test": "PASS VmHWM growth 13920kB",
+      "client_paths": {
+        "mcp_http": "ESTABLISHED (new server)",
+        "chrome_addon": "BLOCKED text-only /mla/register content_utf8, no binary chunk API",
+        "native_host": "BLOCKED config-only (get_config/ping)",
+        "chatgpt_real_path": "BLOCKED host-side file acquisition not connected"
+      },
+      "glimmer_review": "PENDING subagent ses_d55e3b690ffeNouiMk46Zq0hE3"
     }
   }
 }

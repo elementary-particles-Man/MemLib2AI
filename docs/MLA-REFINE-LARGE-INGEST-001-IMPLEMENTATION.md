@@ -37,3 +37,11 @@
 
 - 1GiB 実測、既存 PDF の 8 分割片からの復元・単一登録、ChatGPT/Chrome アドオン経路、Glimmer レビュー。
 - `cargo clippy` の警告（既存 46 件 + 本件追加分）は未解消。
+
+## 5. 2026-12-25 追加検証（ADMIN GO 第2指示）
+
+- PDF復元: MCP（prod 18130）から8分割片をRAW読戻し → Base64 SHA-256 → 復号 → raw SHA-256 → 全体SHA `f032d4b6...` / 11,900,350 bytes 一致。既存退避データは削除しない。
+- 単一登録: 新規ローカルサーバ（18199）で begin→12 chunks→commit → `memory_id=pdf-systemic-deadlock`、`source_sha256=f032d4b6...`。全量読戻し SHA 一致。
+- 1GiB: `tests/large_ingest_1gib_tests.rs` PASS。VmHWM 増加 13,920kB。
+- 接続経路: MCP HTTP（本実装）成立。Chrome アドオンは `content_utf8` のみ、Native Host は設定取得のみで大容量バイナリ転送は未成立（BLOCKED）。
+- Glimmer 独立レビュー: 実施中（subagent ses_d55e3b690ffeNouiMk46Zq0hE3）。結果は受領後に是正・再試験する。
