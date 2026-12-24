@@ -672,6 +672,18 @@ pub fn serve_http_with_tokens(
     extra_tokens: Vec<(String, super::AuthContext)>,
     cfg: &super::config::MlaConfig,
 ) -> std::io::Result<()> {
+    let listener = TcpListener::bind(bind_addr)?;
+    serve_http_with_listener(store_root, listener, bearer_token, auth, extra_tokens, cfg)
+}
+
+pub fn serve_http_with_listener(
+    store_root: std::path::PathBuf,
+    listener: TcpListener,
+    bearer_token: String,
+    auth: super::AuthContext,
+    extra_tokens: Vec<(String, super::AuthContext)>,
+    cfg: &super::config::MlaConfig,
+) -> std::io::Result<()> {
     use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
     // CR4-01 / CR5-04: Run safe orphan `.mla-tmp/` and internal temp-file recovery at HTTP startup.
     let cleanup = super::register::cleanup_stale_mla_tmp_with_age(&store_root, 60);
@@ -688,7 +700,6 @@ pub fn serve_http_with_tokens(
             internal_cleanup.removed, internal_cleanup.skipped_unsafe, internal_cleanup.errors
         );
     }
-    let listener = TcpListener::bind(bind_addr)?;
     let active = Arc::new(AtomicUsize::new(0));
     let oauth = Arc::new(OAuthState::load(&store_root));
     let max_conns = cfg.max_concurrent_conns.max(1);

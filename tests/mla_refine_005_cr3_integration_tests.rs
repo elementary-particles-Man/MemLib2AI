@@ -2,7 +2,7 @@
 
 use memlib2ai_core::chunk_pool::ChunkPoolStore;
 use memlib2ai_core::mla::config::MlaConfig;
-use memlib2ai_core::mla::http::serve_http_with_tokens;
+use memlib2ai_core::mla::http::{serve_http_with_listener, serve_http_with_tokens};
 use memlib2ai_core::mla::register::cleanup_stale_mla_tmp;
 use memlib2ai_core::mla::{dispatch_tool, AuthContext, PermissionClass};
 use memlib2ai_core::source::{sha256_hex, SourceStore};
@@ -166,16 +166,15 @@ fn cr3_03_stale_tmp_cleanup_protects_live_pid_and_removes_dead_pid() {
 #[test]
 fn cr3_http_mcp_legacy_auto_children_r0_r3_and_cross_scope() {
     let root = temp_dir("http_cr3");
-    let probe = TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = probe.local_addr().unwrap().to_string();
-    drop(probe);
+    // Hold the listener so the port cannot be taken by another process before bind.
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap().to_string();
 
     let sr = root.clone();
-    let sa = addr.clone();
     std::thread::spawn(move || {
-        let _ = serve_http_with_tokens(
+        let _ = serve_http_with_listener(
             sr,
-            &sa,
+            listener,
             "tok-admin".into(),
             auth_for(&["*"]),
             vec![
