@@ -1932,6 +1932,26 @@
         "stored_bytes": 24214784
       },
       "production": "NOT_RESTARTED - 18130 / /home/flux/GPTMem untouched, awaiting ADMIN approval"
+    },
+    "production_live_test": {
+      "status": "PASS_ADMIN_APPROVED",
+      "binary_sha256": "b64b1dfe9283848d846b2b3cb5f671ad6fd9201ca39a5e1fef35e8be87f9589e",
+      "restarted_pid": 2594772,
+      "config": "/mnt/thpdoc/Develop/SUPPORT/LOCAL-LLM/mla-config.json",
+      "capabilities": "16 tools (11 + 5 large-ingest)",
+      "pdf_register": {
+        "memory_id": "pdf-systemic-deadlock-prod",
+        "sha": "f032d4b6888cbabf1ad6490cd53484444696710f13efc98fd6aefaabe9138978",
+        "bytes": 11900350,
+        "chunks": 12,
+        "readback": "PASS whole SHA match"
+      },
+      "regression": {
+        "source_count": 263,
+        "mla_verify": "PASS (request doc generation match)",
+        "existing_parts_retained": true
+      },
+      "notes": "source_type reported as tmp for streamed registration (extension handling in streaming path); payload verified by SHA-256"
     }
   }
 }
