@@ -941,11 +941,14 @@ impl SourceStore {
             ),
             None => None,
         };
-        let ext = input
-            .extension()
-            .and_then(|v| v.to_str())
-            .unwrap_or("bin")
-            .to_ascii_lowercase();
+        // Extension comes from the logical path first (streaming staging files
+        // have a .tmp name; the logical path carries the real type, e.g. pdf).
+        let ext = normalized_logical
+            .as_deref()
+            .and_then(|p| Path::new(p).extension().and_then(|v| v.to_str()))
+            .map(|s| s.to_ascii_lowercase())
+            .or_else(|| input.extension().and_then(|v| v.to_str()).map(|s| s.to_ascii_lowercase().into()))
+            .unwrap_or_else(|| "bin".to_string());
         let logical_for_pool = normalized_logical
             .clone()
             .unwrap_or_else(|| input.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "original".to_string()));

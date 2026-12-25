@@ -133,11 +133,11 @@ fn http_mcp_and_oauth_full_flow() {
     let body: serde_json::Value = serde_json::from_str(&body_of(&resp)).unwrap();
     assert_eq!(body["result"]["protocolVersion"], "2025-11-25");
 
-    // TC-08: openapi.json exposes all 11 MLA tool paths with real inputSchema
+    // TC-08: openapi.json exposes all 16 MLA tool paths with real inputSchema
     let resp = request(port, "GET", "/openapi.json", None, None);
     assert!(resp.contains("200 OK"));
     let body: serde_json::Value = serde_json::from_str(&body_of(&resp)).unwrap();
-    assert_eq!(body["paths"].as_object().unwrap().len(), 11);
+    assert_eq!(body["paths"].as_object().unwrap().len(), 16);
     let inspect_schema = &body["paths"]["/mla/inspect"]["post"]["requestBody"]["content"]["application/json"]["schema"];
     assert!(inspect_schema["properties"]["source_sha256"].is_object());
     assert!(body["paths"]["/mla/search"]["post"]["requestBody"]["content"]["application/json"]["schema"]["properties"]["sha"].is_object());
@@ -155,7 +155,7 @@ fn http_mcp_and_oauth_full_flow() {
     );
     assert!(resp.contains("200 OK"));
     let body: serde_json::Value = serde_json::from_str(&body_of(&resp)).unwrap();
-    assert_eq!(body["result"]["tools"].as_array().unwrap().len(), 11);
+    assert_eq!(body["result"]["tools"].as_array().unwrap().len(), 16);
 
     // TC-08: tools/call mla_register
     let args = json!({"source_name": "fixture.md", "content_utf8": "# fixture\nhello mla"});
@@ -251,7 +251,7 @@ fn http_mcp_and_oauth_full_flow() {
     );
     assert!(resp.contains("200 OK"));
     let body: serde_json::Value = serde_json::from_str(&body_of(&resp)).unwrap();
-    assert_eq!(body["result"]["tools"].as_array().unwrap().len(), 11);
+    assert_eq!(body["result"]["tools"].as_array().unwrap().len(), 16);
 
     // TC-10: OAuth error - empty redirect_uris on register
     let resp = request(
@@ -305,7 +305,7 @@ fn http_mcp_and_oauth_full_flow() {
     );
     assert!(resp.contains("200 OK"));
     let body: serde_json::Value = serde_json::from_str(&body_of(&resp)).unwrap();
-    assert_eq!(body["result"]["tools"].as_array().unwrap().len(), 11);
+    assert_eq!(body["result"]["tools"].as_array().unwrap().len(), 16);
 
     let resp = request(
         port2,

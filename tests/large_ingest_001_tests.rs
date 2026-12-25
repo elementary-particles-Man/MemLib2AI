@@ -98,6 +98,33 @@ fn large_ingest_5mib_binary_out_of_order_duplicate_commit_idempotent_readback() 
 }
 
 #[test]
+fn large_ingest_4mib_boundary() {
+    // 4MiB boundary: 4MiB-1, 4MiB, 4MiB+1 all register as single originals.
+    for size in [4_194_303usize, 4_194_304, 4_194_305] {
+        let root = temp_root(&format!("4mib-{size}"));
+        let store = SourceStore::open(&root);
+        let data: Vec<u8> = (0..size).map(|i| (i % 251) as u8).collect();
+        let sha = sha256_hex(&data);
+        let begin = call(&store, "mla_register_begin", json!({
+            "path": "boundary.bin", "total_bytes": size, "expected_sha256": sha,
+            "chunk_size_bytes": 1_048_576, "scope_id": "default", "memory_id": format!("li001-b-{size}")
+        }));
+        let upload_id = begin["upload_id"].as_str().unwrap().to_string();
+        for i in 0..(size + 1_048_575) / 1_048_576 {
+            let s = i * 1_048_576;
+            let e = (s + 1_048_576).min(size);
+            call(&store, "mla_register_chunk", json!({
+                "upload_id": upload_id, "chunk_index": i, "content_base64": b64(&data[s..e])
+            }));
+        }
+        let commit = call(&store, "mla_register_commit", json!({"upload_id": upload_id}));
+        assert_eq!(commit["status"], "committed");
+        assert_eq!(commit["byte_len"], size as u64);
+        let _ = fs::remove_dir_all(&root);
+    }
+}
+
+#[test]
 fn large_ingest_abort_and_wrong_sha_commit_rejected() {
     let root = temp_root("abort");
     let store = SourceStore::open(&root);
