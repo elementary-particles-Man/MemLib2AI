@@ -6,6 +6,7 @@
 
 pub mod bits;
 pub mod chunk_pool;
+pub mod lang_tmpfs;
 pub mod compression;
 pub mod experiments;
 pub mod media;
