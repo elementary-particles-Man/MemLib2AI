@@ -149,6 +149,18 @@ fn mla_read(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) ->
     let resolved = check_access(store, auth, sha, &args)?;
 
     let resolution_str = args.get("resolution").and_then(|v| v.as_str()).unwrap_or("RAW");
+    if args.get("view").and_then(|v| v.as_str()) == Some("pointerized") {
+        let ptr_md = crate::media_integration::load_pointerized_markdown(store.root(), sha)
+            .ok_or_else(|| MlaError::not_found("pointerized markdown not available"))?;
+        let report = crate::media_integration::load_pointerized_report(store.root(), sha);
+        return Ok(json!({
+            "view": "pointerized",
+            "sha": sha,
+            "byte_len": ptr_md.len(),
+            "payload_utf8": ptr_md,
+            "media_integration": report,
+        }));
+    }
     let resolution = match resolution_str {
         "R0" => Resolution::R0,
         "R1" => Resolution::R1,

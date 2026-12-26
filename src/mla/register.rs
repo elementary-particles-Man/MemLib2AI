@@ -230,6 +230,25 @@ pub fn dispatch(store: &SourceStore, auth: &AuthContext, name: &str, args: serde
         if let Some(ref m) = saved_record.memory_id {
             obj.insert("memory_id".into(), serde_json::json!(m));
         }
+        if ext == "md" {
+            if let Ok(report) = crate::media_integration::process_markdown_media(
+                store,
+                &actual_sha,
+                &bytes,
+                effective_scope,
+                saved_record.memory_id.as_deref(),
+            ) {
+                if !report.entries.is_empty() {
+                    obj.insert("media_integration".into(), serde_json::json!({
+                        "extracted_count": report.entries.len(),
+                        "input_md_bytes": report.input_md_bytes,
+                        "pointerized_md_bytes": report.pointerized_md_bytes,
+                        "pointers": report.entries.iter().map(|e| e.pointer.format_uri()).collect::<Vec<_>>(),
+                        "job_ids": report.entries.iter().filter_map(|e| e.job_id.clone()).collect::<Vec<_>>(),
+                    }));
+                }
+            }
+        }
     }
     Ok(val)
 }

@@ -13,12 +13,28 @@
 
 use crate::source::sha256_hex;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fmt;
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+
+/// Computes SHA-256 of a file using fixed-size streaming reads (no full-file RAM load).
+pub fn stream_sha256_file(path: &Path) -> Result<String, io::Error> {
+    let mut file = File::open(path)?;
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        let n = file.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    Ok(hasher.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
 
 /// High-level semantic classification controlling default preservation policy.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -28,6 +44,7 @@ pub enum MediaKind {
     StructuredData,
     GeneralImage,
     EvidenceOrDiagramImage,
+    Pdf,
     Video,
     Audio,
     OtherBinary,
@@ -54,6 +71,7 @@ pub enum MediaCodec {
     Avif,
     Av1,
     Opus,
+    PdfOptimize,
     JsonIndex,
 }
 
@@ -135,6 +153,14 @@ impl ConversionParams {
                 Self {
                     quality: Some(96),
                     preset: Some("voip-or-audio".to_string()),
+                    encoder_version: None,
+                },
+            ),
+            (MediaKind::Pdf, PreservationPolicy::LossyAllowed | PreservationPolicy::LosslessRequired) => (
+                MediaCodec::PdfOptimize,
+                Self {
+                    quality: None,
+                    preset: Some("prepress".to_string()),
                     encoder_version: None,
                 },
             ),
@@ -230,6 +256,7 @@ pub fn default_policy_for(kind: MediaKind) -> PreservationPolicy {
         MediaKind::TextOrCode
         | MediaKind::StructuredData
         | MediaKind::EvidenceOrDiagramImage
+        | MediaKind::Pdf
         | MediaKind::OtherBinary => PreservationPolicy::LosslessRequired,
         MediaKind::GeneralImage | MediaKind::Video | MediaKind::Audio => {
             PreservationPolicy::LossyAllowed
@@ -256,9 +283,10 @@ pub fn classify_media(filename: &str, header: &[u8]) -> MediaKind {
         }
         "mp4" | "mkv" | "webm" | "mov" | "avi" => MediaKind::Video,
         "opus" | "ogg" | "mp3" | "m4a" | "flac" | "wav" | "aac" => MediaKind::Audio,
+        "pdf" => MediaKind::Pdf,
         _ => {
-            if is_already_compressed_magic(header) {
-                MediaKind::OtherBinary
+            if header.len() >= 5 && &header[0..5] == b"%PDF-" {
+                MediaKind::Pdf
             } else {
                 MediaKind::OtherBinary
             }
@@ -464,7 +492,7 @@ impl ExternalCliEncoder {
     }
 
     pub fn probe_available() -> Vec<String> {
-        ["avifenc", "avifdec", "ffmpeg", "ffprobe", "opusenc", "zstd"]
+        ["avifenc", "avifdec", "ffmpeg", "ffprobe", "opusenc", "gs", "qpdf", "zstd"]
             .into_iter()
             .filter(|t| Self::has_tool(t))
             .map(String::from)
@@ -477,6 +505,7 @@ impl MediaEncoder for ExternalCliEncoder {
         match codec {
             MediaCodec::Avif => Self::has_tool("avifenc"),
             MediaCodec::Av1 | MediaCodec::Opus => Self::has_tool("ffmpeg"),
+            MediaCodec::PdfOptimize => Self::has_tool("gs") || Self::has_tool("qpdf"),
             MediaCodec::Zstd => Self::has_tool("zstd"),
             MediaCodec::Passthrough => true,
             MediaCodec::JsonIndex => false,
@@ -578,6 +607,43 @@ impl MediaEncoder for ExternalCliEncoder {
                         )));
                     }
                 }
+                MediaCodec::PdfOptimize => {
+                    if Self::has_tool("gs") {
+                        let status = Command::new("gs")
+                            .args([
+                                "-sDEVICE=pdfwrite",
+                                "-dCompatibilityLevel=1.5",
+                                "-dPDFSETTINGS=/prepress",
+                                "-dNOPAUSE",
+                                "-dQUIET",
+                                "-dBATCH",
+                            ])
+                            .arg(format!("-sOutputFile={}", tmp_path.display()))
+                            .arg(input_path)
+                            .status()?;
+                        if !status.success() {
+                            return Err(MediaError::InvalidManifest(format!(
+                                "gs pdfwrite exited with {status}"
+                            )));
+                        }
+                    } else if Self::has_tool("qpdf") {
+                        let status = Command::new("qpdf")
+                            .args(["--object-streams=generate"])
+                            .arg(input_path)
+                            .arg(&tmp_path)
+                            .status()?;
+                        if !status.success() {
+                            return Err(MediaError::InvalidManifest(format!(
+                                "qpdf exited with {status}"
+                            )));
+                        }
+                    } else {
+                        return Err(MediaError::EncoderUnavailable {
+                            codec: MediaCodec::PdfOptimize,
+                            detail: "neither gs nor qpdf is installed".to_string(),
+                        });
+                    }
+                }
                 MediaCodec::JsonIndex => {
                     return Err(MediaError::InvalidManifest(
                         "JsonIndex is not an encoder target".to_string(),
@@ -597,8 +663,7 @@ impl MediaEncoder for ExternalCliEncoder {
             let _ = fs::remove_file(&tmp_path);
             return Err(e);
         }
-        let bytes = fs::read(&tmp_path)?;
-        let out_sha = sha256_hex(&bytes);
+        let out_sha = stream_sha256_file(&tmp_path)?;
         File::open(&tmp_path).and_then(|f| f.sync_all())?;
         fs::rename(&tmp_path, output_path)?;
         Ok(out_sha)
@@ -911,6 +976,7 @@ impl MediaJobQueue {
             MediaCodec::Avif => "avif",
             MediaCodec::Av1 => "webm",
             MediaCodec::Opus => "ogg",
+            MediaCodec::PdfOptimize => "pdf",
             MediaCodec::Zstd => "zst",
             MediaCodec::Passthrough => "bin",
             MediaCodec::JsonIndex => "json",
@@ -974,6 +1040,7 @@ impl MediaJobQueue {
             MediaCodec::Avif => "avif",
             MediaCodec::Av1 => "webm",
             MediaCodec::Opus => "ogg",
+            MediaCodec::PdfOptimize => "pdf",
             MediaCodec::Zstd => "zst",
             MediaCodec::Passthrough => "bin",
             MediaCodec::JsonIndex => "json",
@@ -1021,8 +1088,7 @@ impl MediaJobQueue {
 
                 // Size regression guard: never adopt a larger derivative over the original bytes.
                 if job.target_codec != MediaCodec::Passthrough && stored_size >= input_size {
-                    let input_bytes = fs::read(input_path)?;
-                    final_sha = sha256_hex(&input_bytes);
+                    final_sha = stream_sha256_file(input_path)?;
                     final_codec = MediaCodec::Passthrough;
                     final_ext = "bin";
                     stored_size = input_size;
@@ -1036,10 +1102,8 @@ impl MediaJobQueue {
                         std::process::id(),
                         stage_seq
                     ));
-                    File::create(&pt_stage).and_then(|mut f| {
-                        f.write_all(&input_bytes)?;
-                        f.sync_all()
-                    })?;
+                    fs::copy(input_path, &pt_stage)?;
+                    File::open(&pt_stage).and_then(|f| f.sync_all())?;
                     // Commit atomically only if our lease is still active.
                     let commit = self.commit_manifest_fenced(
                         &job,

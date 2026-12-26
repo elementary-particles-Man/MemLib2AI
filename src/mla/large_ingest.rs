@@ -300,7 +300,7 @@ fn commit(store: &SourceStore, auth: &AuthContext, args: &serde_json::Value) -> 
         return Err(MlaError::invalid(format!("whole sha256 mismatch: expected {}, got {}", meta.expected_sha256, whole)));
     }
     // Commit via the streaming Chunk Pool path (no full-file RAM load).
-    let (reg, _rec) = store.register_streamed_file_in_chunk_pool_with_id(
+    let (reg, saved_rec) = store.register_streamed_file_in_chunk_pool_with_id(
         &assembled,
         Some(&meta.logical_path),
         &meta.scope_id,
@@ -308,12 +308,44 @@ fn commit(store: &SourceStore, auth: &AuthContext, args: &serde_json::Value) -> 
     ).map_err(|e| MlaError::internal(e.to_string()))?;
     meta.status = "committed".to_string();
     save_meta(&store.root(), &meta)?;
+    let media_integration = if Path::new(&meta.logical_path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("md"))
+    {
+        fs::read(&assembled).ok().and_then(|md_bytes| {
+            crate::media_integration::process_markdown_media(
+                store,
+                &reg.source_sha256,
+                &md_bytes,
+                &meta.scope_id,
+                saved_rec.memory_id.as_deref(),
+            )
+            .ok()
+            .filter(|r| !r.entries.is_empty())
+            .map(|report| serde_json::json!({
+                "extracted_count": report.entries.len(),
+                "input_md_bytes": report.input_md_bytes,
+                "pointerized_md_bytes": report.pointerized_md_bytes,
+                "pointers": report.entries.iter().map(|e| e.pointer.format_uri()).collect::<Vec<_>>(),
+                "job_ids": report.entries.iter().filter_map(|e| e.job_id.clone()).collect::<Vec<_>>(),
+            }))
+        })
+    } else {
+        None
+    };
     let _ = fs::remove_file(&assembled);
-    Ok(serde_json::json!({
+    let mut out = serde_json::json!({
         "upload_id": upload_id, "status": "committed", "already_present": reg.already_present,
         "source_sha256": reg.source_sha256, "source_generation": reg.source_generation,
         "byte_len": reg.byte_len, "memory_id": meta.memory_id, "scope_id": meta.scope_id
-    }))
+    });
+    if let Some(mi) = media_integration {
+        if let Some(obj) = out.as_object_mut() {
+            obj.insert("media_integration".into(), mi);
+        }
+    }
+    Ok(out)
 }
 
 fn abort(store: &SourceStore, auth: &AuthContext, args: &serde_json::Value) -> Result<serde_json::Value, MlaError> {
