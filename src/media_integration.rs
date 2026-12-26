@@ -85,14 +85,64 @@ pub struct PointerizedEntry {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RestorationEntry {
+    pub pointer_uri: String,
+    pub mime: String,
+    pub sha256: String,
+    pub scope_id: String,
+    pub memory_id: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PointerizedReport {
     pub md_sha256: String,
     pub scope_id: String,
     pub md_memory_id: Option<String>,
+    #[serde(default)]
+    pub logical_rep_key: String,
     pub input_md_bytes: u64,
     pub pointerized_md_bytes: u64,
     pub entries: Vec<PointerizedEntry>,
+    #[serde(default)]
+    pub restoration: Vec<RestorationEntry>,
     pub pointerized_path: Option<PathBuf>,
+}
+
+/// Deterministic, collision-free key isolating derived representations by
+/// `(scope_id, memory_id, md_sha256)`.
+pub fn logical_rep_key(scope_id: &str, memory_id: Option<&str>, md_sha256: &str) -> String {
+    let identity = format!("{}\0{}", scope_id, memory_id.unwrap_or(""));
+    format!("{}-{}", md_sha256, &sha256_hex(identity.as_bytes())[..16])
+}
+
+fn codec_extension(codec: MediaCodec) -> &'static str {
+    match codec {
+        MediaCodec::Avif => "avif",
+        MediaCodec::Av1 => "webm",
+        MediaCodec::Opus => "ogg",
+        MediaCodec::PdfOptimize => "pdf",
+        MediaCodec::Zstd => "zst",
+        MediaCodec::Passthrough => "bin",
+        MediaCodec::JsonIndex => "json",
+    }
+}
+
+fn atomic_write_bytes(path: &Path, bytes: &[u8]) -> Result<(), MlaError> {
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| MlaError::internal(format!("mkdir failed: {e}")))?;
+    }
+    let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let tmp = path.with_extension(format!("tmp.{}.{}", std::process::id(), seq));
+    if let Err(e) = fs::write(&tmp, bytes) {
+        let _ = fs::remove_file(&tmp);
+        return Err(MlaError::internal(format!("write failed: {e}")));
+    }
+    if let Err(e) = fs::rename(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(MlaError::internal(format!("rename failed: {e}")));
+    }
+    Ok(())
 }
 
 pub fn mime_to_extension(mime: &str) -> &'static str {
@@ -292,18 +342,22 @@ pub fn process_markdown_media(
 ) -> Result<PointerizedReport, MlaError> {
     let text = std::str::from_utf8(md_bytes).unwrap_or("");
     let extracted = extract_data_uris(text);
+    let rep_key = logical_rep_key(scope_id, md_memory_id, md_sha256);
     if extracted.is_empty() {
         return Ok(PointerizedReport {
             md_sha256: md_sha256.to_string(),
             scope_id: scope_id.to_string(),
             md_memory_id: md_memory_id.map(|s| s.to_string()),
+            logical_rep_key: rep_key,
             input_md_bytes: md_bytes.len() as u64,
             pointerized_md_bytes: md_bytes.len() as u64,
             entries: Vec::new(),
+            restoration: Vec::new(),
             pointerized_path: None,
         });
     }
     let mut entries: Vec<PointerizedEntry> = Vec::new();
+    let mut restoration: Vec<RestorationEntry> = Vec::new();
     let mut replacements: Vec<(usize, usize, String)> = Vec::new();
     for bin in &extracted {
         let memory_id = format!("media-{}", &bin.sha256[..16]);
@@ -328,6 +382,7 @@ pub fn process_markdown_media(
             reg_res.map_err(|e| MlaError::invalid(format!("register failed: {}", e)))?;
         let deduplicated = reg.already_present;
         let policy = default_policy_for(bin.media_kind);
+        let retain_original = policy == PreservationPolicy::LosslessRequired;
         let immediate_codec = select_immediate_codec(bin.media_kind, policy, &logical_path, &bin.bytes);
         let (target_codec, params) = ConversionParams::for_policy(bin.media_kind, policy);
         if !deduplicated && load_media_manifest(store.root(), &bin.sha256).is_err() {
@@ -338,7 +393,7 @@ pub fn process_markdown_media(
                 policy,
                 codec: immediate_codec,
                 lossless: immediate_codec.is_lossless(),
-                original_retained: true,
+                original_retained: retain_original,
                 conversion_params: params.clone(),
                 input_size_bytes: bin.bytes.len() as u64,
                 stored_size_bytes: bin.bytes.len() as u64,
@@ -357,7 +412,7 @@ pub fn process_markdown_media(
                 policy,
                 target_codec,
                 params,
-                retain_original: true,
+                retain_original,
                 state: MediaJobState::Pending,
                 attempts: 0,
                 last_error: None,
@@ -373,12 +428,20 @@ pub fn process_markdown_media(
         }
         let pointer = MediaPointer {
             scope_id: scope_id.to_string(),
-            memory_id,
+            memory_id: memory_id.clone(),
             sha256: bin.sha256.clone(),
             media_kind: media_kind_slug(bin.media_kind).to_string(),
             bytes: bin.bytes.len() as u64,
         };
-        replacements.push((bin.start, bin.end, pointer.format_uri()));
+        let uri = pointer.format_uri();
+        restoration.push(RestorationEntry {
+            pointer_uri: uri.clone(),
+            mime: bin.mime.clone(),
+            sha256: bin.sha256.clone(),
+            scope_id: scope_id.to_string(),
+            memory_id,
+        });
+        replacements.push((bin.start, bin.end, uri));
         entries.push(PointerizedEntry {
             pointer,
             mime: bin.mime.clone(),
@@ -395,23 +458,60 @@ pub fn process_markdown_media(
     for (start, end, uri) in replacements.iter().rev() {
         pointerized.replace_range(*start..*end, uri);
     }
-    let dir = store.root().join("representations").join(md_sha256);
-    fs::create_dir_all(&dir).map_err(|e| MlaError::invalid(format!("mkdir failed: {}", e)))?;
+    let dir = store.root().join("representations").join("by-memory").join(&rep_key);
     let md_path = dir.join("pointerized.md");
-    fs::write(&md_path, pointerized.as_bytes()).map_err(|e| MlaError::invalid(format!("write failed: {}", e)))?;
+    atomic_write_bytes(&md_path, pointerized.as_bytes())?;
     let report = PointerizedReport {
         md_sha256: md_sha256.to_string(),
         scope_id: scope_id.to_string(),
         md_memory_id: md_memory_id.map(|s| s.to_string()),
+        logical_rep_key: rep_key,
         input_md_bytes: md_bytes.len() as u64,
         pointerized_md_bytes: pointerized.len() as u64,
         entries,
-        pointerized_path: Some(md_path.clone()),
+        restoration,
+        pointerized_path: Some(md_path),
     };
     let json_path = dir.join("pointerized.json");
-    let json = serde_json::to_string_pretty(&report).map_err(|e| MlaError::invalid(format!("serialize failed: {}", e)))?;
-    fs::write(&json_path, json).map_err(|e| MlaError::invalid(format!("write failed: {}", e)))?;
+    let json = serde_json::to_vec_pretty(&report)
+        .map_err(|e| MlaError::invalid(format!("serialize failed: {}", e)))?;
+    atomic_write_bytes(&json_path, &json)?;
     Ok(report)
+}
+
+/// Loads pointerized Markdown scoped to `(scope_id, memory_id, md_sha256)`.
+pub fn load_pointerized_markdown_for(
+    root: &Path,
+    scope_id: &str,
+    memory_id: Option<&str>,
+    md_sha256: &str,
+) -> Option<String> {
+    let key = logical_rep_key(scope_id, memory_id, md_sha256);
+    fs::read_to_string(
+        root.join("representations")
+            .join("by-memory")
+            .join(key)
+            .join("pointerized.md"),
+    )
+    .ok()
+}
+
+/// Loads pointerized report scoped to `(scope_id, memory_id, md_sha256)`.
+pub fn load_pointerized_report_for(
+    root: &Path,
+    scope_id: &str,
+    memory_id: Option<&str>,
+    md_sha256: &str,
+) -> Option<PointerizedReport> {
+    let key = logical_rep_key(scope_id, memory_id, md_sha256);
+    let data = fs::read_to_string(
+        root.join("representations")
+            .join("by-memory")
+            .join(key)
+            .join("pointerized.json"),
+    )
+    .ok()?;
+    serde_json::from_str(&data).ok()
 }
 
 pub fn load_pointerized_markdown(root: &Path, md_sha256: &str) -> Option<String> {
@@ -423,6 +523,9 @@ pub fn load_pointerized_report(root: &Path, md_sha256: &str) -> Option<Pointeriz
     serde_json::from_str(&data).ok()
 }
 
+/// Resolves a logical media pointer and returns the optimal compressed payload when
+/// available (falling back to the stored original if compression is pending or failed).
+/// The pointer URI itself never changes before or after compression.
 pub fn resolve_media_pointer(
     store: &SourceStore,
     auth: &AuthContext,
@@ -440,11 +543,91 @@ pub fn resolve_media_pointer(
         .into_iter()
         .find(|r| r.scope_id.as_deref() == Some(ptr.scope_id.as_str()) && r.memory_id.as_deref() == Some(ptr.memory_id.as_str()))
         .ok_or_else(|| MlaError::not_found("not found"))?;
+    let manifest = load_media_manifest(store.root(), &ptr.sha256).ok();
+    if let Some(ref m) = manifest {
+        if m.stored_size_bytes <= m.input_size_bytes {
+            let ext = codec_extension(m.codec);
+            let payload_path = store
+                .root()
+                .join("representations")
+                .join(&ptr.sha256)
+                .join(format!("payload.{ext}"));
+            if let Ok(compressed_bytes) = fs::read(&payload_path) {
+                return Ok((ptr, manifest, compressed_bytes));
+            }
+        }
+    }
     let doc = store.source_for_record(&rec)?;
     let range = ByteRange::new(0, doc.byte_len())?;
     let bytes = doc.read_byte_range(range)?;
-    let manifest = load_media_manifest(store.root(), &ptr.sha256).ok();
     Ok((ptr, manifest, bytes))
+}
+
+/// Explicitly resolves the original retained bytes for a media pointer.
+pub fn resolve_media_pointer_raw(
+    store: &SourceStore,
+    auth: &AuthContext,
+    pointer_uri: &str,
+) -> Result<(MediaPointer, Option<MediaManifest>, Vec<u8>), MlaError> {
+    let ptr = MediaPointer::parse(pointer_uri).ok_or_else(|| MlaError::invalid("invalid pointer"))?;
+    if !auth.can_read() || !auth.allows_scope(&ptr.scope_id) {
+        return Err(MlaError::forbidden("forbidden"));
+    }
+    if store.is_memory_forgotten(&ptr.scope_id, &ptr.memory_id) || store.is_forgotten(&ptr.sha256)? {
+        return Err(MlaError::forbidden("forgotten"));
+    }
+    let records = store.find_records_by_sha(&ptr.sha256)?;
+    let rec = records
+        .into_iter()
+        .find(|r| r.scope_id.as_deref() == Some(ptr.scope_id.as_str()) && r.memory_id.as_deref() == Some(ptr.memory_id.as_str()))
+        .ok_or_else(|| MlaError::not_found("not found"))?;
+    let manifest = load_media_manifest(store.root(), &ptr.sha256).ok();
+    let doc = store.source_for_record(&rec)?;
+    let range = ByteRange::new(0, doc.byte_len())?;
+    let bytes = doc.read_byte_range(range)?;
+    Ok((ptr, manifest, bytes))
+}
+
+/// Reconstructs the original Markdown bytes from pointerized MD + restoration metadata
+/// + retained original binaries, verifying bit-for-bit equality against `report.md_sha256`.
+pub fn reconstruct_markdown_from_pointerized(
+    store: &SourceStore,
+    auth: &AuthContext,
+    scope_id: &str,
+    memory_id: Option<&str>,
+    md_sha256: &str,
+) -> Result<Vec<u8>, MlaError> {
+    let report = load_pointerized_report_for(store.root(), scope_id, memory_id, md_sha256)
+        .ok_or_else(|| MlaError::not_found("pointerized report not found"))?;
+    let mut md = load_pointerized_markdown_for(store.root(), scope_id, memory_id, md_sha256)
+        .ok_or_else(|| MlaError::not_found("pointerized markdown not found"))?;
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let encode_b64 = |data: &[u8]| -> String {
+        let mut out = String::with_capacity((data.len() + 2) / 3 * 4);
+        for chunk in data.chunks(3) {
+            let b0 = chunk[0] as u32;
+            let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+            let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+            let n = (b0 << 16) | (b1 << 8) | b2;
+            out.push(TABLE[((n >> 18) & 63) as usize] as char);
+            out.push(TABLE[((n >> 12) & 63) as usize] as char);
+            out.push(if chunk.len() > 1 { TABLE[((n >> 6) & 63) as usize] as char } else { '=' });
+            out.push(if chunk.len() > 2 { TABLE[(n & 63) as usize] as char } else { '=' });
+        }
+        out
+    };
+    for entry in &report.restoration {
+        let (_, _, raw) = resolve_media_pointer_raw(store, auth, &entry.pointer_uri)?;
+        let data_uri = format!("data:{};base64,{}", entry.mime, encode_b64(&raw));
+        if let Some(pos) = md.find(&entry.pointer_uri) {
+            md.replace_range(pos..pos + entry.pointer_uri.len(), &data_uri);
+        }
+    }
+    let out = md.into_bytes();
+    if sha256_hex(&out) != md_sha256 {
+        return Err(MlaError::internal("reconstructed markdown sha256 mismatch"));
+    }
+    Ok(out)
 }
 
 pub fn scan_existing_markdown_binaries(

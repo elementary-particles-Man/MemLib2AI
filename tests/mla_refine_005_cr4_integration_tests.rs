@@ -223,7 +223,7 @@ fn cr4_07_real_http_tools_list_exposes_memory_id_and_scope_id() {
 
     let list = http_mcp_call(&addr, "tok-admin", 1, "tools/list", json!({}));
     let tools = list["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 11);
+    assert_eq!(tools.len(), 16);
     for name in [
         "mla_inspect",
         "mla_search",

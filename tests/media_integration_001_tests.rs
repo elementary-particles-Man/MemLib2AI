@@ -3,7 +3,8 @@ use memlib2ai_core::media::{
     MediaJobState, MediaKind,
 };
 use memlib2ai_core::media_integration::{
-    extract_data_uris, load_pointerized_markdown, process_markdown_media, resolve_media_pointer,
+    extract_data_uris, load_pointerized_markdown_for, process_markdown_media,
+    reconstruct_markdown_from_pointerized, resolve_media_pointer, resolve_media_pointer_raw,
     scan_existing_markdown_binaries, MediaPointer,
 };
 use memlib2ai_core::mla::{dispatch_tool, AuthContext, PermissionClass};
@@ -243,7 +244,7 @@ fn full_real_media_pipeline_register_compress_resolve_and_metrics() {
         .collect();
     assert_eq!(raw_bytes, md.as_bytes());
 
-    // Pointerized view contains NO base64 payload, preserves structure & external URL & code example.
+    // FC01: Default mla_read (no view, no resolution) returns pointerized body automatically!
     let ptr_resp = dispatch_tool(
         &store,
         &auth,
@@ -251,11 +252,11 @@ fn full_real_media_pipeline_register_compress_resolve_and_metrics() {
         json!({
             "sha": md_sha,
             "scope_id": "media-test",
-            "memory_id": "chat-full-001",
-            "view": "pointerized"
+            "memory_id": "chat-full-001"
         }),
     )
     .unwrap();
+    assert_eq!(ptr_resp["view"], "pointerized");
     let ptr_md = ptr_resp["payload_utf8"].as_str().unwrap().to_string();
     assert!(ptr_md.contains("# 会話ログ"));
     assert!(ptr_md.contains("## ユーザー"));
@@ -266,6 +267,23 @@ fn full_real_media_pipeline_register_compress_resolve_and_metrics() {
     assert!(ptr_md.contains(&pointers[3]));
     assert!(ptr_md.contains(&pointers[4]));
     assert!(ptr_md.len() < md.len() / 5);
+
+    // FC01: mla_search searches pointerized MD, so Base64 payload bytes do NOT match!
+    let img_b64_slice = &b64_encode(&img)[..32];
+    let search_b64 = dispatch_tool(
+        &store,
+        &auth,
+        "mla_search",
+        json!({
+            "sha": md_sha,
+            "scope_id": "media-test",
+            "memory_id": "chat-full-001",
+            "needle_utf8": img_b64_slice
+        }),
+    )
+    .unwrap();
+    // Only the code-block example line can appear (1 match), never the separated image embeds!
+    assert_eq!(search_b64["matches"].as_array().unwrap().len(), 1);
 
     // Run real async compression jobs via ExternalCliEncoder.
     let queue = MediaJobQueue::open(store.root());
@@ -304,17 +322,45 @@ fn full_real_media_pipeline_register_compress_resolve_and_metrics() {
     let comp_elapsed = comp_start.elapsed();
     assert_eq!(completed_jobs, 4, "img(deduped=1), pdf, vid, aud should enqueue 4 unique jobs");
 
-    // Pointer identity is completely unchanged after async compression!
-    let ptr_md_after = load_pointerized_markdown(store.root(), &md_sha).unwrap();
+    // FC04: Pointer identity is completely unchanged after async compression!
+    let ptr_md_after = load_pointerized_markdown_for(
+        store.root(),
+        "media-test",
+        Some("chat-full-001"),
+        &md_sha,
+    )
+    .unwrap();
     assert_eq!(ptr_md, ptr_md_after);
 
-    // Individual pointer retrieval works and matches exact input bytes.
-    let (parsed_ptr, _m, retrieved_img) = resolve_media_pointer(&store, &auth, &pointers[0]).unwrap();
+    // FC02: Verify retain_original follows PreservationPolicy (lossy=false, lossless=true)!
+    let img_manifest = load_media_manifest(store.root(), &sha256_hex(&img)).unwrap();
+    let pdf_manifest = load_media_manifest(store.root(), &sha256_hex(&pdf)).unwrap();
+    assert!(!img_manifest.original_retained, "GeneralImage (LossyAllowed) must not force retain_original");
+    assert!(pdf_manifest.original_retained, "Pdf (LosslessRequired) must retain_original");
+
+    // FC04: resolve_media_pointer returns the ACTUAL COMPRESSED AVIF bytes (smaller than PNG)!
+    let (parsed_ptr, m_opt, retrieved_img) = resolve_media_pointer(&store, &auth, &pointers[0]).unwrap();
     assert_eq!(parsed_ptr.sha256, sha256_hex(&img));
-    assert_eq!(retrieved_img, img);
+    assert_eq!(m_opt.unwrap().codec, MediaCodec::Avif);
+    assert!(retrieved_img.len() < img.len(), "expected compressed AVIF bytes, got {} vs {}", retrieved_img.len(), img.len());
+
+    // Explicit raw retrieval still returns exact original PNG bytes when retained in store.
+    let (_, _, retrieved_img_raw) = resolve_media_pointer_raw(&store, &auth, &pointers[0]).unwrap();
+    assert_eq!(retrieved_img_raw, img);
 
     let (_, _, retrieved_pdf) = resolve_media_pointer(&store, &auth, &pointers[2]).unwrap();
     assert_eq!(retrieved_pdf, pdf);
+
+    // FC02: Reconstruct original MD bit-for-bit from pointerized MD + restoration metadata + binaries!
+    let reconstructed = reconstruct_markdown_from_pointerized(
+        &store,
+        &auth,
+        "media-test",
+        Some("chat-full-001"),
+        &md_sha,
+    )
+    .unwrap();
+    assert_eq!(sha256_hex(&reconstructed), md_sha);
 
     // Authorization check: wrong scope is rejected.
     let bad_auth = auth_all("other-scope");
@@ -403,4 +449,54 @@ fn large_ingest_chunk_commit_triggers_media_integration_and_failure_keeps_origin
     let _ = process_markdown_media(&store, &md_sha, md_bytes, "chunk-scope", Some("chunk-md-001")).unwrap();
     let doc = store.source(&md_sha).unwrap();
     assert_eq!(doc.read_byte_range(ByteRange::new(0, doc.byte_len()).unwrap()).unwrap(), md_bytes);
+}
+
+#[test]
+fn fc03_logical_representation_isolation_across_scopes_and_memories() {
+    let tmp = make_temp("fc03_isolation");
+    let store = SourceStore::open(&tmp.0);
+    let tiny = b"\x89PNG\r\n\x1a\niso-png";
+    let md = format!("# Shared\n\n![img](data:image/png;base64,{})\n", b64_encode(tiny));
+    let auth_a = auth_all("scope-a");
+    let auth_b = auth_all("scope-b");
+
+    // Register identical MD in scope-a (two distinct memories) and scope-b.
+    let r_a1 = dispatch_tool(&store, &auth_a, "mla_register", json!({
+        "path": "a/doc1.md", "content_utf8": md, "scope_id": "scope-a", "memory_id": "mem-1", "storage_mode": "chunk_pool"
+    })).unwrap();
+    let r_a2 = dispatch_tool(&store, &auth_a, "mla_register", json!({
+        "path": "a/doc2.md", "content_utf8": md, "scope_id": "scope-a", "memory_id": "mem-2", "storage_mode": "chunk_pool"
+    })).unwrap();
+    let r_b = dispatch_tool(&store, &auth_b, "mla_register", json!({
+        "path": "b/doc1.md", "content_utf8": md, "scope_id": "scope-b", "memory_id": "mem-b", "storage_mode": "chunk_pool"
+    })).unwrap();
+
+    let sha = r_a1["source_sha256"].as_str().unwrap();
+    assert_eq!(sha, r_a2["source_sha256"].as_str().unwrap());
+    assert_eq!(sha, r_b["source_sha256"].as_str().unwrap());
+
+    let ptr_a = r_a1["media_integration"]["pointers"][0].as_str().unwrap().to_string();
+    let ptr_b = r_b["media_integration"]["pointers"][0].as_str().unwrap().to_string();
+    assert!(ptr_a.contains("mla://media/scope-a/"));
+    assert!(ptr_b.contains("mla://media/scope-b/"));
+    assert_ne!(ptr_a, ptr_b);
+
+    // Cross-scope pointer resolution MUST be rejected.
+    assert!(resolve_media_pointer(&store, &auth_b, &ptr_a).is_err());
+    assert!(resolve_media_pointer(&store, &auth_a, &ptr_b).is_err());
+
+    // Forget mem-1 in scope-a; mem-2 (same scope, same SHA) and mem-b (other scope) stay readable!
+    store.forget_memory("scope-a", "mem-1", "test-admin").unwrap();
+    assert!(dispatch_tool(&store, &auth_a, "mla_read", json!({
+        "sha": sha, "scope_id": "scope-a", "memory_id": "mem-1"
+    })).is_err());
+    let read_a2 = dispatch_tool(&store, &auth_a, "mla_read", json!({
+        "sha": sha, "scope_id": "scope-a", "memory_id": "mem-2"
+    })).unwrap();
+    assert_eq!(read_a2["view"], "pointerized");
+    let read_b = dispatch_tool(&store, &auth_b, "mla_read", json!({
+        "sha": sha, "scope_id": "scope-b", "memory_id": "mem-b"
+    })).unwrap();
+    assert_eq!(read_b["view"], "pointerized");
+    assert!(read_b["payload_utf8"].as_str().unwrap().contains(&ptr_b));
 }

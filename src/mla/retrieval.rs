@@ -45,7 +45,7 @@ pub fn tool_definitions() -> Vec<serde_json::Value> {
     vec![
         json!({"name":"mla_search","description":"Search for needle in source doc","inputSchema":{"type":"object","properties":{"sha":{"type":"string"},"memory_id":{"type":"string"},"scope_id":{"type":"string"},"needle_utf8":{"type":"string"},"needle_hex":{"type":"string"},"bit_len":{"type":"integer"},"cursor":{"type":"integer"},"limit":{"type":"integer"},"budget_bytes":{"type":"integer"}},"required":["sha"],"anyOf":[{"required":["needle_utf8"]},{"required":["needle_hex"]}]}}),
         json!({"name":"mla_children","description":"List children of node","inputSchema":{"type":"object","properties":{"sha":{"type":"string"},"memory_id":{"type":"string"},"scope_id":{"type":"string"},"limit":{"type":"integer"}},"required":["sha"]}}),
-        json!({"name":"mla_read","description":"Read byte or bit range from source doc","inputSchema":{"type":"object","properties":{"sha":{"type":"string"},"memory_id":{"type":"string"},"scope_id":{"type":"string"},"start":{"type":"integer"},"end":{"type":"integer"},"bit_start":{"type":"integer"},"bit_end":{"type":"integer"},"resolution":{"type":"string","enum":["R0","R1","R2","R3","RAW"]}},"required":["sha"],"allOf":[{"if":{"properties":{"resolution":{"enum":["RAW"]}},"required":["resolution"]},"then":{"anyOf":[{"required":["start","end"]},{"required":["bit_start","bit_end"]}]}},{"if":{"not":{"required":["resolution"]}},"then":{"anyOf":[{"required":["start","end"]},{"required":["bit_start","bit_end"]}]}}]}}),
+        json!({"name":"mla_read","description":"Read byte or bit range from source doc. Returns pointerized Markdown by default when available; explicit view='raw' or resolution='RAW' returns exact original bytes.","inputSchema":{"type":"object","properties":{"sha":{"type":"string"},"memory_id":{"type":"string"},"scope_id":{"type":"string"},"start":{"type":"integer"},"end":{"type":"integer"},"bit_start":{"type":"integer"},"bit_end":{"type":"integer"},"resolution":{"type":"string","enum":["R0","R1","R2","R3","RAW"]},"view":{"type":"string","enum":["pointerized","raw"],"description":"Defaults to pointerized view for Markdown with separated media when resolution is not RAW; explicit 'raw' returns original bytes."}},"required":["sha"],"allOf":[{"if":{"properties":{"resolution":{"enum":["RAW"]}},"required":["resolution"]},"then":{"anyOf":[{"required":["start","end"]},{"required":["bit_start","bit_end"]}]}},{"if":{"not":{"required":["resolution"]}},"then":{"anyOf":[{"required":["start","end"]},{"required":["bit_start","bit_end"]}]}}]}}),
         json!({"name":"mla_read_many","description":"Read multiple byte ranges with budget","inputSchema":{"type":"object","properties":{"sha":{"type":"string"},"memory_id":{"type":"string"},"scope_id":{"type":"string"},"ranges":{"type":"array"},"total_budget_bytes":{"type":"integer"}},"required":["sha","ranges","total_budget_bytes"]}}),
         json!({"name":"mla_verify","description":"Verify source integrity and generation","inputSchema":{"type":"object","properties":{"sha":{"type":"string"},"memory_id":{"type":"string"},"scope_id":{"type":"string"},"expected_generation":{"type":["string","integer"]},"source_generation":{"type":["string","integer"]}},"required":["sha"],"anyOf":[{"required":["expected_generation"]},{"required":["source_generation"]}]}}),
     ]
@@ -84,7 +84,16 @@ fn mla_search(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) 
 
     let doc = open_resolved_doc(store, sha, resolved.as_ref())?;
     let source_generation = doc.record().and_then(|r| r.source_generation.clone());
-    let bytes = doc.read_byte_range(ByteRange::new(0, doc.byte_len())?)?;
+    let rec_scope = doc.record().and_then(|r| r.scope_id.as_deref()).unwrap_or(sha);
+    let rec_mem = doc.record().and_then(|r| r.memory_id.as_deref());
+    let search_bytes = if args.get("view").and_then(|v| v.as_str()) == Some("raw") {
+        doc.read_byte_range(ByteRange::new(0, doc.byte_len())?)?
+    } else if let Some(ptr_md) = crate::media_integration::load_pointerized_markdown_for(store.root(), rec_scope, rec_mem, sha) {
+        ptr_md.into_bytes()
+    } else {
+        doc.read_byte_range(ByteRange::new(0, doc.byte_len())?)?
+    };
+    let bytes = search_bytes;
     let mut matches = Vec::new();
     let mut start = cursor.min(bytes.len());
     let mut used_bytes = 0usize;
@@ -148,18 +157,68 @@ fn mla_read(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) ->
     let sha = super::extract_sha_arg(&args)?;
     let resolved = check_access(store, auth, sha, &args)?;
 
-    let resolution_str = args.get("resolution").and_then(|v| v.as_str()).unwrap_or("RAW");
-    if args.get("view").and_then(|v| v.as_str()) == Some("pointerized") {
-        let ptr_md = crate::media_integration::load_pointerized_markdown(store.root(), sha)
-            .ok_or_else(|| MlaError::not_found("pointerized markdown not available"))?;
-        let report = crate::media_integration::load_pointerized_report(store.root(), sha);
+    let resolution_arg = args.get("resolution").and_then(|v| v.as_str());
+    let resolution_str = resolution_arg.unwrap_or("RAW");
+    let view_arg = args.get("view").and_then(|v| v.as_str());
+    let rec_scope = resolved
+        .as_ref()
+        .and_then(|r| r.scope_id.as_deref())
+        .or_else(|| args.get("scope_id").and_then(|v| v.as_str()))
+        .unwrap_or(sha);
+    let rec_mem = resolved
+        .as_ref()
+        .and_then(|r| r.memory_id.as_deref())
+        .or_else(|| args.get("memory_id").and_then(|v| v.as_str()));
+
+    if view_arg == Some("pointerized") {
+        let ptr_md = crate::media_integration::load_pointerized_markdown_for(
+            store.root(),
+            rec_scope,
+            rec_mem,
+            sha,
+        )
+        .ok_or_else(|| MlaError::not_found("pointerized markdown not available"))?;
+        let report = crate::media_integration::load_pointerized_report_for(
+            store.root(),
+            rec_scope,
+            rec_mem,
+            sha,
+        );
         return Ok(json!({
             "view": "pointerized",
             "sha": sha,
+            "scope_id": rec_scope,
+            "memory_id": rec_mem,
             "byte_len": ptr_md.len(),
             "payload_utf8": ptr_md,
             "media_integration": report,
         }));
+    }
+
+    // Default Markdown read returns pointerized body when no explicit raw view/resolution is requested.
+    if view_arg.is_none() && resolution_arg.is_none() {
+        if let Some(ptr_md) = crate::media_integration::load_pointerized_markdown_for(
+            store.root(),
+            rec_scope,
+            rec_mem,
+            sha,
+        ) {
+            let report = crate::media_integration::load_pointerized_report_for(
+                store.root(),
+                rec_scope,
+                rec_mem,
+                sha,
+            );
+            return Ok(json!({
+                "view": "pointerized",
+                "sha": sha,
+                "scope_id": rec_scope,
+                "memory_id": rec_mem,
+                "byte_len": ptr_md.len(),
+                "payload_utf8": ptr_md,
+                "media_integration": report,
+            }));
+        }
     }
     let resolution = match resolution_str {
         "R0" => Resolution::R0,

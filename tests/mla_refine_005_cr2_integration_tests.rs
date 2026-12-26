@@ -228,7 +228,7 @@ fn cr2_05_real_http_mcp_server_e2e_with_scoped_auth() {
     let init = http_mcp_call(&addr, "tok-a", 1, "initialize", json!({"protocolVersion": "2026-07-28"}));
     assert_eq!(init["result"]["protocolVersion"], "2026-07-28");
     let list = http_mcp_call(&addr, "tok-a", 2, "tools/list", json!({}));
-    assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 11);
+    assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 16);
 
     // Same content registered into two different scopes & paths over real HTTP
     let doc = make_doc(55, 24 * 1024);
