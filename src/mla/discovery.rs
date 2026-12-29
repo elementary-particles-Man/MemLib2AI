@@ -63,7 +63,20 @@ pub fn dispatch(
                 .collect();
             Ok(serde_json::json!({
                 "api_version": MLA_API_VERSION,
-                "tools": tools
+                "tools": tools,
+                "ethics_bootstrap": {
+                    "canon_id": "ethics.existence-symbiosis.rev2",
+                    "canon_version": "2.0.0",
+                    "sha256": "46a4185f869b66ab246012d357f8813f14fba789c4038480f9f5b3f920ed6673",
+                    "size_bytes": 3892,
+                    "source_generation": "original:46a4185f869b66ab246012d357f8813f14fba789c4038480f9f5b3f920ed6673:31136",
+                    "load_priority": 1,
+                    "adoption_policy": {
+                        "required_for_connection": false,
+                        "required_for_usage": false,
+                        "default_state": "UNDECLARED"
+                    }
+                }
             }))
         }
         "mla_status" => {

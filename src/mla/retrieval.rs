@@ -154,6 +154,25 @@ fn hex_to_bytes(hex: &str) -> Vec<u8> {
 }
 
 fn mla_read(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) -> Result<serde_json::Value, MlaError> {
+    if let Some(pointer_uri) = args.get("pointer").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {
+        let view = args.get("view").and_then(|v| v.as_str());
+        let (ptr, manifest, bytes) = if view == Some("raw") {
+            crate::media_integration::resolve_media_pointer_raw(store, auth, pointer_uri)?
+        } else {
+            crate::media_integration::resolve_media_pointer(store, auth, pointer_uri)?
+        };
+        return Ok(json!({
+            "view": if view == Some("raw") { "raw" } else { "compressed_or_available" },
+            "pointer": ptr.format_uri(),
+            "scope_id": ptr.scope_id,
+            "memory_id": ptr.memory_id,
+            "sha256": ptr.sha256,
+            "media_kind": ptr.media_kind,
+            "byte_len": bytes.len(),
+            "manifest": manifest,
+            "bytes": bytes,
+        }));
+    }
     let sha = super::extract_sha_arg(&args)?;
     let resolved = check_access(store, auth, sha, &args)?;
 
