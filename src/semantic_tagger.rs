@@ -800,6 +800,263 @@ impl SemanticTagIndex {
             raw_observations: payload.raw_observations,
         })
     }
+
+    /// Collects unresolved and statistical concepts for dictionary growth (P3).
+    /// Never allocates official TagPair IDs.
+    pub fn unresolved_backlog(&self) -> BTreeMap<String, Vec<TagProvenance>> {
+        let mut backlog: BTreeMap<String, Vec<TagProvenance>> = BTreeMap::new();
+        for (&doc_id, obs) in &self.raw_observations {
+            if self.tombstoned.contains(&doc_id) {
+                continue;
+            }
+            for c in obs {
+                if c.span_kind == SpanKind::Role {
+                    continue;
+                }
+                if matches!(
+                    c.origin,
+                    CandidateOrigin::UnresolvedCandidate | CandidateOrigin::StatisticalCandidate
+                ) {
+                    let norm = normalize_label(&c.surface_label);
+                    if !norm.is_empty() {
+                        backlog.entry(norm).or_default().push(c.provenance.clone());
+                    }
+                }
+            }
+        }
+        for provs in backlog.values_mut() {
+            provs.sort_by(|a, b| a.sort_key().cmp(&b.sort_key()));
+        }
+        backlog
+    }
+
+    pub fn tag_count(&self) -> usize {
+        self.postings.len()
+    }
+
+    pub fn doc_count(&self) -> usize {
+        self.anchors.len()
+    }
+}
+
+// ---------------------------------------------------------------------------
+// P0: Asynchronous, crash-safe semantic index job queue
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IndexJobState {
+    Unindexed,
+    Indexing,
+    Indexed,
+    RetryPending,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IndexJob {
+    pub job_id: String,
+    pub scope_id: String,
+    pub memory_id: Option<String>,
+    pub source_sha256: String,
+    pub source_generation: Option<String>,
+    pub dictionary_version: String,
+    pub state: IndexJobState,
+    #[serde(default)]
+    pub attempts: u32,
+    #[serde(default)]
+    pub last_error: Option<String>,
+}
+
+/// Persistent, idempotent index job queue (`representations/semantic-index/index-jobs.jsonl`).
+/// Indexing failures NEVER cause original registration to fail.
+#[derive(Clone, Debug)]
+pub struct IndexJobQueue {
+    root: PathBuf,
+}
+
+impl IndexJobQueue {
+    pub fn open(root: impl Into<PathBuf>) -> Self {
+        Self { root: root.into() }
+    }
+
+    fn path(&self) -> PathBuf {
+        self.root
+            .join("representations")
+            .join("semantic-index")
+            .join("index-jobs.jsonl")
+    }
+
+    pub fn list(&self) -> Result<Vec<IndexJob>, String> {
+        let p = self.path();
+        if !p.exists() {
+            return Ok(Vec::new());
+        }
+        let text = fs::read_to_string(&p).map_err(|e| e.to_string())?;
+        let mut jobs = Vec::new();
+        for line in text.lines() {
+            if !line.trim().is_empty() {
+                jobs.push(serde_json::from_str(line).map_err(|e| e.to_string())?);
+            }
+        }
+        Ok(jobs)
+    }
+
+    fn save(&self, jobs: &[IndexJob]) -> Result<(), String> {
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+        let p = self.path();
+        if let Some(parent) = p.parent() {
+            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        let mut buf = Vec::new();
+        for j in jobs {
+            serde_json::to_writer(&mut buf, j).map_err(|e| e.to_string())?;
+            buf.push(b'\n');
+        }
+        let tmp = p.with_extension(format!(
+            "jsonl.tmp.{}.{}",
+            std::process::id(),
+            SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::write(&tmp, &buf).map_err(|e| {
+            let _ = fs::remove_file(&tmp);
+            e.to_string()
+        })?;
+        fs::rename(&tmp, &p).map_err(|e| {
+            let _ = fs::remove_file(&tmp);
+            e.to_string()
+        })
+    }
+
+    /// Enqueues an indexing job idempotently (deduplicated by `job_id`).
+    pub fn enqueue(&self, mut job: IndexJob) -> Result<IndexJob, String> {
+        let mut jobs = self.list()?;
+        if let Some(existing) = jobs.iter().find(|j| j.job_id == job.job_id) {
+            return Ok(existing.clone());
+        }
+        job.state = IndexJobState::Unindexed;
+        jobs.push(job.clone());
+        self.save(&jobs)?;
+        Ok(job)
+    }
+
+    /// Builds a deterministic deduplicating job_id.
+    pub fn make_job_id(scope_id: &str, source_sha256: &str, memory_id: Option<&str>, dict_ver: &str) -> String {
+        let raw = format!("{}\0{}\0{}\0{}", scope_id, source_sha256, memory_id.unwrap_or(""), dict_ver);
+        format!("idx-{}", &sha256_hex(raw.as_bytes())[..16])
+    }
+
+    /// Recovers interrupted `Indexing` jobs back to `RetryPending`.
+    pub fn recover_interrupted(&self) -> Result<usize, String> {
+        let mut jobs = self.list()?;
+        let mut n = 0usize;
+        for j in &mut jobs {
+            if j.state == IndexJobState::Indexing {
+                j.state = IndexJobState::RetryPending;
+                n += 1;
+            }
+        }
+        if n > 0 {
+            self.save(&jobs)?;
+        }
+        Ok(n)
+    }
+
+    pub fn claim_next(&self) -> Result<Option<IndexJob>, String> {
+        let mut jobs = self.list()?;
+        let Some(job) = jobs
+            .iter_mut()
+            .find(|j| matches!(j.state, IndexJobState::Unindexed | IndexJobState::RetryPending))
+        else {
+            return Ok(None);
+        };
+        job.state = IndexJobState::Indexing;
+        job.attempts = job.attempts.saturating_add(1);
+        let claimed = job.clone();
+        self.save(&jobs)?;
+        Ok(Some(claimed))
+    }
+
+    pub fn mark_indexed(&self, job_id: &str) -> Result<(), String> {
+        let mut jobs = self.list()?;
+        if let Some(j) = jobs.iter_mut().find(|j| j.job_id == job_id) {
+            j.state = IndexJobState::Indexed;
+            j.last_error = None;
+            self.save(&jobs)?;
+        }
+        Ok(())
+    }
+
+    pub fn mark_retry(&self, job_id: &str, err: impl Into<String>) -> Result<(), String> {
+        let mut jobs = self.list()?;
+        if let Some(j) = jobs.iter_mut().find(|j| j.job_id == job_id) {
+            j.state = IndexJobState::RetryPending;
+            j.last_error = Some(err.into());
+            self.save(&jobs)?;
+        }
+        Ok(())
+    }
+}
+
+// ---------------------------------------------------------------------------
+// P1: Process-local Hot / Warm / Cold index cache with explicit eviction
+// ---------------------------------------------------------------------------
+
+use std::sync::{Mutex, OnceLock};
+
+struct HotEntry {
+    index: SemanticTagIndex,
+    disk_len: u64,
+}
+
+fn hot_cache() -> &'static Mutex<BTreeMap<(PathBuf, String), HotEntry>> {
+    static CACHE: OnceLock<Mutex<BTreeMap<(PathBuf, String), HotEntry>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(BTreeMap::new()))
+}
+
+/// Returns `(SemanticTagIndex, cache_tier)` where `cache_tier` is `"hot"` or `"warm"`.
+/// Automatically reloads from Warm if the snapshot file size changed.
+pub fn load_hot_or_warm(store_root: &Path, scope_id: &str) -> Result<(SemanticTagIndex, &'static str), String> {
+    let snap_path = store_root
+        .join("representations")
+        .join("semantic-index")
+        .join(scope_id)
+        .join("snapshot.json");
+    let disk_len = fs::metadata(&snap_path).map(|m| m.len()).map_err(|e| e.to_string())?;
+    let key = (store_root.to_path_buf(), scope_id.to_string());
+
+    {
+        let guard = hot_cache().lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(entry) = guard.get(&key) {
+            if entry.disk_len == disk_len {
+                return Ok((entry.index.clone(), "hot"));
+            }
+        }
+    }
+
+    let loaded = SemanticTagIndex::load_warm_snapshot(store_root, scope_id)?;
+    let mut guard = hot_cache().lock().unwrap_or_else(|e| e.into_inner());
+    guard.insert(
+        key,
+        HotEntry {
+            index: loaded.clone(),
+            disk_len,
+        },
+    );
+    Ok((loaded, "warm"))
+}
+
+pub fn evict_hot_scope(store_root: &Path, scope_id: &str) -> bool {
+    let mut guard = hot_cache().lock().unwrap_or_else(|e| e.into_inner());
+    guard
+        .remove(&(store_root.to_path_buf(), scope_id.to_string()))
+        .is_some()
+}
+
+pub fn evict_hot_all() -> usize {
+    let mut guard = hot_cache().lock().unwrap_or_else(|e| e.into_inner());
+    let n = guard.len();
+    guard.clear();
+    n
 }
 
 #[cfg(test)]

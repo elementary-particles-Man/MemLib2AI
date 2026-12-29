@@ -313,6 +313,25 @@ fn commit(store: &SourceStore, auth: &AuthContext, args: &serde_json::Value) -> 
         .and_then(|e| e.to_str())
         .is_some_and(|e| e.eq_ignore_ascii_case("md"))
     {
+        // P0: Enqueue semantic indexing asynchronously; failures never fail commit.
+        let idx_q = crate::semantic_tagger::IndexJobQueue::open(store.root());
+        let jid = crate::semantic_tagger::IndexJobQueue::make_job_id(
+            &meta.scope_id,
+            &reg.source_sha256,
+            saved_rec.memory_id.as_deref(),
+            "default",
+        );
+        let _ = idx_q.enqueue(crate::semantic_tagger::IndexJob {
+            job_id: jid,
+            scope_id: meta.scope_id.clone(),
+            memory_id: saved_rec.memory_id.clone(),
+            source_sha256: reg.source_sha256.clone(),
+            source_generation: Some(reg.source_generation.clone()),
+            dictionary_version: "default".to_string(),
+            state: crate::semantic_tagger::IndexJobState::Unindexed,
+            attempts: 0,
+            last_error: None,
+        });
         fs::read(&assembled).ok().and_then(|md_bytes| {
             crate::media_integration::process_markdown_media(
                 store,

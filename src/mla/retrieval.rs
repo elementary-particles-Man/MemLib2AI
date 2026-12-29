@@ -43,7 +43,7 @@ fn decode_hex(hex: &str) -> Result<Vec<u8>, MlaError> {
 
 pub fn tool_definitions() -> Vec<serde_json::Value> {
     vec![
-        json!({"name":"mla_search","description":"Search for needle in source doc","inputSchema":{"type":"object","properties":{"sha":{"type":"string"},"memory_id":{"type":"string"},"scope_id":{"type":"string"},"needle_utf8":{"type":"string"},"needle_hex":{"type":"string"},"bit_len":{"type":"integer"},"cursor":{"type":"integer"},"limit":{"type":"integer"},"budget_bytes":{"type":"integer"}},"required":["sha"],"anyOf":[{"required":["needle_utf8"]},{"required":["needle_hex"]}]}}),
+        json!({"name":"mla_search","description":"Search for needle in source doc, or query semantic tag sets with mode='semantic_tags'","inputSchema":{"type":"object","properties":{"sha":{"type":"string"},"memory_id":{"type":"string"},"scope_id":{"type":"string"},"mode":{"type":"string","enum":["fulltext","semantic_tags"]},"needle_utf8":{"type":"string"},"needle_hex":{"type":"string"},"include_all":{"type":"array"},"include_any":{"type":"array"},"exclude":{"type":"array"},"bit_len":{"type":"integer"},"cursor":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1},"budget_bytes":{"type":"integer"}}}}),
         json!({"name":"mla_children","description":"List children of node","inputSchema":{"type":"object","properties":{"sha":{"type":"string"},"memory_id":{"type":"string"},"scope_id":{"type":"string"},"limit":{"type":"integer"}},"required":["sha"]}}),
         json!({"name":"mla_read","description":"Read byte or bit range from source doc. Returns pointerized Markdown by default when available; explicit view='raw' or resolution='RAW' returns exact original bytes.","inputSchema":{"type":"object","properties":{"sha":{"type":"string"},"memory_id":{"type":"string"},"scope_id":{"type":"string"},"start":{"type":"integer"},"end":{"type":"integer"},"bit_start":{"type":"integer"},"bit_end":{"type":"integer"},"resolution":{"type":"string","enum":["R0","R1","R2","R3","RAW"]},"view":{"type":"string","enum":["pointerized","raw"],"description":"Defaults to pointerized view for Markdown with separated media when resolution is not RAW; explicit 'raw' returns original bytes."}},"required":["sha"],"allOf":[{"if":{"properties":{"resolution":{"enum":["RAW"]}},"required":["resolution"]},"then":{"anyOf":[{"required":["start","end"]},{"required":["bit_start","bit_end"]}]}},{"if":{"not":{"required":["resolution"]}},"then":{"anyOf":[{"required":["start","end"]},{"required":["bit_start","bit_end"]}]}}]}}),
         json!({"name":"mla_read_many","description":"Read multiple byte ranges with budget","inputSchema":{"type":"object","properties":{"sha":{"type":"string"},"memory_id":{"type":"string"},"scope_id":{"type":"string"},"ranges":{"type":"array"},"total_budget_bytes":{"type":"integer"}},"required":["sha","ranges","total_budget_bytes"]}}),
@@ -72,28 +72,67 @@ fn mla_search(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) 
         if !auth.can_read() || !auth.allows_scope(scope_id) {
             return Err(MlaError::forbidden("scope not permitted"));
         }
-        let idx = crate::semantic_tagger::SemanticTagIndex::load_warm_snapshot(store.root(), scope_id)
-            .map_err(|e| MlaError::not_found(format!("semantic index unavailable: {e}")))?;
-        let parse_pairs = |key: &str| -> Vec<crate::semantic_tagger::TagPair> {
-            args.get(key)
-                .and_then(|v| v.as_array())
-                .map(|arr| {
-                    arr.iter()
-                        .filter_map(|item| {
-                            let g = item.get("group_id").and_then(|v| v.as_u64())? as u32;
-                            let t = item.get("tag_id").and_then(|v| v.as_u64())? as u32;
-                            Some(crate::semantic_tagger::TagPair { group_id: g, tag_id: t })
-                        })
-                        .collect()
-                })
-                .unwrap_or_default()
+        let parse_pairs = |key: &str| -> Result<Vec<crate::semantic_tagger::TagPair>, MlaError> {
+            let Some(val) = args.get(key) else {
+                return Ok(Vec::new());
+            };
+            let arr = val
+                .as_array()
+                .ok_or_else(|| MlaError::invalid(format!("{key} must be an array of TagPair")))?;
+            let mut out = Vec::with_capacity(arr.len());
+            for item in arr {
+                let g_raw = item
+                    .get("group_id")
+                    .and_then(|v| v.as_u64())
+                    .ok_or_else(|| MlaError::invalid(format!("{key}: group_id must be unsigned integer")))?;
+                let t_raw = item
+                    .get("tag_id")
+                    .and_then(|v| v.as_u64())
+                    .ok_or_else(|| MlaError::invalid(format!("{key}: tag_id must be unsigned integer")))?;
+                let group_id = u32::try_from(g_raw)
+                    .map_err(|_| MlaError::invalid(format!("{key}: group_id exceeds u32::MAX")))?;
+                let tag_id = u32::try_from(t_raw)
+                    .map_err(|_| MlaError::invalid(format!("{key}: tag_id exceeds u32::MAX")))?;
+                out.push(crate::semantic_tagger::TagPair { group_id, tag_id });
+            }
+            Ok(out)
         };
+        let include_all = parse_pairs("include_all")?;
+        let include_any = parse_pairs("include_any")?;
+        let exclude = parse_pairs("exclude")?;
+        if include_all.is_empty() && include_any.is_empty() {
+            return Err(MlaError::invalid(
+                "semantic_tags search requires non-empty include_all or include_any",
+            ));
+        }
+        let limit = match args.get("limit") {
+            Some(v) => {
+                let l = v
+                    .as_u64()
+                    .ok_or_else(|| MlaError::invalid("limit must be positive integer"))?;
+                if l == 0 {
+                    return Err(MlaError::invalid("limit must be >= 1"));
+                }
+                l as usize
+            }
+            None => 64usize,
+        };
+        let cursor = match args.get("cursor") {
+            Some(v) => v
+                .as_u64()
+                .ok_or_else(|| MlaError::invalid("cursor must be non-negative integer"))?
+                as usize,
+            None => 0usize,
+        };
+        let (idx, cache_tier) =
+            crate::semantic_tagger::load_hot_or_warm(store.root(), scope_id)
+                .map_err(|e| MlaError::not_found(format!("semantic index unavailable: {e}")))?;
         let query = crate::semantic_tagger::TagSetQuery {
-            include_all: parse_pairs("include_all"),
-            include_any: parse_pairs("include_any"),
-            exclude: parse_pairs("exclude"),
+            include_all,
+            include_any,
+            exclude,
         };
-        let anchors: Vec<serde_json::Value> = idx
+        let all_anchors: Vec<serde_json::Value> = idx
             .query_compound(&query)
             .into_iter()
             .filter(|a| {
@@ -105,12 +144,20 @@ fn mla_search(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) 
             })
             .map(|a| json!(a))
             .collect();
+        let total_matched = all_anchors.len();
+        let start = cursor.min(total_matched);
+        let end = start.saturating_add(limit).min(total_matched);
+        let next_cursor = if end < total_matched { Some(end) } else { None };
+        let anchors = all_anchors[start..end].to_vec();
         return Ok(json!({
             "mode": "semantic_tags",
             "scope_id": scope_id,
+            "cache_tier": cache_tier,
             "generation": idx.generation(),
             "dictionary_version": idx.dictionary_version(),
+            "total_matched": total_matched,
             "count": anchors.len(),
+            "next_cursor": next_cursor,
             "anchors": anchors,
         }));
     }

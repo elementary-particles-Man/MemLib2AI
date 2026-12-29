@@ -550,9 +550,15 @@ pub fn process_markdown_media(
         pointerized_path: Some(md_path),
     };
     let json_path = dir.join("pointerized.json");
-    let json = serde_json::to_vec_pretty(&report)
+    let json = serde_json::to_vec(&report)
         .map_err(|e| MlaError::invalid(format!("serialize failed: {}", e)))?;
     atomic_write_bytes(&json_path, &json)?;
+    // P4: Also store compact zstd-compressed metadata when it shrinks bytes.
+    if let Ok(compressed) = zstd::encode_all(json.as_slice(), 3) {
+        if compressed.len() < json.len() {
+            let _ = atomic_write_bytes(&dir.join("pointerized.meta.zst"), &compressed);
+        }
+    }
     Ok(report)
 }
 

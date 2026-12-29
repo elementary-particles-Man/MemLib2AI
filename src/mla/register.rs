@@ -231,6 +231,25 @@ pub fn dispatch(store: &SourceStore, auth: &AuthContext, name: &str, args: serde
             obj.insert("memory_id".into(), serde_json::json!(m));
         }
         if ext == "md" {
+            // P0: Enqueue semantic indexing asynchronously; failures never fail registration.
+            let idx_q = crate::semantic_tagger::IndexJobQueue::open(store.root());
+            let jid = crate::semantic_tagger::IndexJobQueue::make_job_id(
+                effective_scope,
+                &actual_sha,
+                saved_record.memory_id.as_deref(),
+                "default",
+            );
+            let _ = idx_q.enqueue(crate::semantic_tagger::IndexJob {
+                job_id: jid,
+                scope_id: effective_scope.to_string(),
+                memory_id: saved_record.memory_id.clone(),
+                source_sha256: actual_sha.clone(),
+                source_generation: saved_record.source_generation.clone(),
+                dictionary_version: "default".to_string(),
+                state: crate::semantic_tagger::IndexJobState::Unindexed,
+                attempts: 0,
+                last_error: None,
+            });
             if let Ok(report) = crate::media_integration::process_markdown_media(
                 store,
                 &actual_sha,
