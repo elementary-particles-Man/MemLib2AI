@@ -588,6 +588,74 @@ pub fn resolve_media_pointer_raw(
     Ok((ptr, manifest, bytes))
 }
 
+/// Audits lossless reconstruction and physical storage breakdown for one logical Markdown document.
+/// Never claims exact-original recovery when `original_retained` is false (lossy policy).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StorageAuditReport {
+    pub md_sha256: String,
+    pub scope_id: String,
+    pub memory_id: Option<String>,
+    pub exact_original_reconstructible: bool,
+    pub sha256_verified: bool,
+    pub pointerized_md_bytes: u64,
+    pub restoration_meta_bytes: u64,
+    pub separated_binary_bytes: u64,
+    pub reconstructed_md_bytes: Option<u64>,
+    pub lossy_skipped_count: usize,
+}
+
+pub fn audit_lossless_bundle(
+    store: &SourceStore,
+    auth: &AuthContext,
+    scope_id: &str,
+    memory_id: Option<&str>,
+    md_sha256: &str,
+) -> Result<StorageAuditReport, MlaError> {
+    let report = load_pointerized_report_for(store.root(), scope_id, memory_id, md_sha256)
+        .ok_or_else(|| MlaError::not_found("pointerized report not found"))?;
+    let key = logical_rep_key(scope_id, memory_id, md_sha256);
+    let rep_dir = store.root().join("representations").join("by-memory").join(key);
+    let meta_bytes = fs::metadata(rep_dir.join("pointerized.json"))
+        .map(|m| m.len())
+        .unwrap_or(0);
+
+    let mut lossy_skipped = 0usize;
+    let mut separated_bytes = 0u64;
+    let mut seen_shas = std::collections::BTreeSet::new();
+    for entry in &report.entries {
+        if seen_shas.insert(entry.pointer.sha256.clone()) {
+            separated_bytes += entry.input_size_bytes;
+        }
+        if let Ok(m) = load_media_manifest(store.root(), &entry.pointer.sha256) {
+            if !m.original_retained && !m.lossless {
+                lossy_skipped += 1;
+            }
+        }
+    }
+
+    let (reconstructible, verified, reconstructed_len) = if lossy_skipped == 0 {
+        match reconstruct_markdown_from_pointerized(store, auth, scope_id, memory_id, md_sha256) {
+            Ok(bytes) => (true, sha256_hex(&bytes) == md_sha256, Some(bytes.len() as u64)),
+            Err(_) => (false, false, None),
+        }
+    } else {
+        (false, false, None)
+    };
+
+    Ok(StorageAuditReport {
+        md_sha256: md_sha256.to_string(),
+        scope_id: scope_id.to_string(),
+        memory_id: memory_id.map(|s| s.to_string()),
+        exact_original_reconstructible: reconstructible,
+        sha256_verified: verified,
+        pointerized_md_bytes: report.pointerized_md_bytes,
+        restoration_meta_bytes: meta_bytes,
+        separated_binary_bytes: separated_bytes,
+        reconstructed_md_bytes: reconstructed_len,
+        lossy_skipped_count: lossy_skipped,
+    })
+}
+
 /// Reconstructs the original Markdown bytes from pointerized MD + restoration metadata
 /// + retained original binaries, verifying bit-for-bit equality against `report.md_sha256`.
 pub fn reconstruct_markdown_from_pointerized(

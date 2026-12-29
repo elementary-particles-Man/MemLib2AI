@@ -15,6 +15,7 @@ pub mod parser;
 pub mod mla;
 pub mod resolution;
 pub mod search;
+pub mod semantic_tagger;
 pub mod source;
 pub mod thp_dict_pack;
 
