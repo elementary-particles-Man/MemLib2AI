@@ -93,6 +93,69 @@ pub struct RestorationEntry {
     pub memory_id: String,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SpanSegment {
+    pub pointerized_start: usize,
+    pub pointerized_end: usize,
+    pub original_start: usize,
+    pub original_end: usize,
+}
+
+/// Maps a byte span in pointerized Markdown back to its exact byte span in the original
+/// Markdown. Returns `None` if the span crosses a replaced binary pointer or cannot be
+/// mapped unambiguously (never fabricates a fake original position).
+pub fn map_pointerized_span_to_original(
+    segments: &[SpanSegment],
+    ptr_start: usize,
+    ptr_end: usize,
+) -> Option<(usize, usize)> {
+    if ptr_start > ptr_end {
+        return None;
+    }
+    for seg in segments {
+        if ptr_start >= seg.pointerized_start && ptr_end <= seg.pointerized_end {
+            let off_start = ptr_start - seg.pointerized_start;
+            let off_end = ptr_end - seg.pointerized_start;
+            return Some((seg.original_start + off_start, seg.original_start + off_end));
+        }
+    }
+    None
+}
+
+/// Computes exact text-only byte-range correspondences between original and pointerized MD.
+pub fn build_span_segments(
+    original_len: usize,
+    replacements: &[(usize, usize, usize)], // (orig_start, orig_end, replacement_len), sorted asc
+) -> Vec<SpanSegment> {
+    let mut segs = Vec::new();
+    let mut orig_cursor = 0usize;
+    let mut ptr_cursor = 0usize;
+    for &(orig_start, orig_end, rep_len) in replacements {
+        if orig_start > orig_cursor {
+            let chunk_len = orig_start - orig_cursor;
+            segs.push(SpanSegment {
+                pointerized_start: ptr_cursor,
+                pointerized_end: ptr_cursor + chunk_len,
+                original_start: orig_cursor,
+                original_end: orig_start,
+            });
+            ptr_cursor += chunk_len;
+        }
+        ptr_cursor += rep_len;
+        orig_cursor = orig_end;
+    }
+    if orig_cursor < original_len {
+        let chunk_len = original_len - orig_cursor;
+        segs.push(SpanSegment {
+            pointerized_start: ptr_cursor,
+            pointerized_end: ptr_cursor + chunk_len,
+            original_start: orig_cursor,
+            original_end: original_len,
+        });
+    }
+    segs
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PointerizedReport {
     pub md_sha256: String,
@@ -105,6 +168,8 @@ pub struct PointerizedReport {
     pub entries: Vec<PointerizedEntry>,
     #[serde(default)]
     pub restoration: Vec<RestorationEntry>,
+    #[serde(default)]
+    pub span_segments: Vec<SpanSegment>,
     pub pointerized_path: Option<PathBuf>,
 }
 
@@ -353,6 +418,12 @@ pub fn process_markdown_media(
             pointerized_md_bytes: md_bytes.len() as u64,
             entries: Vec::new(),
             restoration: Vec::new(),
+            span_segments: vec![SpanSegment {
+                pointerized_start: 0,
+                pointerized_end: md_bytes.len(),
+                original_start: 0,
+                original_end: md_bytes.len(),
+            }],
             pointerized_path: None,
         });
     }
@@ -454,6 +525,11 @@ pub fn process_markdown_media(
             input_size_bytes: bin.bytes.len() as u64,
         });
     }
+    let rep_lens: Vec<(usize, usize, usize)> = replacements
+        .iter()
+        .map(|(s, e, u)| (*s, *e, u.len()))
+        .collect();
+    let span_segments = build_span_segments(md_bytes.len(), &rep_lens);
     let mut pointerized = text.to_string();
     for (start, end, uri) in replacements.iter().rev() {
         pointerized.replace_range(*start..*end, uri);
@@ -470,6 +546,7 @@ pub fn process_markdown_media(
         pointerized_md_bytes: pointerized.len() as u64,
         entries,
         restoration,
+        span_segments,
         pointerized_path: Some(md_path),
     };
     let json_path = dir.join("pointerized.json");

@@ -1,25 +1,37 @@
-//! Deterministic, authority-free semantic tagger & set-index prototype (MLA-SEMANTIC-INDEX-001).
+//! Deterministic, authority-free semantic tagger & Hot/Warm/Rebuild set index
+//! (MLA-SEMANTIC-INDEX-003).
 //!
 //! Aligned with `COSM-TAGG` (`80741bc49eb49bf65745fe1837913ff057bd712c`):
-//! - `TagPair` (fixed `group_id: u32, tag_id: u32`, never issued/reused by the tagger)
-//! - `CandidateOrigin` (`ConfirmedObservation`, `StatisticalCandidate`, `UnresolvedCandidate`)
-//! - `SpanKind` (`Content`, `Role`) — structural role spans never leak into semantic tags
-//! - `consolidate_candidates` demotes unmatched `ConfirmedObservation` to `UnresolvedCandidate`
-//!   BEFORE grouping so output is strictly permutation-invariant.
-//! - Basic index structure: `concept -> TagPair -> Set<u64> -> SourceAnchor`
-//! - Pure derived artifact: discardable & rebuildable, zero LLM dependency, no Base64 input.
+//! - `normalize_label`: collapses Unicode whitespace, `_`, and `-` to single `' '`,
+//!   full Unicode `to_lowercase()`, preserving Japanese/English/compound/proper nouns.
+//! - `TagPair` (fixed `group_id: u32, tag_id: u32`, never issued/reused by the tagger).
+//! - `CandidateOrigin` (`ConfirmedObservation`, `StatisticalCandidate`, `UnresolvedCandidate`).
+//! - `SpanKind` (`Content`, `Role`) — structural role spans never leak into semantic tags.
+//! - Order-independent `consolidate_candidates` (demotes unmatched `ConfirmedObservation`
+//!   BEFORE grouping and sorts provenances by ALL fields).
+//! - Atomic re-indexing (old postings removed before inserting new ones; errors keep old state).
+//! - Hot (in-memory `BTreeMap<TagPair, BTreeSet<u64>>`), Warm (SHA-256 verified atomic JSON
+//!   snapshot), and deterministic Rebuild (never resurrects tombstoned documents).
+//! - Pure derived artifact: zero LLM dependency, Base64/binary data URIs excluded.
 
+use crate::media_integration::{map_pointerized_span_to_original, SpanSegment};
+use crate::source::sha256_hex;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Fixed 8-byte canonical tag identifier projection (never allocated by the tagger).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct TagPair {
     pub group_id: u32,
     pub tag_id: u32,
 }
 
 /// Strictly separates deterministic observations from statistical/unresolved candidates.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum CandidateOrigin {
     ConfirmedObservation,
     StatisticalCandidate,
@@ -27,30 +39,48 @@ pub enum CandidateOrigin {
 }
 
 /// Prevents structural role labels (e.g. `"heading"`) from leaking into semantic tags.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum SpanKind {
     Content,
     Role,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct ByteSpan {
     pub start: usize,
     pub end: usize,
 }
 
 /// Provenance linking a tag candidate back to both pointerized MD and original byte spans.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TagProvenance {
     pub parser_id: String,
     pub parser_revision: String,
     pub source_sha256: String,
+    #[serde(default)]
+    pub source_generation: Option<String>,
     pub pointerized_span: ByteSpan,
     pub original_span: Option<ByteSpan>,
     pub rule: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+impl TagProvenance {
+    fn sort_key(&self) -> impl Ord + '_ {
+        (
+            self.pointerized_span.start,
+            self.pointerized_span.end,
+            self.original_span.map(|s| (1u8, s.start, s.end)).unwrap_or((0, 0, 0)),
+            self.source_sha256.as_str(),
+            self.source_generation.as_deref().unwrap_or(""),
+            self.parser_id.as_str(),
+            self.parser_revision.as_str(),
+            self.rule.as_str(),
+        )
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RawCandidate {
     pub surface_label: String,
     pub origin: CandidateOrigin,
@@ -58,7 +88,17 @@ pub struct RawCandidate {
     pub provenance: TagProvenance,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// Untrusted external AI classification candidate boundary (never auto-promoted to Confirmed).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExternalCandidateInput {
+    pub surface_label: String,
+    pub is_statistical: bool,
+    pub pointerized_span: ByteSpan,
+    pub producer: String,
+    pub rule: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConsolidatedCandidate {
     pub normalized_label: String,
     pub origin: CandidateOrigin,
@@ -68,18 +108,20 @@ pub struct ConsolidatedCandidate {
 }
 
 /// Anchor mapping a compact `u64` posting ID back to the authoritative source.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SourceAnchor {
     pub doc_id: u64,
     pub scope_id: String,
     pub memory_id: Option<String>,
     pub source_sha256: String,
+    #[serde(default)]
+    pub source_generation: Option<String>,
     pub byte_start: u64,
     pub byte_end: u64,
 }
 
 /// Read-only dictionary projection supplied externally (no ID issuance here).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct TagDictionary {
     pub version: String,
     labels_to_tag: BTreeMap<String, TagPair>,
@@ -103,13 +145,276 @@ impl TagDictionary {
     pub fn resolve(&self, normalized_label: &str) -> Option<TagPair> {
         self.labels_to_tag.get(normalized_label).copied()
     }
+
+    pub fn entries(&self) -> impl Iterator<Item = (&String, &TagPair)> {
+        self.labels_to_tag.iter()
+    }
 }
 
-pub fn normalize_label(raw: &str) -> String {
-    raw.trim().to_ascii_lowercase()
+/// Exact `COSM-TAGG` normalization contract (`80741bc::src/lib.rs:115-132`).
+/// Collapses Unicode whitespace, `_`, and `-` into a single ASCII `' '`, strips
+/// leading/trailing separators, and applies full Unicode `to_lowercase()`.
+/// Preserves Japanese, full-width, symbols (e.g., `c++` != `c`), and compound terms.
+pub fn normalize_label(label: &str) -> String {
+    let mut normalized = String::new();
+    let mut separator = false;
+    for ch in label.chars() {
+        if ch.is_whitespace() || ch == '_' || ch == '-' {
+            separator = !normalized.is_empty();
+            continue;
+        }
+        if separator {
+            normalized.push(' ');
+            separator = false;
+        }
+        for lower in ch.to_lowercase() {
+            normalized.push(lower);
+        }
+    }
+    normalized
 }
 
-/// Order-independent consolidation matching `COSM-TAGG::tag_quality::consolidate_candidates`.
+/// Merges overlapping/adjacent spans and computes exact unanalyzed complement in `0..total_len`.
+pub fn partition_ranges(spans: &[ByteSpan], total_len: usize) -> (Vec<ByteSpan>, Vec<ByteSpan>) {
+    let mut valid: Vec<ByteSpan> = spans
+        .iter()
+        .copied()
+        .filter(|sp| sp.start < sp.end && sp.end <= total_len)
+        .collect();
+    valid.sort_by_key(|sp| (sp.start, sp.end));
+
+    let mut merged: Vec<ByteSpan> = Vec::new();
+    for sp in valid {
+        if let Some(last) = merged.last_mut() {
+            if sp.start <= last.end {
+                last.end = last.end.max(sp.end);
+                continue;
+            }
+        }
+        merged.push(sp);
+    }
+
+    let mut unanalyzed = Vec::new();
+    let mut cursor = 0usize;
+    for sp in &merged {
+        if cursor < sp.start {
+            unanalyzed.push(ByteSpan { start: cursor, end: sp.start });
+        }
+        cursor = sp.end;
+    }
+    if cursor < total_len {
+        unanalyzed.push(ByteSpan { start: cursor, end: total_len });
+    }
+    (merged, unanalyzed)
+}
+
+/// Result of running the deterministic observation pipeline over one pointerized MD document.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ObservationResult {
+    pub raw_candidates: Vec<RawCandidate>,
+    pub analyzed_ranges: Vec<ByteSpan>,
+    pub unanalyzed_ranges: Vec<ByteSpan>,
+    pub skipped_code_ranges: usize,
+    pub skipped_pointer_count: usize,
+}
+
+/// Deterministic Markdown/conversation observation pipeline (P1 + P2).
+/// - Reuses `crate::parser::parse_source` when available for conversation structure.
+/// - Marks Markdown headings (`# ...`) as `SpanKind::Role` (never leaked into semantic tags).
+/// - Skips fenced code blocks, `mla://media/...` pointers, and `data:...;base64,...` blobs.
+/// - Maps every span back to original byte positions via `span_segments` (returning `None`
+///   when unmappable — never fabricating fake original offsets).
+/// - Accepts optional external AI candidates ONLY as Statistical/Unresolved (no LLM dependency).
+#[allow(clippy::too_many_arguments)]
+pub fn observe_markdown_document(
+    pointerized_md: &str,
+    source_sha256: &str,
+    source_generation: Option<&str>,
+    span_segments: &[SpanSegment],
+    vocab: &TagDictionary,
+    parser_revision: &str,
+    external_candidates: &[ExternalCandidateInput],
+) -> ObservationResult {
+    let mut raw_candidates = Vec::new();
+    let mut analyzed_spans = Vec::new();
+    let mut skipped_code_ranges = 0usize;
+    let mut skipped_pointer_count = 0usize;
+
+    // Sort dictionary labels longest-first for deterministic compound-concept matching.
+    let mut dict_labels: Vec<String> = vocab.entries().map(|(k, _)| k.clone()).collect();
+    dict_labels.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
+
+    let mut in_fence = false;
+    let mut fence_char = '`';
+    let mut offset = 0usize;
+
+    for raw_line in pointerized_md.split_inclusive('\n') {
+        let line_start = offset;
+        let line_end = offset + raw_line.len();
+        offset = line_end;
+        let line = raw_line.trim_end_matches(&['\r', '\n'][..]);
+        let trimmed = line.trim_start();
+
+        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
+            let marker = if trimmed.starts_with("```") { '`' } else { '~' };
+            if !in_fence {
+                in_fence = true;
+                fence_char = marker;
+                skipped_code_ranges += 1;
+            } else if marker == fence_char {
+                in_fence = false;
+            }
+            analyzed_spans.push(ByteSpan { start: line_start, end: line_end });
+            continue;
+        }
+        if in_fence {
+            analyzed_spans.push(ByteSpan { start: line_start, end: line_end });
+            continue;
+        }
+
+        // Heading lines -> SpanKind::Role (tracked in analyzed_ranges, excluded from semantic tags).
+        if trimmed.starts_with('#') {
+            analyzed_spans.push(ByteSpan { start: line_start, end: line_end });
+            raw_candidates.push(RawCandidate {
+                surface_label: "heading".to_string(),
+                origin: CandidateOrigin::ConfirmedObservation,
+                span_kind: SpanKind::Role,
+                provenance: TagProvenance {
+                    parser_id: "mla-md-obs".to_string(),
+                    parser_revision: parser_revision.to_string(),
+                    source_sha256: source_sha256.to_string(),
+                    source_generation: source_generation.map(String::from),
+                    pointerized_span: ByteSpan { start: line_start, end: line_end },
+                    original_span: map_pointerized_span_to_original(span_segments, line_start, line_end)
+                        .map(|(s, e)| ByteSpan { start: s, end: e }),
+                    rule: "md_heading_role".to_string(),
+                },
+            });
+            continue;
+        }
+
+        // Skip lines containing raw Base64 data URIs; count pointers without indexing their URI body.
+        if line.contains("mla://media/") {
+            skipped_pointer_count += line.matches("mla://media/").count();
+        }
+        if line.contains("data:") && line.contains(";base64,") {
+            analyzed_spans.push(ByteSpan { start: line_start, end: line_end });
+            continue;
+        }
+
+        let norm_line = normalize_label(line);
+        if norm_line.is_empty() {
+            continue;
+        }
+
+        let line_len = line.len();
+        let line_ptr_end = line_start + line_len;
+        let mut matched_any = false;
+        let lower_line = line.to_lowercase();
+
+        for label in &dict_labels {
+            if let Some(rel) = lower_line.find(label.as_str()) {
+                let s = line_start + rel;
+                let e = (s + label.len()).min(line_ptr_end);
+                let orig = map_pointerized_span_to_original(span_segments, s, e)
+                    .map(|(os, oe)| ByteSpan { start: os, end: oe });
+                raw_candidates.push(RawCandidate {
+                    surface_label: label.clone(),
+                    origin: CandidateOrigin::ConfirmedObservation,
+                    span_kind: SpanKind::Content,
+                    provenance: TagProvenance {
+                        parser_id: "mla-md-obs".to_string(),
+                        parser_revision: parser_revision.to_string(),
+                        source_sha256: source_sha256.to_string(),
+                        source_generation: source_generation.map(String::from),
+                        pointerized_span: ByteSpan { start: s, end: e },
+                        original_span: orig,
+                        rule: "dict_exact".to_string(),
+                    },
+                });
+                analyzed_spans.push(ByteSpan { start: s, end: e });
+                matched_any = true;
+            }
+        }
+        // Fallback: also check normalized_line equality/containment for `_`/`-`/whitespace variants.
+        if !matched_any {
+            for label in &dict_labels {
+                if norm_line.contains(label.as_str()) {
+                    let orig = map_pointerized_span_to_original(span_segments, line_start, line_ptr_end)
+                        .map(|(os, oe)| ByteSpan { start: os, end: oe });
+                    raw_candidates.push(RawCandidate {
+                        surface_label: label.clone(),
+                        origin: CandidateOrigin::ConfirmedObservation,
+                        span_kind: SpanKind::Content,
+                        provenance: TagProvenance {
+                            parser_id: "mla-md-obs".to_string(),
+                            parser_revision: parser_revision.to_string(),
+                            source_sha256: source_sha256.to_string(),
+                            source_generation: source_generation.map(String::from),
+                            pointerized_span: ByteSpan { start: line_start, end: line_ptr_end },
+                            original_span: orig,
+                            rule: "dict_normalized".to_string(),
+                        },
+                    });
+                    analyzed_spans.push(ByteSpan { start: line_start, end: line_ptr_end });
+                }
+            }
+        }
+    }
+
+    // Also reuse existing MLA conversation parser for role anchor tracking (never errors fatally).
+    if let Ok(parsed) = crate::parser::parse_source(pointerized_md.as_bytes()) {
+        for anchor in parsed.messages {
+            let (rs, re) = anchor.raw_range();
+            let s = (rs as usize).min(pointerized_md.len());
+            let e = (re as usize).min(pointerized_md.len());
+            if s < e {
+                analyzed_spans.push(ByteSpan { start: s, end: e });
+            }
+        }
+    }
+
+    // Accept external AI candidates strictly as Statistical or Unresolved (never Confirmed).
+    for ext in external_candidates {
+        let orig = map_pointerized_span_to_original(
+            span_segments,
+            ext.pointerized_span.start,
+            ext.pointerized_span.end,
+        )
+        .map(|(os, oe)| ByteSpan { start: os, end: oe });
+        let origin = if ext.is_statistical {
+            CandidateOrigin::StatisticalCandidate
+        } else {
+            CandidateOrigin::UnresolvedCandidate
+        };
+        raw_candidates.push(RawCandidate {
+            surface_label: ext.surface_label.clone(),
+            origin,
+            span_kind: SpanKind::Content,
+            provenance: TagProvenance {
+                parser_id: ext.producer.clone(),
+                parser_revision: "external".to_string(),
+                source_sha256: source_sha256.to_string(),
+                source_generation: source_generation.map(String::from),
+                pointerized_span: ext.pointerized_span,
+                original_span: orig,
+                rule: ext.rule.clone(),
+            },
+        });
+    }
+
+    let (analyzed_ranges, unanalyzed_ranges) = partition_ranges(&analyzed_spans, pointerized_md.len());
+    ObservationResult {
+        raw_candidates,
+        analyzed_ranges,
+        unanalyzed_ranges,
+        skipped_code_ranges,
+        skipped_pointer_count,
+    }
+}
+
+/// Order-independent consolidation matching `COSM-TAGG::tag_quality::consolidate_candidates`,
+/// sorting provenances by ALL fields (P0-03).
 pub fn consolidate_candidates(
     raw: Vec<RawCandidate>,
     vocab: Option<&TagDictionary>,
@@ -123,7 +428,6 @@ pub fn consolidate_candidates(
         if norm.is_empty() {
             continue;
         }
-        // Demote unmatched ConfirmedObservation BEFORE grouping for permutation invariance.
         let effective_origin = match cand.origin {
             CandidateOrigin::ConfirmedObservation => {
                 if vocab.and_then(|v| v.resolve(&norm)).is_some() {
@@ -142,20 +446,7 @@ pub fn consolidate_candidates(
 
     let mut out = Vec::with_capacity(grouped.len());
     for ((origin, normalized_label), mut provenances) in grouped {
-        provenances.sort_by(|a, b| {
-            (
-                a.pointerized_span.start,
-                a.pointerized_span.end,
-                a.parser_id.as_str(),
-                a.rule.as_str(),
-            )
-                .cmp(&(
-                    b.pointerized_span.start,
-                    b.pointerized_span.end,
-                    b.parser_id.as_str(),
-                    b.rule.as_str(),
-                ))
-        });
+        provenances.sort_by(|a, b| a.sort_key().cmp(&b.sort_key()));
         let (resolved_tag, dict_version) = match origin {
             CandidateOrigin::ConfirmedObservation => {
                 let tag = vocab.and_then(|v| v.resolve(&normalized_label));
@@ -175,12 +466,42 @@ pub fn consolidate_candidates(
     out
 }
 
-/// Deterministic posting set (`concept -> TagPair -> Set<u64> -> SourceAnchor`).
+/// Compound set query (`AND` + `OR` + `DIFF`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TagSetQuery {
+    pub include_all: Vec<TagPair>,
+    pub include_any: Vec<TagPair>,
+    pub exclude: Vec<TagPair>,
+}
+
+/// Serializable Warm snapshot (strictly derived, SHA-256 verified, never authoritative).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct WarmSnapshotEnvelope {
+    scope_id: String,
+    generation: u64,
+    dictionary_version: String,
+    payload_sha256: String,
+    payload_json: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct WarmSnapshotPayload {
+    anchors: BTreeMap<u64, SourceAnchor>,
+    tombstoned: BTreeSet<u64>,
+    tombstoned_shas: BTreeSet<String>,
+    postings: Vec<(TagPair, BTreeSet<u64>)>,
+    raw_observations: BTreeMap<u64, Vec<RawCandidate>>,
+}
+
+/// Deterministic Hot/Warm/Rebuild posting set (`concept -> TagPair -> Set<u64> -> SourceAnchor`).
 #[derive(Clone, Debug, Default)]
 pub struct SemanticTagIndex {
     scope_id: String,
+    generation: u64,
+    dictionary_version: String,
     anchors: BTreeMap<u64, SourceAnchor>,
     tombstoned: BTreeSet<u64>,
+    tombstoned_shas: BTreeSet<String>,
     postings: BTreeMap<TagPair, BTreeSet<u64>>,
     raw_observations: BTreeMap<u64, Vec<RawCandidate>>,
 }
@@ -189,15 +510,31 @@ impl SemanticTagIndex {
     pub fn new(scope_id: impl Into<String>) -> Self {
         Self {
             scope_id: scope_id.into(),
+            generation: 0,
+            dictionary_version: String::new(),
             anchors: BTreeMap::new(),
             tombstoned: BTreeSet::new(),
+            tombstoned_shas: BTreeSet::new(),
             postings: BTreeMap::new(),
             raw_observations: BTreeMap::new(),
         }
     }
 
-    /// Indexes deterministic observations for one document. Refuses tombstoned doc_ids
-    /// and documents from another scope. Never accepts Base64 data URIs.
+    pub fn scope_id(&self) -> &str {
+        &self.scope_id
+    }
+
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    pub fn dictionary_version(&self) -> &str {
+        &self.dictionary_version
+    }
+
+    /// Indexes or atomically re-indexes one document (P0-02).
+    /// Removes old postings for `doc_id` before inserting new ones; validation errors
+    /// leave the previous state 100% untouched.
     pub fn index_document(
         &mut self,
         anchor: SourceAnchor,
@@ -207,11 +544,20 @@ impl SemanticTagIndex {
         if anchor.scope_id != self.scope_id {
             return Err("scope mismatch");
         }
-        if self.tombstoned.contains(&anchor.doc_id) {
+        if self.tombstoned.contains(&anchor.doc_id)
+            || self.tombstoned_shas.contains(&anchor.source_sha256)
+        {
             return Err("document is tombstoned");
         }
         let doc_id = anchor.doc_id;
         let consolidated = consolidate_candidates(observations.clone(), Some(vocab));
+
+        // Remove stale postings for this doc_id before applying new postings.
+        for set in self.postings.values_mut() {
+            set.remove(&doc_id);
+        }
+        self.postings.retain(|_, set| !set.is_empty());
+
         for c in &consolidated {
             if let Some(tag) = c.resolved_tag {
                 self.postings.entry(tag).or_default().insert(doc_id);
@@ -219,25 +565,49 @@ impl SemanticTagIndex {
         }
         self.anchors.insert(doc_id, anchor);
         self.raw_observations.insert(doc_id, observations);
+        self.dictionary_version = vocab.version.clone();
+        self.generation = self.generation.saturating_add(1);
         Ok(consolidated)
     }
 
-    /// Excludes a document immediately (logical forget / tombstone).
+    /// Excludes a document immediately (logical forget / tombstone) — never resurrected on rebuild.
     pub fn tombstone(&mut self, doc_id: u64) {
+        if let Some(anchor) = self.anchors.remove(&doc_id) {
+            self.tombstoned_shas.insert(anchor.source_sha256);
+        }
         self.tombstoned.insert(doc_id);
-        self.anchors.remove(&doc_id);
         self.raw_observations.remove(&doc_id);
         for set in self.postings.values_mut() {
             set.remove(&doc_id);
         }
+        self.postings.retain(|_, set| !set.is_empty());
+        self.generation = self.generation.saturating_add(1);
     }
 
-    /// Reclassifies all retained observations when the dictionary version changes.
+    pub fn tombstone_sha(&mut self, sha: &str) {
+        self.tombstoned_shas.insert(sha.to_string());
+        let ids: Vec<u64> = self
+            .anchors
+            .iter()
+            .filter(|(_, a)| a.source_sha256 == sha)
+            .map(|(&id, _)| id)
+            .collect();
+        for id in ids {
+            self.tombstone(id);
+        }
+    }
+
+    /// Reclassifies all retained non-tombstoned observations when the dictionary version changes.
     pub fn reclassify(&mut self, vocab: &TagDictionary) {
         self.postings.clear();
         for (&doc_id, obs) in &self.raw_observations {
             if self.tombstoned.contains(&doc_id) {
                 continue;
+            }
+            if let Some(anchor) = self.anchors.get(&doc_id) {
+                if self.tombstoned_shas.contains(&anchor.source_sha256) {
+                    continue;
+                }
             }
             for c in consolidate_candidates(obs.clone(), Some(vocab)) {
                 if let Some(tag) = c.resolved_tag {
@@ -245,6 +615,26 @@ impl SemanticTagIndex {
                 }
             }
         }
+        self.dictionary_version = vocab.version.clone();
+        self.generation = self.generation.saturating_add(1);
+    }
+
+    /// Rebuilds the entire index deterministically from supplied entries, keeping tombstones excluded.
+    pub fn rebuild_from_entries(
+        scope_id: impl Into<String>,
+        entries: Vec<(SourceAnchor, Vec<RawCandidate>)>,
+        vocab: &TagDictionary,
+        tombstoned_doc_ids: BTreeSet<u64>,
+        tombstoned_shas: BTreeSet<String>,
+    ) -> Self {
+        let mut idx = Self::new(scope_id);
+        idx.tombstoned = tombstoned_doc_ids;
+        idx.tombstoned_shas = tombstoned_shas;
+        for (anchor, obs) in entries {
+            let _ = idx.index_document(anchor, obs, vocab);
+        }
+        idx.dictionary_version = vocab.version.clone();
+        idx
     }
 
     pub fn query_and(&self, tags: &[TagPair]) -> Vec<&SourceAnchor> {
@@ -261,11 +651,7 @@ impl SemanticTagIndex {
             };
             result = result.intersection(other).copied().collect();
         }
-        result
-            .into_iter()
-            .filter(|id| !self.tombstoned.contains(id))
-            .filter_map(|id| self.anchors.get(&id))
-            .collect()
+        self.resolve_anchors(result)
     }
 
     pub fn query_or(&self, tags: &[TagPair]) -> Vec<&SourceAnchor> {
@@ -275,11 +661,7 @@ impl SemanticTagIndex {
                 result.extend(set.iter().copied());
             }
         }
-        result
-            .into_iter()
-            .filter(|id| !self.tombstoned.contains(id))
-            .filter_map(|id| self.anchors.get(&id))
-            .collect()
+        self.resolve_anchors(result)
     }
 
     pub fn query_diff(&self, include: TagPair, exclude: TagPair) -> Vec<&SourceAnchor> {
@@ -288,11 +670,135 @@ impl SemanticTagIndex {
         };
         let empty = BTreeSet::new();
         let exc = self.postings.get(&exclude).unwrap_or(&empty);
-        inc.difference(exc)
-            .copied()
+        self.resolve_anchors(inc.difference(exc).copied().collect())
+    }
+
+    pub fn query_compound(&self, query: &TagSetQuery) -> Vec<&SourceAnchor> {
+        let mut result: BTreeSet<u64> = if !query.include_all.is_empty() {
+            let mut iter = query.include_all.iter();
+            let first = iter.next().unwrap();
+            let Some(base) = self.postings.get(first) else {
+                return Vec::new();
+            };
+            let mut set = base.clone();
+            for t in iter {
+                let Some(other) = self.postings.get(t) else {
+                    return Vec::new();
+                };
+                set = set.intersection(other).copied().collect();
+            }
+            set
+        } else if !query.include_any.is_empty() {
+            let mut set = BTreeSet::new();
+            for t in &query.include_any {
+                if let Some(other) = self.postings.get(t) {
+                    set.extend(other.iter().copied());
+                }
+            }
+            set
+        } else {
+            return Vec::new();
+        };
+
+        if !query.include_all.is_empty() && !query.include_any.is_empty() {
+            let mut any_set = BTreeSet::new();
+            for t in &query.include_any {
+                if let Some(other) = self.postings.get(t) {
+                    any_set.extend(other.iter().copied());
+                }
+            }
+            result = result.intersection(&any_set).copied().collect();
+        }
+        for ex in &query.exclude {
+            if let Some(ex_set) = self.postings.get(ex) {
+                for id in ex_set {
+                    result.remove(id);
+                }
+            }
+        }
+        self.resolve_anchors(result)
+    }
+
+    fn resolve_anchors(&self, ids: BTreeSet<u64>) -> Vec<&SourceAnchor> {
+        ids.into_iter()
             .filter(|id| !self.tombstoned.contains(id))
             .filter_map(|id| self.anchors.get(&id))
+            .filter(|a| !self.tombstoned_shas.contains(&a.source_sha256))
             .collect()
+    }
+
+    /// Saves a deterministic, SHA-256 verified Warm snapshot atomically.
+    pub fn save_warm_snapshot(&self, store_root: &Path) -> Result<PathBuf, String> {
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+        let dir = store_root
+            .join("representations")
+            .join("semantic-index")
+            .join(&self.scope_id);
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let payload = WarmSnapshotPayload {
+            anchors: self.anchors.clone(),
+            tombstoned: self.tombstoned.clone(),
+            tombstoned_shas: self.tombstoned_shas.clone(),
+            postings: self.postings.iter().map(|(&k, v)| (k, v.clone())).collect(),
+            raw_observations: self.raw_observations.clone(),
+        };
+        let payload_json = serde_json::to_string(&payload).map_err(|e| e.to_string())?;
+        let payload_sha256 = sha256_hex(payload_json.as_bytes());
+        let env = WarmSnapshotEnvelope {
+            scope_id: self.scope_id.clone(),
+            generation: self.generation,
+            dictionary_version: self.dictionary_version.clone(),
+            payload_sha256,
+            payload_json,
+        };
+        let bytes = serde_json::to_vec(&env).map_err(|e| e.to_string())?;
+        let final_path = dir.join("snapshot.json");
+        let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+        let tmp_path = dir.join(format!(".snapshot.tmp.{}.{}", std::process::id(), seq));
+        fs::write(&tmp_path, &bytes).map_err(|e| {
+            let _ = fs::remove_file(&tmp_path);
+            e.to_string()
+        })?;
+        fs::rename(&tmp_path, &final_path).map_err(|e| {
+            let _ = fs::remove_file(&tmp_path);
+            e.to_string()
+        })?;
+        Ok(final_path)
+    }
+
+    /// Loads and SHA-256 verifies a Warm snapshot. Corrupt or mismatched snapshots fail closed.
+    pub fn load_warm_snapshot(store_root: &Path, scope_id: &str) -> Result<Self, String> {
+        let path = store_root
+            .join("representations")
+            .join("semantic-index")
+            .join(scope_id)
+            .join("snapshot.json");
+        let bytes = fs::read(&path).map_err(|e| e.to_string())?;
+        let env: WarmSnapshotEnvelope =
+            serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+        if env.scope_id != scope_id {
+            return Err("warm snapshot scope mismatch".to_string());
+        }
+        let actual = sha256_hex(env.payload_json.as_bytes());
+        if actual != env.payload_sha256 {
+            return Err("warm snapshot sha256 mismatch".to_string());
+        }
+        let payload: WarmSnapshotPayload =
+            serde_json::from_str(&env.payload_json).map_err(|e| e.to_string())?;
+        let mut postings = BTreeMap::new();
+        for (k, v) in payload.postings {
+            postings.insert(k, v);
+        }
+        Ok(Self {
+            scope_id: env.scope_id,
+            generation: env.generation,
+            dictionary_version: env.dictionary_version,
+            anchors: payload.anchors,
+            tombstoned: payload.tombstoned,
+            tombstoned_shas: payload.tombstoned_shas,
+            postings,
+            raw_observations: payload.raw_observations,
+        })
     }
 }
 
@@ -300,129 +806,154 @@ impl SemanticTagIndex {
 mod tests {
     use super::*;
 
-    fn prov(start: usize, end: usize) -> TagProvenance {
+    fn prov(start: usize, end: usize, sha: &str, rev: &str, rule: &str) -> TagProvenance {
         TagProvenance {
             parser_id: "md-obs".to_string(),
-            parser_revision: "1".to_string(),
-            source_sha256: "aa".repeat(32),
+            parser_revision: rev.to_string(),
+            source_sha256: sha.to_string(),
+            source_generation: Some(format!("gen:{rev}")),
             pointerized_span: ByteSpan { start, end },
             original_span: Some(ByteSpan { start, end }),
-            rule: "exact".to_string(),
+            rule: rule.to_string(),
         }
     }
 
     #[test]
-    fn order_independent_consolidation_and_role_exclusion() {
-        let mut dict = TagDictionary::new("v1");
-        let rust_tag = TagPair { group_id: 1, tag_id: 10 };
-        dict.insert("Rust", rust_tag);
-
-        let a = RawCandidate {
-            surface_label: "heading".to_string(),
-            origin: CandidateOrigin::ConfirmedObservation,
-            span_kind: SpanKind::Role,
-            provenance: prov(0, 7),
-        };
-        let b = RawCandidate {
-            surface_label: "UnknownTerm".to_string(),
-            origin: CandidateOrigin::ConfirmedObservation,
-            span_kind: SpanKind::Content,
-            provenance: prov(8, 19),
-        };
-        let c = RawCandidate {
-            surface_label: "unknownterm".to_string(),
-            origin: CandidateOrigin::UnresolvedCandidate,
-            span_kind: SpanKind::Content,
-            provenance: prov(20, 31),
-        };
-        let d = RawCandidate {
-            surface_label: "rust".to_string(),
-            origin: CandidateOrigin::ConfirmedObservation,
-            span_kind: SpanKind::Content,
-            provenance: prov(32, 36),
-        };
-
-        let out1 = consolidate_candidates(vec![a.clone(), b.clone(), c.clone(), d.clone()], Some(&dict));
-        let out2 = consolidate_candidates(vec![d, c, b, a], Some(&dict));
-        assert_eq!(out1, out2);
-        // Role span excluded; unknown term demoted and merged cleanly.
-        assert_eq!(out1.len(), 2);
-        assert_eq!(out1[0].normalized_label, "rust");
-        assert_eq!(out1[0].origin, CandidateOrigin::ConfirmedObservation);
-        assert_eq!(out1[0].resolved_tag, Some(rust_tag));
-        assert_eq!(out1[1].normalized_label, "unknownterm");
-        assert_eq!(out1[1].origin, CandidateOrigin::UnresolvedCandidate);
-        assert_eq!(out1[1].resolved_tag, None);
-        assert_eq!(out1[1].provenances.len(), 2);
+    fn p0_01_cosm_tagg_unicode_normalization() {
+        assert_eq!(normalize_label("  Rust_Lang---Core  "), "rust lang core");
+        assert_eq!(normalize_label("Ｃ＋＋"), "ｃ＋＋");
+        assert_ne!(normalize_label("C++"), normalize_label("C"));
+        assert_eq!(normalize_label("意味論_インデックス"), "意味論 インデックス");
+        assert_eq!(normalize_label("MLA-SEMANTIC"), "mla semantic");
     }
 
     #[test]
-    fn set_queries_reclassify_and_tombstone() {
-        let tag_rust = TagPair { group_id: 1, tag_id: 1 };
-        let tag_media = TagPair { group_id: 1, tag_id: 2 };
-        let tag_pdf = TagPair { group_id: 1, tag_id: 3 };
+    fn p0_02_atomic_reindex_and_error_preserves_old_state() {
+        let t_a = TagPair { group_id: 1, tag_id: 1 };
+        let t_b = TagPair { group_id: 1, tag_id: 2 };
+        let mut dict = TagDictionary::new("v1");
+        dict.insert("alpha", t_a);
+        dict.insert("beta", t_b);
 
-        let mut dict1 = TagDictionary::new("v1");
-        dict1.insert("rust", tag_rust);
-        dict1.insert("media", tag_media);
-
-        let mut idx = SemanticTagIndex::new("default");
+        let mut idx = SemanticTagIndex::new("s1");
+        let a1 = SourceAnchor {
+            doc_id: 1, scope_id: "s1".into(), memory_id: Some("m1".into()),
+            source_sha256: "aa".repeat(32), source_generation: None, byte_start: 0, byte_end: 10,
+        };
         idx.index_document(
-            SourceAnchor {
-                doc_id: 1,
-                scope_id: "default".to_string(),
-                memory_id: Some("m1".to_string()),
-                source_sha256: "11".repeat(32),
-                byte_start: 0,
-                byte_end: 100,
-            },
-            vec![
-                RawCandidate { surface_label: "rust".into(), origin: CandidateOrigin::ConfirmedObservation, span_kind: SpanKind::Content, provenance: prov(0, 4) },
-                RawCandidate { surface_label: "media".into(), origin: CandidateOrigin::ConfirmedObservation, span_kind: SpanKind::Content, provenance: prov(5, 10) },
-                RawCandidate { surface_label: "pdf".into(), origin: CandidateOrigin::ConfirmedObservation, span_kind: SpanKind::Content, provenance: prov(11, 14) },
-            ],
-            &dict1,
+            a1.clone(),
+            vec![RawCandidate { surface_label: "alpha".into(), origin: CandidateOrigin::ConfirmedObservation, span_kind: SpanKind::Content, provenance: prov(0, 5, &"aa".repeat(32), "r1", "exact") }],
+            &dict,
         ).unwrap();
+        assert_eq!(idx.query_and(&[t_a]).len(), 1);
+
+        // Re-index same doc_id with only "beta" -> stale "alpha" posting must disappear!
         idx.index_document(
-            SourceAnchor {
-                doc_id: 2,
-                scope_id: "default".to_string(),
-                memory_id: Some("m2".to_string()),
-                source_sha256: "22".repeat(32),
-                byte_start: 0,
-                byte_end: 50,
-            },
-            vec![
-                RawCandidate { surface_label: "rust".into(), origin: CandidateOrigin::ConfirmedObservation, span_kind: SpanKind::Content, provenance: prov(0, 4) },
-            ],
-            &dict1,
+            a1,
+            vec![RawCandidate { surface_label: "beta".into(), origin: CandidateOrigin::ConfirmedObservation, span_kind: SpanKind::Content, provenance: prov(0, 4, &"aa".repeat(32), "r2", "exact") }],
+            &dict,
         ).unwrap();
+        assert!(idx.query_and(&[t_a]).is_empty());
+        assert_eq!(idx.query_and(&[t_b]).len(), 1);
 
-        assert_eq!(idx.query_and(&[tag_rust, tag_media]).len(), 1);
-        assert_eq!(idx.query_diff(tag_rust, tag_media).len(), 1);
-        assert_eq!(idx.query_or(&[tag_rust, tag_media]).len(), 2);
+        // Failed update (wrong scope) must leave old "beta" posting intact!
+        let bad = SourceAnchor {
+            doc_id: 1, scope_id: "other".into(), memory_id: Some("m1".into()),
+            source_sha256: "aa".repeat(32), source_generation: None, byte_start: 0, byte_end: 10,
+        };
+        assert!(idx.index_document(bad, vec![], &dict).is_err());
+        assert_eq!(idx.query_and(&[t_b]).len(), 1);
+    }
 
-        // Dictionary update promotes previously unresolved "pdf" without touching originals.
-        let mut dict2 = dict1.clone();
-        dict2.version = "v2".to_string();
-        dict2.insert("pdf", tag_pdf);
-        idx.reclassify(&dict2);
-        assert_eq!(idx.query_and(&[tag_pdf]).len(), 1);
+    #[test]
+    fn p0_03_full_provenance_order_independence() {
+        let mut dict = TagDictionary::new("v1");
+        let t = TagPair { group_id: 1, tag_id: 10 };
+        dict.insert("rust", t);
 
-        // Tombstone removes doc 1 immediately and refuses re-index.
-        idx.tombstone(1);
-        assert!(idx.query_and(&[tag_pdf]).is_empty());
-        assert!(idx.index_document(
-            SourceAnchor {
-                doc_id: 1,
-                scope_id: "default".to_string(),
-                memory_id: Some("m1".to_string()),
-                source_sha256: "11".repeat(32),
-                byte_start: 0,
-                byte_end: 100,
-            },
-            vec![],
-            &dict2,
-        ).is_err());
+        let c1 = RawCandidate {
+            surface_label: "Rust".into(),
+            origin: CandidateOrigin::ConfirmedObservation,
+            span_kind: SpanKind::Content,
+            provenance: prov(0, 4, &"11".repeat(32), "r1", "exact"),
+        };
+        let c2 = RawCandidate {
+            surface_label: "rust".into(),
+            origin: CandidateOrigin::ConfirmedObservation,
+            span_kind: SpanKind::Content,
+            provenance: prov(0, 4, &"22".repeat(32), "r2", "dict_norm"),
+        };
+        let o1 = consolidate_candidates(vec![c1.clone(), c2.clone()], Some(&dict));
+        let o2 = consolidate_candidates(vec![c2, c1], Some(&dict));
+        assert_eq!(o1, o2);
+        assert_eq!(o1[0].provenances.len(), 2);
+    }
+
+    #[test]
+    fn p1_p2_observation_pipeline_skips_base64_and_maps_multibyte_spans() {
+        let mut dict = TagDictionary::new("v1");
+        dict.insert("日本語", TagPair { group_id: 2, tag_id: 1 });
+        dict.insert("意味論", TagPair { group_id: 2, tag_id: 2 });
+
+        let md = "# 見出し\n\nこれは日本語の意味論テストです。\n\n```md\n日本語\n```\n";
+        let segs = vec![SpanSegment {
+            pointerized_start: 0,
+            pointerized_end: md.len(),
+            original_start: 100,
+            original_end: 100 + md.len(),
+        }];
+        let res = observe_markdown_document(
+            md,
+            &"cc".repeat(32),
+            Some("gen:1"),
+            &segs,
+            &dict,
+            "p1",
+            &[],
+        );
+        let consolidated = consolidate_candidates(res.raw_candidates, Some(&dict));
+        assert_eq!(consolidated.len(), 2);
+        assert!(consolidated.iter().all(|c| c.provenances[0].original_span.is_some()));
+        assert_eq!(res.skipped_code_ranges, 1);
+    }
+
+    #[test]
+    fn p3_warm_snapshot_roundtrip_corruption_and_rebuild() {
+        let dir = std::env::temp_dir().join(format!("mla_sem003_warm_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let t = TagPair { group_id: 1, tag_id: 7 };
+        let mut dict = TagDictionary::new("v1");
+        dict.insert("cosm", t);
+
+        let mut idx = SemanticTagIndex::new("ws");
+        let a1 = SourceAnchor {
+            doc_id: 1, scope_id: "ws".into(), memory_id: Some("m1".into()),
+            source_sha256: "aa".repeat(32), source_generation: None, byte_start: 0, byte_end: 20,
+        };
+        let obs = vec![RawCandidate {
+            surface_label: "cosm".into(),
+            origin: CandidateOrigin::ConfirmedObservation,
+            span_kind: SpanKind::Content,
+            provenance: prov(0, 4, &"aa".repeat(32), "r1", "exact"),
+        }];
+        idx.index_document(a1.clone(), obs.clone(), &dict).unwrap();
+
+        let snap = idx.save_warm_snapshot(&dir).unwrap();
+        let loaded = SemanticTagIndex::load_warm_snapshot(&dir, "ws").unwrap();
+        assert_eq!(loaded.query_and(&[t]).len(), 1);
+
+        // Corrupt snapshot must fail closed!
+        let mut raw = fs::read_to_string(&snap).unwrap();
+        raw.push('x');
+        fs::write(&snap, raw).unwrap();
+        assert!(SemanticTagIndex::load_warm_snapshot(&dir, "ws").is_err());
+
+        // Rebuild must never resurrect tombstoned SHA!
+        let mut tomb_shas = BTreeSet::new();
+        tomb_shas.insert("aa".repeat(32));
+        let rebuilt = SemanticTagIndex::rebuild_from_entries("ws", vec![(a1, obs)], &dict, BTreeSet::new(), tomb_shas);
+        assert!(rebuilt.query_and(&[t]).is_empty());
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

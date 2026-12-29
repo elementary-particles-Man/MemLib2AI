@@ -63,6 +63,57 @@ pub fn dispatch(store: &SourceStore, auth: &AuthContext, name: &str, args: serde
 }
 
 fn mla_search(store: &SourceStore, auth: &AuthContext, args: serde_json::Value) -> Result<serde_json::Value, MlaError> {
+    if args.get("mode").and_then(|v| v.as_str()) == Some("semantic_tags") {
+        let scope_id = args
+            .get("scope_id")
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| MlaError::invalid("scope_id required for semantic_tags search"))?;
+        if !auth.can_read() || !auth.allows_scope(scope_id) {
+            return Err(MlaError::forbidden("scope not permitted"));
+        }
+        let idx = crate::semantic_tagger::SemanticTagIndex::load_warm_snapshot(store.root(), scope_id)
+            .map_err(|e| MlaError::not_found(format!("semantic index unavailable: {e}")))?;
+        let parse_pairs = |key: &str| -> Vec<crate::semantic_tagger::TagPair> {
+            args.get(key)
+                .and_then(|v| v.as_array())
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|item| {
+                            let g = item.get("group_id").and_then(|v| v.as_u64())? as u32;
+                            let t = item.get("tag_id").and_then(|v| v.as_u64())? as u32;
+                            Some(crate::semantic_tagger::TagPair { group_id: g, tag_id: t })
+                        })
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        let query = crate::semantic_tagger::TagSetQuery {
+            include_all: parse_pairs("include_all"),
+            include_any: parse_pairs("include_any"),
+            exclude: parse_pairs("exclude"),
+        };
+        let anchors: Vec<serde_json::Value> = idx
+            .query_compound(&query)
+            .into_iter()
+            .filter(|a| {
+                !store.is_forgotten(&a.source_sha256).unwrap_or(true)
+                    && a.memory_id
+                        .as_deref()
+                        .map(|m| !store.is_memory_forgotten(&a.scope_id, m))
+                        .unwrap_or(true)
+            })
+            .map(|a| json!(a))
+            .collect();
+        return Ok(json!({
+            "mode": "semantic_tags",
+            "scope_id": scope_id,
+            "generation": idx.generation(),
+            "dictionary_version": idx.dictionary_version(),
+            "count": anchors.len(),
+            "anchors": anchors,
+        }));
+    }
     let sha = super::extract_sha_arg(&args)?;
     let resolved = check_access(store, auth, sha, &args)?;
 
