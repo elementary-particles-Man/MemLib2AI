@@ -1214,6 +1214,78 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
+/// Exclusive cross-process/thread lock guarding `verify_lease -> save_warm_snapshot -> mark_indexed_fenced`.
+/// Lock ordering is strictly `IndexPublishLock` -> `IndexQueueLock` to prevent deadlocks.
+struct IndexPublishLock {
+    #[cfg(unix)]
+    file: fs::File,
+}
+
+impl IndexPublishLock {
+    fn acquire(root: &Path) -> Result<Self, String> {
+        let dir = root.join("representations").join("semantic-index");
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let file = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .open(dir.join(".index-publish.lock"))
+            .map_err(|e| e.to_string())?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::io::AsRawFd;
+            extern "C" {
+                fn flock(fd: i32, operation: i32) -> i32;
+            }
+            if unsafe { flock(file.as_raw_fd(), 2) } != 0 {
+                return Err(std::io::Error::last_os_error().to_string());
+            }
+            Ok(Self { file })
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = file;
+            Ok(Self {})
+        }
+    }
+}
+
+#[cfg(unix)]
+impl Drop for IndexPublishLock {
+    fn drop(&mut self) {
+        use std::os::unix::io::AsRawFd;
+        extern "C" {
+            fn flock(fd: i32, operation: i32) -> i32;
+        }
+        unsafe {
+            let _ = flock(self.file.as_raw_fd(), 8);
+        }
+    }
+}
+
+/// Load read-only dictionary projection from `<store_root>/representations/semantic-index/dictionary.json`.
+/// Never issues or invents formal TagPair IDs; returns an empty `"default"` dictionary if absent.
+pub fn load_dictionary_or_default(store_root: &Path) -> TagDictionary {
+    let path = store_root
+        .join("representations")
+        .join("semantic-index")
+        .join("dictionary.json");
+    match fs::read_to_string(&path) {
+        Ok(text) => match serde_json::from_str::<TagDictionary>(&text) {
+            Ok(dict) => dict,
+            Err(e) => {
+                eprintln!(
+                    "mla semantic worker dictionary parse warning ({}): {}; using empty default",
+                    path.display(),
+                    e
+                );
+                TagDictionary::new("default")
+            }
+        },
+        Err(_) => TagDictionary::new("default"),
+    }
+}
+
 /// Resident background worker consuming `IndexJobQueue` and maintaining Warm snapshots.
 /// Stopping the worker never blocks original registration, read, or verify.
 pub struct SemanticIndexWorker {
@@ -1372,7 +1444,9 @@ impl SemanticIndexWorker {
             queue.mark_retry_fenced(&job.job_id, worker_id, job.lease_epoch, e)?;
             return Ok(true);
         }
-        // P1: Verify lease BEFORE publishing Warm snapshot so stale workers never overwrite newer Warm!
+        // P1: Hold publish lock across lease verification, Warm snapshot publish, and job commit
+        // so concurrent workers can never interleave or overwrite a newer Warm snapshot.
+        let _publish_guard = IndexPublishLock::acquire(store.root())?;
         if let Err(e) = queue.verify_lease(&job.job_id, worker_id, job.lease_epoch) {
             return Err(e);
         }

@@ -701,6 +701,16 @@ pub fn serve_http_with_listener(
             internal_cleanup.removed, internal_cleanup.skipped_unsafe, internal_cleanup.errors
         );
     }
+    // P0: Start resident SemanticIndexWorker automatically with HTTP lifecycle.
+    // Worker failures never block original registration, read, or verify.
+    let dict = crate::semantic_tagger::load_dictionary_or_default(&store_root);
+    let _semantic_worker = crate::semantic_tagger::SemanticIndexWorker::start(
+        store_root.clone(),
+        dict,
+        "mla-http-worker-v1".to_string(),
+        format!("http-worker-{}", std::process::id()),
+        std::time::Duration::from_millis(200),
+    );
     let active = Arc::new(AtomicUsize::new(0));
     let oauth = Arc::new(OAuthState::load(&store_root));
     let max_conns = cfg.max_concurrent_conns.max(1);

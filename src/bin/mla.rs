@@ -622,14 +622,15 @@ fn run(cli: Cli) -> Result<(), String> {
         "forget" => forget(&cli),
         "config-init" => {
             let cfg_path = std::path::PathBuf::from(
-                cli.values.get("config").map(|s| s.as_str()).unwrap_or("mla-config.json"),
+                cli.values.get("config").map(|s| s.as_str()).unwrap_or("mla.json"),
             );
             let mut cfg = memlib2ai_core::mla::config::MlaConfig::default();
             if let Some(r) = cli.values.get("root") {
                 cfg.root = std::path::PathBuf::from(r);
             }
             memlib2ai_core::mla::config::save(&cfg_path, &cfg)?;
-            println!("{}", serde_json::json!({"config_path": cfg_path, "root": cfg.root, "http_bind": cfg.http_bind}));
+            let resolved_bind = cfg.resolve_bind_addr(None, None, None, None)?;
+            println!("{}", serde_json::json!({"config_path": cfg_path, "root": cfg.root, "network": cfg.network, "resolved_bind": resolved_bind}));
             Ok(())
         }
         "mcp-server" => mcp_server(&cli),
@@ -638,11 +639,21 @@ fn run(cli: Cli) -> Result<(), String> {
                 memlib2ai_core::mla::config::load(std::path::Path::new(p))?
             } else if let Ok(p) = std::env::var("MLA_CONFIG") {
                 memlib2ai_core::mla::config::load(std::path::Path::new(&p))?
+            } else if std::path::Path::new("mla.json").exists() {
+                memlib2ai_core::mla::config::load(std::path::Path::new("mla.json"))?
+            } else if std::path::Path::new("mla-config.json").exists() {
+                memlib2ai_core::mla::config::load(std::path::Path::new("mla-config.json"))?
             } else {
                 memlib2ai_core::mla::config::MlaConfig::default()
             };
             let root = cli.values.get("root").map(std::path::PathBuf::from).unwrap_or_else(|| cfg.root.clone());
-            let bind = std::env::var("MLA_HTTP_BIND").unwrap_or_else(|_| cfg.http_bind.clone());
+            let env_bind = std::env::var("MLA_HTTP_BIND").ok();
+            let bind = cfg.resolve_bind_addr(
+                cli.values.get("bind").map(String::as_str),
+                cli.values.get("bind-address").map(String::as_str),
+                cli.values.get("port").map(String::as_str),
+                env_bind.as_deref(),
+            )?;
             let token = std::env::var(&cfg.bearer_token_env).map_err(|_| format!("missing {} env var", cfg.bearer_token_env))?;
             let auth = memlib2ai_core::mla::AuthContext {
                 subject: "http-client".to_string(),
