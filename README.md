@@ -15,6 +15,8 @@ It stores immutable originals, derived source maps, verified indexes, and explic
 > - [MCP API Reference — All 16 Tools (`docs/MLA_MCP_API_REFERENCE.md`)](docs/MLA_MCP_API_REFERENCE.md)
 > - [Quick Start Guide (`docs/MLA_QUICK_START.md`)](docs/MLA_QUICK_START.md)
 > - [Gemini Setup Guide (`docs/MLA_GEMINI_SETUP_GUIDE.md`)](docs/MLA_GEMINI_SETUP_GUIDE.md)
+> - [ChatGPT Custom MCP Server Guide (`docs/MLA_CHATGPT_CUSTOM_MCP_GUIDE.md`)](docs/MLA_CHATGPT_CUSTOM_MCP_GUIDE.md)
+> - [Gemini Custom MCP Server Guide (`docs/MLA_GEMINI_CUSTOM_MCP_GUIDE.md`)](docs/MLA_GEMINI_CUSTOM_MCP_GUIDE.md)
 > - Detailed milestone and commit history: **[CHANGELOG.md](CHANGELOG.md)**.
 
 ---
