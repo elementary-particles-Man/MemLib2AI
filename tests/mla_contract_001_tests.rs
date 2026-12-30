@@ -36,10 +36,15 @@ fn contract_001_schemas_match_runtime() {
     let s = schema("mla_inspect");
     assert_eq!(s["anyOf"], json!([{"required": ["sha"]}, {"required": ["source_sha256"]}]));
 
-    // search: sha + anyOf needle
+    // search: supports both fulltext (sha + needle) and semantic_tags (mode + scope_id + TagPair sets)
     let s = schema("mla_search");
-    assert_eq!(s["required"], json!(["sha"]));
-    assert_eq!(s["anyOf"], json!([{"required": ["needle_utf8"]}, {"required": ["needle_hex"]}]));
+    assert!(s["properties"]["sha"].is_object());
+    assert!(s["properties"]["needle_utf8"].is_object());
+    assert!(s["properties"]["needle_hex"].is_object());
+    assert!(s["properties"]["mode"]["enum"].as_array().unwrap().contains(&json!("semantic_tags")));
+    assert!(s["properties"]["include_all"].is_object());
+    assert!(s["properties"]["include_any"].is_object());
+    assert!(s["properties"]["exclude"].is_object());
 
     // read: sha + conditional RAW range (explicit RAW and omitted default)
     let s = schema("mla_read");
