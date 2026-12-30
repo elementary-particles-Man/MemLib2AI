@@ -249,6 +249,8 @@ pub fn dispatch(store: &SourceStore, auth: &AuthContext, name: &str, args: serde
                 state: crate::semantic_tagger::IndexJobState::Unindexed,
                 attempts: 0,
                 last_error: None,
+                worker_id: None,
+                lease_epoch: 0,
             });
             if let Ok(report) = crate::media_integration::process_markdown_media(
                 store,

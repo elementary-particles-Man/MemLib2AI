@@ -580,6 +580,7 @@ pub fn load_pointerized_markdown_for(
 }
 
 /// Loads pointerized report scoped to `(scope_id, memory_id, md_sha256)`.
+/// P4: Prefers compressed `pointerized.meta.zst` when present, falling back to `pointerized.json`.
 pub fn load_pointerized_report_for(
     root: &Path,
     scope_id: &str,
@@ -587,13 +588,16 @@ pub fn load_pointerized_report_for(
     md_sha256: &str,
 ) -> Option<PointerizedReport> {
     let key = logical_rep_key(scope_id, memory_id, md_sha256);
-    let data = fs::read_to_string(
-        root.join("representations")
-            .join("by-memory")
-            .join(key)
-            .join("pointerized.json"),
-    )
-    .ok()?;
+    let dir = root.join("representations").join("by-memory").join(key);
+    let zst_path = dir.join("pointerized.meta.zst");
+    if let Ok(compressed) = fs::read(&zst_path) {
+        if let Ok(raw) = zstd::decode_all(compressed.as_slice()) {
+            if let Ok(report) = serde_json::from_slice(&raw) {
+                return Some(report);
+            }
+        }
+    }
+    let data = fs::read_to_string(dir.join("pointerized.json")).ok()?;
     serde_json::from_str(&data).ok()
 }
 

@@ -751,11 +751,11 @@ impl SemanticTagIndex {
             payload_sha256,
             payload_json,
         };
-        let bytes = serde_json::to_vec(&env).map_err(|e| e.to_string())?;
+        let mut env_bytes = serde_json::to_vec(&env).map_err(|e| e.to_string())?;
         let final_path = dir.join("snapshot.json");
         let seq = SEQ.fetch_add(1, Ordering::Relaxed);
         let tmp_path = dir.join(format!(".snapshot.tmp.{}.{}", std::process::id(), seq));
-        fs::write(&tmp_path, &bytes).map_err(|e| {
+        fs::write(&tmp_path, &env_bytes).map_err(|e| {
             let _ = fs::remove_file(&tmp_path);
             e.to_string()
         })?;
@@ -763,17 +763,39 @@ impl SemanticTagIndex {
             let _ = fs::remove_file(&tmp_path);
             e.to_string()
         })?;
+        // P3: Also persist zstd-compressed Warm snapshot for compact storage.
+        if let Ok(zst_bytes) = zstd::encode_all(env_bytes.as_slice(), 3) {
+            if zst_bytes.len() < env_bytes.len() {
+                let zst_final = dir.join("snapshot.json.zst");
+                let zst_tmp = dir.join(format!(".snapshot.zst.tmp.{}.{}", std::process::id(), seq));
+                if fs::write(&zst_tmp, &zst_bytes).is_ok() {
+                    let _ = fs::rename(&zst_tmp, &zst_final);
+                } else {
+                    let _ = fs::remove_file(&zst_tmp);
+                }
+            }
+        }
+        env_bytes.clear();
         Ok(final_path)
     }
 
-    /// Loads and SHA-256 verifies a Warm snapshot. Corrupt or mismatched snapshots fail closed.
+    /// Loads and SHA-256 verifies a Warm snapshot (prefers `snapshot.json.zst` when present
+    /// only if `snapshot.json` is absent or matches; corrupt snapshots fail closed).
     pub fn load_warm_snapshot(store_root: &Path, scope_id: &str) -> Result<Self, String> {
-        let path = store_root
+        let dir = store_root
             .join("representations")
             .join("semantic-index")
-            .join(scope_id)
-            .join("snapshot.json");
-        let bytes = fs::read(&path).map_err(|e| e.to_string())?;
+            .join(scope_id);
+        let json_path = dir.join("snapshot.json");
+        let zst_path = dir.join("snapshot.json.zst");
+        let bytes = if json_path.exists() {
+            fs::read(&json_path).map_err(|e| e.to_string())?
+        } else if zst_path.exists() {
+            let comp = fs::read(&zst_path).map_err(|e| e.to_string())?;
+            zstd::decode_all(comp.as_slice()).map_err(|e| e.to_string())?
+        } else {
+            return Err("warm snapshot not found".to_string());
+        };
         let env: WarmSnapshotEnvelope =
             serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
         if env.scope_id != scope_id {
@@ -799,6 +821,16 @@ impl SemanticTagIndex {
             postings,
             raw_observations: payload.raw_observations,
         })
+    }
+
+    /// Returns exact component-wise serialized byte counts for P3 analysis.
+    pub fn component_byte_breakdown(&self) -> BTreeMap<String, usize> {
+        let mut out = BTreeMap::new();
+        out.insert("postings".into(), serde_json::to_vec(&self.postings.iter().collect::<Vec<_>>()).map(|v| v.len()).unwrap_or(0));
+        out.insert("anchors".into(), serde_json::to_vec(&self.anchors).map(|v| v.len()).unwrap_or(0));
+        out.insert("raw_observations".into(), serde_json::to_vec(&self.raw_observations).map(|v| v.len()).unwrap_or(0));
+        out.insert("tombstones".into(), serde_json::to_vec(&(&self.tombstoned, &self.tombstoned_shas)).map(|v| v.len()).unwrap_or(0));
+        out
     }
 
     /// Collects unresolved and statistical concepts for dictionary growth (P3).
@@ -865,9 +897,61 @@ pub struct IndexJob {
     pub attempts: u32,
     #[serde(default)]
     pub last_error: Option<String>,
+    #[serde(default)]
+    pub worker_id: Option<String>,
+    #[serde(default)]
+    pub lease_epoch: u64,
 }
 
-/// Persistent, idempotent index job queue (`representations/semantic-index/index-jobs.jsonl`).
+/// Exclusive cross-process/thread lock guarding IndexJobQueue `list -> modify -> save`.
+struct IndexQueueLock {
+    #[cfg(unix)]
+    file: fs::File,
+}
+
+impl IndexQueueLock {
+    fn acquire(root: &Path) -> Result<Self, String> {
+        let dir = root.join("representations").join("semantic-index");
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let file = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .open(dir.join(".index-jobs.lock"))
+            .map_err(|e| e.to_string())?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::io::AsRawFd;
+            extern "C" {
+                fn flock(fd: i32, operation: i32) -> i32;
+            }
+            if unsafe { flock(file.as_raw_fd(), 2) } != 0 {
+                return Err(std::io::Error::last_os_error().to_string());
+            }
+            Ok(Self { file })
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = file;
+            Ok(Self {})
+        }
+    }
+}
+
+#[cfg(unix)]
+impl Drop for IndexQueueLock {
+    fn drop(&mut self) {
+        use std::os::unix::io::AsRawFd;
+        extern "C" {
+            fn flock(fd: i32, operation: i32) -> i32;
+        }
+        unsafe {
+            let _ = flock(self.file.as_raw_fd(), 8);
+        }
+    }
+}
+
+/// Persistent, idempotent, flock-protected, lease-fenced index job queue.
 /// Indexing failures NEVER cause original registration to fail.
 #[derive(Clone, Debug)]
 pub struct IndexJobQueue {
@@ -886,7 +970,7 @@ impl IndexJobQueue {
             .join("index-jobs.jsonl")
     }
 
-    pub fn list(&self) -> Result<Vec<IndexJob>, String> {
+    fn load_unlocked(&self) -> Result<Vec<IndexJob>, String> {
         let p = self.path();
         if !p.exists() {
             return Ok(Vec::new());
@@ -901,7 +985,12 @@ impl IndexJobQueue {
         Ok(jobs)
     }
 
-    fn save(&self, jobs: &[IndexJob]) -> Result<(), String> {
+    pub fn list(&self) -> Result<Vec<IndexJob>, String> {
+        let _lock = IndexQueueLock::acquire(&self.root)?;
+        self.load_unlocked()
+    }
+
+    fn save_unlocked(&self, jobs: &[IndexJob]) -> Result<(), String> {
         static SEQ: AtomicU64 = AtomicU64::new(0);
         let p = self.path();
         if let Some(parent) = p.parent() {
@@ -927,15 +1016,18 @@ impl IndexJobQueue {
         })
     }
 
-    /// Enqueues an indexing job idempotently (deduplicated by `job_id`).
+    /// Enqueues an indexing job idempotently (deduplicated by `job_id`, flock-protected).
     pub fn enqueue(&self, mut job: IndexJob) -> Result<IndexJob, String> {
-        let mut jobs = self.list()?;
+        let _lock = IndexQueueLock::acquire(&self.root)?;
+        let mut jobs = self.load_unlocked()?;
         if let Some(existing) = jobs.iter().find(|j| j.job_id == job.job_id) {
             return Ok(existing.clone());
         }
         job.state = IndexJobState::Unindexed;
+        job.worker_id = None;
+        job.lease_epoch = 0;
         jobs.push(job.clone());
-        self.save(&jobs)?;
+        self.save_unlocked(&jobs)?;
         Ok(job)
     }
 
@@ -947,22 +1039,30 @@ impl IndexJobQueue {
 
     /// Recovers interrupted `Indexing` jobs back to `RetryPending`.
     pub fn recover_interrupted(&self) -> Result<usize, String> {
-        let mut jobs = self.list()?;
+        let _lock = IndexQueueLock::acquire(&self.root)?;
+        let mut jobs = self.load_unlocked()?;
         let mut n = 0usize;
         for j in &mut jobs {
             if j.state == IndexJobState::Indexing {
                 j.state = IndexJobState::RetryPending;
+                j.worker_id = None;
                 n += 1;
             }
         }
         if n > 0 {
-            self.save(&jobs)?;
+            self.save_unlocked(&jobs)?;
         }
         Ok(n)
     }
 
     pub fn claim_next(&self) -> Result<Option<IndexJob>, String> {
-        let mut jobs = self.list()?;
+        self.claim_next_for_worker("default-worker")
+    }
+
+    /// Atomically claims one pending/retry job under `flock` with incremented `lease_epoch`.
+    pub fn claim_next_for_worker(&self, worker_id: &str) -> Result<Option<IndexJob>, String> {
+        let _lock = IndexQueueLock::acquire(&self.root)?;
+        let mut jobs = self.load_unlocked()?;
         let Some(job) = jobs
             .iter_mut()
             .find(|j| matches!(j.state, IndexJobState::Unindexed | IndexJobState::RetryPending))
@@ -971,41 +1071,245 @@ impl IndexJobQueue {
         };
         job.state = IndexJobState::Indexing;
         job.attempts = job.attempts.saturating_add(1);
+        job.lease_epoch = job.lease_epoch.saturating_add(1);
+        job.worker_id = Some(worker_id.to_string());
         let claimed = job.clone();
-        self.save(&jobs)?;
+        self.save_unlocked(&jobs)?;
         Ok(Some(claimed))
     }
 
     pub fn mark_indexed(&self, job_id: &str) -> Result<(), String> {
-        let mut jobs = self.list()?;
+        let _lock = IndexQueueLock::acquire(&self.root)?;
+        let mut jobs = self.load_unlocked()?;
         if let Some(j) = jobs.iter_mut().find(|j| j.job_id == job_id) {
             j.state = IndexJobState::Indexed;
             j.last_error = None;
-            self.save(&jobs)?;
+            self.save_unlocked(&jobs)?;
         }
         Ok(())
     }
 
-    pub fn mark_retry(&self, job_id: &str, err: impl Into<String>) -> Result<(), String> {
-        let mut jobs = self.list()?;
-        if let Some(j) = jobs.iter_mut().find(|j| j.job_id == job_id) {
-            j.state = IndexJobState::RetryPending;
-            j.last_error = Some(err.into());
-            self.save(&jobs)?;
+    /// Fenced completion: rejects stale workers whose `worker_id` or `lease_epoch` no longer matches.
+    pub fn mark_indexed_fenced(
+        &self,
+        job_id: &str,
+        worker_id: &str,
+        lease_epoch: u64,
+    ) -> Result<(), String> {
+        let _lock = IndexQueueLock::acquire(&self.root)?;
+        let mut jobs = self.load_unlocked()?;
+        let Some(j) = jobs.iter_mut().find(|j| j.job_id == job_id) else {
+            return Err(format!("job not found: {job_id}"));
+        };
+        if j.state != IndexJobState::Indexing
+            || j.worker_id.as_deref() != Some(worker_id)
+            || j.lease_epoch != lease_epoch
+        {
+            return Err(format!("stale lease for job: {job_id}"));
         }
+        j.state = IndexJobState::Indexed;
+        j.last_error = None;
+        self.save_unlocked(&jobs)?;
+        Ok(())
+    }
+
+    pub fn mark_retry_fenced(
+        &self,
+        job_id: &str,
+        worker_id: &str,
+        lease_epoch: u64,
+        err: impl Into<String>,
+    ) -> Result<(), String> {
+        let _lock = IndexQueueLock::acquire(&self.root)?;
+        let mut jobs = self.load_unlocked()?;
+        let Some(j) = jobs.iter_mut().find(|j| j.job_id == job_id) else {
+            return Err(format!("job not found: {job_id}"));
+        };
+        if j.state != IndexJobState::Indexing
+            || j.worker_id.as_deref() != Some(worker_id)
+            || j.lease_epoch != lease_epoch
+        {
+            return Err(format!("stale lease for job: {job_id}"));
+        }
+        j.state = IndexJobState::RetryPending;
+        j.worker_id = None;
+        j.last_error = Some(err.into());
+        self.save_unlocked(&jobs)?;
         Ok(())
     }
 }
 
 // ---------------------------------------------------------------------------
-// P1: Process-local Hot / Warm / Cold index cache with explicit eviction
+// P0: Resident background SemanticIndexWorker
 // ---------------------------------------------------------------------------
 
-use std::sync::{Mutex, OnceLock};
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
+
+/// Resident background worker consuming `IndexJobQueue` and maintaining Warm snapshots.
+/// Stopping the worker never blocks original registration, read, or verify.
+pub struct SemanticIndexWorker {
+    running: Arc<AtomicBool>,
+    handle: Option<JoinHandle<()>>,
+}
+
+impl SemanticIndexWorker {
+    pub fn start(
+        store_root: PathBuf,
+        vocab: TagDictionary,
+        parser_revision: String,
+        worker_id: String,
+        poll_interval: Duration,
+    ) -> Self {
+        let running = Arc::new(AtomicBool::new(true));
+        let running_bg = Arc::clone(&running);
+        let handle = thread::spawn(move || {
+            let queue = IndexJobQueue::open(&store_root);
+            let _ = queue.recover_interrupted();
+            let store = crate::source::SourceStore::open(&store_root);
+            while running_bg.load(Ordering::Relaxed) {
+                match Self::process_one(&store, &queue, &vocab, &parser_revision, &worker_id) {
+                    Ok(true) => continue,
+                    Ok(false) | Err(_) => thread::sleep(poll_interval),
+                }
+            }
+        });
+        Self {
+            running,
+            handle: Some(handle),
+        }
+    }
+
+    pub fn process_one(
+        store: &crate::source::SourceStore,
+        queue: &IndexJobQueue,
+        vocab: &TagDictionary,
+        parser_revision: &str,
+        worker_id: &str,
+    ) -> Result<bool, String> {
+        let Some(job) = queue.claim_next_for_worker(worker_id)? else {
+            return Ok(false);
+        };
+        // Refuse forgotten sources immediately.
+        if store.is_forgotten(&job.source_sha256).unwrap_or(false)
+            || job
+                .memory_id
+                .as_deref()
+                .is_some_and(|m| store.is_memory_forgotten(&job.scope_id, m))
+        {
+            queue.mark_retry_fenced(&job.job_id, worker_id, job.lease_epoch, "source_forgotten")?;
+            return Ok(true);
+        }
+        let rec_opt = store
+            .find_records_by_sha(&job.source_sha256)
+            .ok()
+            .and_then(|v| {
+                v.into_iter().find(|r| {
+                    r.scope_id.as_deref() == Some(job.scope_id.as_str())
+                        && job
+                            .memory_id
+                            .as_deref()
+                            .map(|m| r.memory_id.as_deref() == Some(m))
+                            .unwrap_or(true)
+                })
+            });
+        let Some(rec) = rec_opt else {
+            queue.mark_retry_fenced(&job.job_id, worker_id, job.lease_epoch, "source_not_found")?;
+            return Ok(true);
+        };
+        let ptr_md = crate::media_integration::load_pointerized_markdown_for(
+            store.root(),
+            &job.scope_id,
+            job.memory_id.as_deref(),
+            &job.source_sha256,
+        );
+        let segs = crate::media_integration::load_pointerized_report_for(
+            store.root(),
+            &job.scope_id,
+            job.memory_id.as_deref(),
+            &job.source_sha256,
+        )
+        .map(|r| r.span_segments)
+        .unwrap_or_default();
+        let text = match ptr_md {
+            Some(t) => t,
+            None => match store.source_for_record(&rec) {
+                Ok(doc) => match crate::source::ByteRange::new(0, doc.byte_len())
+                    .and_then(|r| doc.read_byte_range(r))
+                {
+                    Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
+                    Err(e) => {
+                        queue.mark_retry_fenced(&job.job_id, worker_id, job.lease_epoch, e.to_string())?;
+                        return Ok(true);
+                    }
+                },
+                Err(e) => {
+                    queue.mark_retry_fenced(&job.job_id, worker_id, job.lease_epoch, e.to_string())?;
+                    return Ok(true);
+                }
+            },
+        };
+        let mut idx = SemanticTagIndex::load_warm_snapshot(store.root(), &job.scope_id)
+            .unwrap_or_else(|_| SemanticTagIndex::new(&job.scope_id));
+        let doc_id = idx
+            .anchors
+            .values()
+            .find(|a| a.source_sha256 == job.source_sha256 && a.memory_id == job.memory_id)
+            .map(|a| a.doc_id)
+            .unwrap_or_else(|| idx.anchors.keys().next_back().copied().unwrap_or(0) + 1);
+        let obs = observe_markdown_document(
+            &text,
+            &job.source_sha256,
+            job.source_generation.as_deref(),
+            &segs,
+            vocab,
+            parser_revision,
+            &[],
+        );
+        let anchor = SourceAnchor {
+            doc_id,
+            scope_id: job.scope_id.clone(),
+            memory_id: job.memory_id.clone(),
+            source_sha256: job.source_sha256.clone(),
+            source_generation: job.source_generation.clone(),
+            byte_start: 0,
+            byte_end: rec.size_bytes.unwrap_or(0),
+        };
+        if let Err(e) = idx.index_document(anchor, obs.raw_candidates, vocab) {
+            queue.mark_retry_fenced(&job.job_id, worker_id, job.lease_epoch, e)?;
+            return Ok(true);
+        }
+        if let Err(e) = idx.save_warm_snapshot(store.root()) {
+            queue.mark_retry_fenced(&job.job_id, worker_id, job.lease_epoch, e)?;
+            return Ok(true);
+        }
+        queue.mark_indexed_fenced(&job.job_id, worker_id, job.lease_epoch)?;
+        Ok(true)
+    }
+
+    pub fn stop(&mut self) {
+        self.running.store(false, Ordering::Relaxed);
+        if let Some(h) = self.handle.take() {
+            let _ = h.join();
+        }
+    }
+}
+
+impl Drop for SemanticIndexWorker {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+// ---------------------------------------------------------------------------
+// P2: Shared immutable Hot index cache (`Arc<SemanticTagIndex>`) with SHA-256 invalidation
+// ---------------------------------------------------------------------------
 
 struct HotEntry {
-    index: SemanticTagIndex,
-    disk_len: u64,
+    index: Arc<SemanticTagIndex>,
+    content_sha256: String,
 }
 
 fn hot_cache() -> &'static Mutex<BTreeMap<(PathBuf, String), HotEntry>> {
@@ -1013,33 +1317,41 @@ fn hot_cache() -> &'static Mutex<BTreeMap<(PathBuf, String), HotEntry>> {
     CACHE.get_or_init(|| Mutex::new(BTreeMap::new()))
 }
 
-/// Returns `(SemanticTagIndex, cache_tier)` where `cache_tier` is `"hot"` or `"warm"`.
-/// Automatically reloads from Warm if the snapshot file size changed.
-pub fn load_hot_or_warm(store_root: &Path, scope_id: &str) -> Result<(SemanticTagIndex, &'static str), String> {
-    let snap_path = store_root
+/// Returns `(Arc<SemanticTagIndex>, cache_tier)` without cloning the index on hits!
+/// Invalidates by snapshot SHA-256 (detecting same-size updates with different contents).
+pub fn load_hot_or_warm(store_root: &Path, scope_id: &str) -> Result<(Arc<SemanticTagIndex>, &'static str), String> {
+    let dir = store_root
         .join("representations")
         .join("semantic-index")
-        .join(scope_id)
-        .join("snapshot.json");
-    let disk_len = fs::metadata(&snap_path).map(|m| m.len()).map_err(|e| e.to_string())?;
+        .join(scope_id);
+    let snap_path = dir.join("snapshot.json");
+    let zst_path = dir.join("snapshot.json.zst");
+    let raw_bytes = if snap_path.exists() {
+        fs::read(&snap_path).map_err(|e| e.to_string())?
+    } else if zst_path.exists() {
+        fs::read(&zst_path).map_err(|e| e.to_string())?
+    } else {
+        return Err("warm snapshot not found".to_string());
+    };
+    let content_sha256 = sha256_hex(&raw_bytes);
     let key = (store_root.to_path_buf(), scope_id.to_string());
 
     {
         let guard = hot_cache().lock().unwrap_or_else(|e| e.into_inner());
         if let Some(entry) = guard.get(&key) {
-            if entry.disk_len == disk_len {
-                return Ok((entry.index.clone(), "hot"));
+            if entry.content_sha256 == content_sha256 {
+                return Ok((Arc::clone(&entry.index), "hot"));
             }
         }
     }
 
-    let loaded = SemanticTagIndex::load_warm_snapshot(store_root, scope_id)?;
+    let loaded = Arc::new(SemanticTagIndex::load_warm_snapshot(store_root, scope_id)?);
     let mut guard = hot_cache().lock().unwrap_or_else(|e| e.into_inner());
     guard.insert(
         key,
         HotEntry {
-            index: loaded.clone(),
-            disk_len,
+            index: Arc::clone(&loaded),
+            content_sha256,
         },
     );
     Ok((loaded, "warm"))

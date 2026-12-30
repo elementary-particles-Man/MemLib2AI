@@ -331,6 +331,8 @@ fn commit(store: &SourceStore, auth: &AuthContext, args: &serde_json::Value) -> 
             state: crate::semantic_tagger::IndexJobState::Unindexed,
             attempts: 0,
             last_error: None,
+            worker_id: None,
+            lease_epoch: 0,
         });
         fs::read(&assembled).ok().and_then(|md_bytes| {
             crate::media_integration::process_markdown_media(
