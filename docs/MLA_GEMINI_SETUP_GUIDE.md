@@ -14,7 +14,8 @@
 
 | 項目 | エンドポイント | 実測 |
 |---|---|---|
-| ローカル MCP | `http://127.0.0.1:18000/mcp` | HTTP 200（`mla_status`: 397件） |
+| サーバー待受（`mla.json` 標準） | `0.0.0.0:18000`（IPv4全IF・LAN共有標準） | 稼働中（PID `460779`） |
+| LAN 内クライアント接続先 | `http://<MLAホストのLAN_IP>:18000/mcp` | HTTP 200（同一ホストのみ `127.0.0.1:18000` 可） |
 | 外部 HTTPS MCP（Quick Tunnel） | `https://sections-territory-helps-video.trycloudflare.com/mcp` | HTTP 200（`mla_status`: 397件） |
 | ヘルスチェック（認証不要） | `GET /health` | `{"status":"ok"}` |
 | OAuth Protected Resource Metadata | `GET /.well-known/oauth-protected-resource` | HTTP 200（`authorization_servers`, `resource`） |
@@ -42,7 +43,7 @@ Gemini CLI はグローバル設定 `~/.gemini/settings.json`（またはプロ�
    {
      "mcpServers": {
        "mla": {
-         "httpUrl": "http://127.0.0.1:18000/mcp",
+         "httpUrl": "http://<MLAホストのLAN_IP>:18000/mcp",
          "headers": {
            "Authorization": "Bearer ${MLA_HTTP_TOKEN}"
          }
@@ -50,9 +51,10 @@ Gemini CLI はグローバル設定 `~/.gemini/settings.json`（またはプロ�
      }
    }
    ```
+   （MLA サーバー側は `0.0.0.0:18000` で待受しているため LAN 内別端末から接続できます。同一ホストからのみ接続する場合は `127.0.0.1:18000` も利用可能です。）
    - CLI コマンドで追加する場合:
      ```bash
-     gemini mcp add --transport http --scope user mla http://127.0.0.1:18000/mcp
+     gemini mcp add --transport http --scope user mla http://<MLAホストのLAN_IP>:18000/mcp
      ```
      （ヘッダ付きで使う場合は上記 `settings.json` に `headers` を追記してください。）
 3. Gemini CLI を再起動し、接続を確認する:
@@ -150,7 +152,7 @@ Gemini 側で MLA が接続できたら、最初に以下を確認してくだ�
 
 | 項目 | 状態 |
 |---|---|
-| MLA ローカル `18000` / 外部 Quick Tunnel HTTPS の MCP 応答 | **検証済み（HTTP 200）** |
+| MLA サーバー待受 `0.0.0.0:18000` / LAN 内接続・外部 Quick Tunnel HTTPS | **検証済み（HTTP 200）** |
 | MLA OAuth メタデータ (`/.well-known/oauth-*`) / `openapi.json` | **検証済み（HTTP 200）** |
 | Codex 経由での MLA OAuth 自動認可 + 16/16 ツール実疎通 | **検証済み（PASS）** |
 | Gemini CLI からの `httpUrl` + Bearer / `/mcp auth mla` 実機接続 | **未検証（公式仕様調査に基づく手順）** |
