@@ -728,6 +728,9 @@ impl SemanticTagIndex {
     }
 
     /// Saves a deterministic, SHA-256 verified Warm snapshot atomically.
+    /// P3: Stores compressed `snapshot.json.zst` as the primary format when smaller than JSON
+    /// (no duplicate uncompressed `snapshot.json`), plus a tiny `snapshot.rev` token file for
+    /// O(1) Hot cache validation without re-reading or re-hashing the full snapshot.
     pub fn save_warm_snapshot(&self, store_root: &Path) -> Result<PathBuf, String> {
         static SEQ: AtomicU64 = AtomicU64::new(0);
         let dir = store_root
@@ -748,51 +751,84 @@ impl SemanticTagIndex {
             scope_id: self.scope_id.clone(),
             generation: self.generation,
             dictionary_version: self.dictionary_version.clone(),
-            payload_sha256,
+            payload_sha256: payload_sha256.clone(),
             payload_json,
         };
-        let mut env_bytes = serde_json::to_vec(&env).map_err(|e| e.to_string())?;
-        let final_path = dir.join("snapshot.json");
+        let env_bytes = serde_json::to_vec(&env).map_err(|e| e.to_string())?;
         let seq = SEQ.fetch_add(1, Ordering::Relaxed);
-        let tmp_path = dir.join(format!(".snapshot.tmp.{}.{}", std::process::id(), seq));
-        fs::write(&tmp_path, &env_bytes).map_err(|e| {
-            let _ = fs::remove_file(&tmp_path);
-            e.to_string()
-        })?;
-        fs::rename(&tmp_path, &final_path).map_err(|e| {
-            let _ = fs::remove_file(&tmp_path);
-            e.to_string()
-        })?;
-        // P3: Also persist zstd-compressed Warm snapshot for compact storage.
-        if let Ok(zst_bytes) = zstd::encode_all(env_bytes.as_slice(), 3) {
+        let json_final = dir.join("snapshot.json");
+        let zst_final = dir.join("snapshot.json.zst");
+
+        let final_path = if let Ok(zst_bytes) = zstd::encode_all(env_bytes.as_slice(), 3) {
             if zst_bytes.len() < env_bytes.len() {
-                let zst_final = dir.join("snapshot.json.zst");
                 let zst_tmp = dir.join(format!(".snapshot.zst.tmp.{}.{}", std::process::id(), seq));
-                if fs::write(&zst_tmp, &zst_bytes).is_ok() {
-                    let _ = fs::rename(&zst_tmp, &zst_final);
-                } else {
+                fs::write(&zst_tmp, &zst_bytes).map_err(|e| {
                     let _ = fs::remove_file(&zst_tmp);
-                }
+                    e.to_string()
+                })?;
+                fs::rename(&zst_tmp, &zst_final).map_err(|e| {
+                    let _ = fs::remove_file(&zst_tmp);
+                    e.to_string()
+                })?;
+                // Remove stale uncompressed copy if it exists so compressed-only is the norm.
+                let _ = fs::remove_file(&json_final);
+                zst_final
+            } else {
+                let tmp_path = dir.join(format!(".snapshot.tmp.{}.{}", std::process::id(), seq));
+                fs::write(&tmp_path, &env_bytes).map_err(|e| {
+                    let _ = fs::remove_file(&tmp_path);
+                    e.to_string()
+                })?;
+                fs::rename(&tmp_path, &json_final).map_err(|e| {
+                    let _ = fs::remove_file(&tmp_path);
+                    e.to_string()
+                })?;
+                let _ = fs::remove_file(&zst_final);
+                json_final
             }
-        }
-        env_bytes.clear();
+        } else {
+            let tmp_path = dir.join(format!(".snapshot.tmp.{}.{}", std::process::id(), seq));
+            fs::write(&tmp_path, &env_bytes).map_err(|e| {
+                let _ = fs::remove_file(&tmp_path);
+                e.to_string()
+            })?;
+            fs::rename(&tmp_path, &json_final).map_err(|e| {
+                let _ = fs::remove_file(&tmp_path);
+                e.to_string()
+            })?;
+            json_final
+        };
+
+        // Write tiny rev descriptor atomically for O(1) Hot cache validation (P0).
+        let stored_len = fs::metadata(&final_path).map(|m| m.len()).unwrap_or(0);
+        let rev_token = format!("{}:{}:{}", self.generation, stored_len, payload_sha256);
+        let rev_final = dir.join("snapshot.rev");
+        let rev_tmp = dir.join(format!(".snapshot.rev.tmp.{}.{}", std::process::id(), seq));
+        fs::write(&rev_tmp, rev_token.as_bytes()).map_err(|e| {
+            let _ = fs::remove_file(&rev_tmp);
+            e.to_string()
+        })?;
+        fs::rename(&rev_tmp, &rev_final).map_err(|e| {
+            let _ = fs::remove_file(&rev_tmp);
+            e.to_string()
+        })?;
         Ok(final_path)
     }
 
-    /// Loads and SHA-256 verifies a Warm snapshot (prefers `snapshot.json.zst` when present
-    /// only if `snapshot.json` is absent or matches; corrupt snapshots fail closed).
+    /// Loads and SHA-256 verifies a Warm snapshot (prefers `snapshot.json.zst`).
+    /// Corrupt snapshots fail closed and never return an empty index.
     pub fn load_warm_snapshot(store_root: &Path, scope_id: &str) -> Result<Self, String> {
         let dir = store_root
             .join("representations")
             .join("semantic-index")
             .join(scope_id);
-        let json_path = dir.join("snapshot.json");
         let zst_path = dir.join("snapshot.json.zst");
-        let bytes = if json_path.exists() {
-            fs::read(&json_path).map_err(|e| e.to_string())?
-        } else if zst_path.exists() {
+        let json_path = dir.join("snapshot.json");
+        let bytes = if zst_path.exists() {
             let comp = fs::read(&zst_path).map_err(|e| e.to_string())?;
             zstd::decode_all(comp.as_slice()).map_err(|e| e.to_string())?
+        } else if json_path.exists() {
+            fs::read(&json_path).map_err(|e| e.to_string())?
         } else {
             return Err("warm snapshot not found".to_string());
         };
@@ -882,6 +918,8 @@ pub enum IndexJobState {
     Indexing,
     Indexed,
     RetryPending,
+    SkippedForgotten,
+    FailedPermanent,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1120,6 +1158,18 @@ impl IndexJobQueue {
         lease_epoch: u64,
         err: impl Into<String>,
     ) -> Result<(), String> {
+        self.mark_state_fenced(job_id, worker_id, lease_epoch, IndexJobState::RetryPending, Some(err.into()))
+    }
+
+    /// Fenced transition into any state (including terminal `SkippedForgotten` / `FailedPermanent`).
+    pub fn mark_state_fenced(
+        &self,
+        job_id: &str,
+        worker_id: &str,
+        lease_epoch: u64,
+        new_state: IndexJobState,
+        err: Option<String>,
+    ) -> Result<(), String> {
         let _lock = IndexQueueLock::acquire(&self.root)?;
         let mut jobs = self.load_unlocked()?;
         let Some(j) = jobs.iter_mut().find(|j| j.job_id == job_id) else {
@@ -1131,10 +1181,26 @@ impl IndexJobQueue {
         {
             return Err(format!("stale lease for job: {job_id}"));
         }
-        j.state = IndexJobState::RetryPending;
-        j.worker_id = None;
-        j.last_error = Some(err.into());
+        j.state = new_state;
+        j.worker_id = if new_state == IndexJobState::Indexed { j.worker_id.clone() } else { None };
+        j.last_error = err;
         self.save_unlocked(&jobs)?;
+        Ok(())
+    }
+
+    /// Verifies that `(worker_id, lease_epoch)` still owns `job_id` before publishing Warm state.
+    pub fn verify_lease(&self, job_id: &str, worker_id: &str, lease_epoch: u64) -> Result<(), String> {
+        let _lock = IndexQueueLock::acquire(&self.root)?;
+        let jobs = self.load_unlocked()?;
+        let Some(j) = jobs.iter().find(|j| j.job_id == job_id) else {
+            return Err(format!("job not found: {job_id}"));
+        };
+        if j.state != IndexJobState::Indexing
+            || j.worker_id.as_deref() != Some(worker_id)
+            || j.lease_epoch != lease_epoch
+        {
+            return Err(format!("stale lease for job: {job_id}"));
+        }
         Ok(())
     }
 }
@@ -1192,14 +1258,20 @@ impl SemanticIndexWorker {
         let Some(job) = queue.claim_next_for_worker(worker_id)? else {
             return Ok(false);
         };
-        // Refuse forgotten sources immediately.
+        // P2: Refuse forgotten sources terminally (never spin back into RetryPending).
         if store.is_forgotten(&job.source_sha256).unwrap_or(false)
             || job
                 .memory_id
                 .as_deref()
                 .is_some_and(|m| store.is_memory_forgotten(&job.scope_id, m))
         {
-            queue.mark_retry_fenced(&job.job_id, worker_id, job.lease_epoch, "source_forgotten")?;
+            queue.mark_state_fenced(
+                &job.job_id,
+                worker_id,
+                job.lease_epoch,
+                IndexJobState::SkippedForgotten,
+                Some("source_forgotten".to_string()),
+            )?;
             return Ok(true);
         }
         let rec_opt = store
@@ -1216,7 +1288,14 @@ impl SemanticIndexWorker {
                 })
             });
         let Some(rec) = rec_opt else {
-            queue.mark_retry_fenced(&job.job_id, worker_id, job.lease_epoch, "source_not_found")?;
+            // P2: Missing source is terminal rather than infinite retry.
+            queue.mark_state_fenced(
+                &job.job_id,
+                worker_id,
+                job.lease_epoch,
+                IndexJobState::FailedPermanent,
+                Some("source_not_found".to_string()),
+            )?;
             return Ok(true);
         };
         let ptr_md = crate::media_integration::load_pointerized_markdown_for(
@@ -1251,8 +1330,20 @@ impl SemanticIndexWorker {
                 }
             },
         };
-        let mut idx = SemanticTagIndex::load_warm_snapshot(store.root(), &job.scope_id)
-            .unwrap_or_else(|_| SemanticTagIndex::new(&job.scope_id));
+        // P1: Distinguish initial absence from corruption — NEVER overwrite a corrupt index with empty!
+        let mut idx = match SemanticTagIndex::load_warm_snapshot(store.root(), &job.scope_id) {
+            Ok(existing) => existing,
+            Err(msg) if msg == "warm snapshot not found" => SemanticTagIndex::new(&job.scope_id),
+            Err(msg) => {
+                queue.mark_retry_fenced(
+                    &job.job_id,
+                    worker_id,
+                    job.lease_epoch,
+                    format!("corrupt_warm_snapshot_preserved: {msg}"),
+                )?;
+                return Ok(true);
+            }
+        };
         let doc_id = idx
             .anchors
             .values()
@@ -1280,6 +1371,10 @@ impl SemanticIndexWorker {
         if let Err(e) = idx.index_document(anchor, obs.raw_candidates, vocab) {
             queue.mark_retry_fenced(&job.job_id, worker_id, job.lease_epoch, e)?;
             return Ok(true);
+        }
+        // P1: Verify lease BEFORE publishing Warm snapshot so stale workers never overwrite newer Warm!
+        if let Err(e) = queue.verify_lease(&job.job_id, worker_id, job.lease_epoch) {
+            return Err(e);
         }
         if let Err(e) = idx.save_warm_snapshot(store.root()) {
             queue.mark_retry_fenced(&job.job_id, worker_id, job.lease_epoch, e)?;
@@ -1309,7 +1404,7 @@ impl Drop for SemanticIndexWorker {
 
 struct HotEntry {
     index: Arc<SemanticTagIndex>,
-    content_sha256: String,
+    rev_token: String,
 }
 
 fn hot_cache() -> &'static Mutex<BTreeMap<(PathBuf, String), HotEntry>> {
@@ -1317,41 +1412,40 @@ fn hot_cache() -> &'static Mutex<BTreeMap<(PathBuf, String), HotEntry>> {
     CACHE.get_or_init(|| Mutex::new(BTreeMap::new()))
 }
 
-/// Returns `(Arc<SemanticTagIndex>, cache_tier)` without cloning the index on hits!
-/// Invalidates by snapshot SHA-256 (detecting same-size updates with different contents).
+/// P0: True resident Hot index returning `(Arc<SemanticTagIndex>, cache_tier)`.
+/// On Hot hits, only the tiny `snapshot.rev` descriptor (~80 B) is read — NO full Warm
+/// snapshot read and NO SHA-256 recomputation! Same-size different-content updates are
+/// still detected because `snapshot.rev` embeds `generation:len:payload_sha256`.
 pub fn load_hot_or_warm(store_root: &Path, scope_id: &str) -> Result<(Arc<SemanticTagIndex>, &'static str), String> {
     let dir = store_root
         .join("representations")
         .join("semantic-index")
         .join(scope_id);
-    let snap_path = dir.join("snapshot.json");
-    let zst_path = dir.join("snapshot.json.zst");
-    let raw_bytes = if snap_path.exists() {
-        fs::read(&snap_path).map_err(|e| e.to_string())?
-    } else if zst_path.exists() {
-        fs::read(&zst_path).map_err(|e| e.to_string())?
-    } else {
-        return Err("warm snapshot not found".to_string());
-    };
-    let content_sha256 = sha256_hex(&raw_bytes);
+    let rev_path = dir.join("snapshot.rev");
     let key = (store_root.to_path_buf(), scope_id.to_string());
 
-    {
-        let guard = hot_cache().lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(entry) = guard.get(&key) {
-            if entry.content_sha256 == content_sha256 {
-                return Ok((Arc::clone(&entry.index), "hot"));
+    if let Ok(rev_token) = fs::read_to_string(&rev_path) {
+        let rev_token = rev_token.trim().to_string();
+        if !rev_token.is_empty() {
+            let guard = hot_cache().lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(entry) = guard.get(&key) {
+                if entry.rev_token == rev_token {
+                    return Ok((Arc::clone(&entry.index), "hot"));
+                }
             }
         }
     }
 
     let loaded = Arc::new(SemanticTagIndex::load_warm_snapshot(store_root, scope_id)?);
+    let rev_token = fs::read_to_string(&rev_path)
+        .map(|s| s.trim().to_string())
+        .unwrap_or_else(|_| format!("{}:legacy", loaded.generation()));
     let mut guard = hot_cache().lock().unwrap_or_else(|e| e.into_inner());
     guard.insert(
         key,
         HotEntry {
             index: Arc::clone(&loaded),
-            content_sha256,
+            rev_token,
         },
     );
     Ok((loaded, "warm"))
@@ -1512,8 +1606,8 @@ mod tests {
         assert_eq!(loaded.query_and(&[t]).len(), 1);
 
         // Corrupt snapshot must fail closed!
-        let mut raw = fs::read_to_string(&snap).unwrap();
-        raw.push('x');
+        let mut raw = fs::read(&snap).unwrap();
+        raw.push(b'x');
         fs::write(&snap, raw).unwrap();
         assert!(SemanticTagIndex::load_warm_snapshot(&dir, "ws").is_err());
 
