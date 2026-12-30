@@ -14,6 +14,7 @@ It stores immutable originals, derived source maps, verified indexes, and explic
 > - [AI Usage & Execution Protocol (`docs/MLA_AI_USAGE_GUIDE.md`)](docs/MLA_AI_USAGE_GUIDE.md)
 > - [MCP API Reference — All 16 Tools (`docs/MLA_MCP_API_REFERENCE.md`)](docs/MLA_MCP_API_REFERENCE.md)
 > - [Quick Start Guide (`docs/MLA_QUICK_START.md`)](docs/MLA_QUICK_START.md)
+> - [Gemini Setup Guide (`docs/MLA_GEMINI_SETUP_GUIDE.md`)](docs/MLA_GEMINI_SETUP_GUIDE.md)
 > - Detailed milestone and commit history: **[CHANGELOG.md](CHANGELOG.md)**.
 
 ---
