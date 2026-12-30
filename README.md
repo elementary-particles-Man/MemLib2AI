@@ -5,11 +5,16 @@ It stores immutable originals, derived source maps, verified indexes, and explic
 
 - **Crate / Language**: `memlib2ai-core` v0.1.0 (Rust 2021 edition, zero required AI/LLM dependencies)
 - **API / MCP Protocol**: `mla-mcp-api-v1` / MCP `2026-07-28` (`2025-11-25` backward compatible, `resultType: "complete"`)
-- **Integrated `main` Baseline**: `e8ec7c7` (`MLA-REFINE-002`–`005` + `MLA-P0-LOGICAL-FORGET` merged via `--no-ff`; **119 passed / 1 known parallel flake / 2 ignored** — 120 runnable / 122 total, **0 release warnings**)
+- **Integrated `main` Baseline**: `b9b5348` (`MLA-PRODUCTION-DEPLOY-001` deployed on `0.0.0.0:18000`; **Rust 58 suites / 214 passed / 0 failed**, **Python 24 + 1,011 passed**, **Search Completeness 160 / 160**)
 - **License**: [MITNC-1.0 (`LicenseRef-MITNC-1.0`)](LICENSE) — excludes Anthropic, PBC and Affiliated/Excluded Parties.
 
-> Detailed milestone and commit history: see **[CHANGELOG.md](CHANGELOG.md)**.
-> Note: The running `mla-mcp.service` daemon on the dev host is **not** automatically restarted by merges — see [Known Boundaries & Open Technical TODOs](#known-boundaries--open-technical-todos).
+> **Official Manuals (`MLA-USER-MANUAL-001`)**:
+> - [日本語正式利用マニュアル (`docs/MLA_USER_MANUAL_JA.md`)](docs/MLA_USER_MANUAL_JA.md)
+> - [English Official User Manual (`docs/MLA_USER_MANUAL_EN.md`)](docs/MLA_USER_MANUAL_EN.md)
+> - [AI Usage & Execution Protocol (`docs/MLA_AI_USAGE_GUIDE.md`)](docs/MLA_AI_USAGE_GUIDE.md)
+> - [MCP API Reference — All 16 Tools (`docs/MLA_MCP_API_REFERENCE.md`)](docs/MLA_MCP_API_REFERENCE.md)
+> - [Quick Start Guide (`docs/MLA_QUICK_START.md`)](docs/MLA_QUICK_START.md)
+> - Detailed milestone and commit history: **[CHANGELOG.md](CHANGELOG.md)**.
 
 ---
 
@@ -20,8 +25,8 @@ It stores immutable originals, derived source maps, verified indexes, and explic
         │                          │
    (stdio JSON-RPC)       (HTTPS + OAuth 2.0 / Bearer)
         ▼                          ▼
-  mla mcp-server            mla mcp-http (127.0.0.1:18130)
-  (RC1: 2 read-only)        (11 MCP tools + /openapi.json + /health)
+  mla mcp-server            mla mcp-http (0.0.0.0:18000 via mla.json)
+  (stdio JSON-RPC)          (16 MCP tools + /openapi.json + /health + SemanticIndexWorker)
         │                          │
         └──────────┬───────────────┘
                    ▼
