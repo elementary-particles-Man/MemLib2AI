@@ -1,0 +1,3734 @@
+{
+  "total_cases": 160,
+  "passed": 160,
+  "failed": 0,
+  "exact_match_rate_pct": 100.0,
+  "total_false_positives": 0,
+  "total_false_negatives": 0,
+  "total_duplicates": 0,
+  "total_invalid_refs": 0,
+  "fulltext_jp_spot_check": true,
+  "corpus_docs": 274,
+  "cases": [
+    {
+      "id": "EX-00",
+      "category": "exists",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 300
+          }
+        ]
+      },
+      "expected_count": 12,
+      "actual_count": 12,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 1.176,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "EX-01",
+      "category": "exists",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 301
+          }
+        ]
+      },
+      "expected_count": 16,
+      "actual_count": 16,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.813,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "EX-02",
+      "category": "exists",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 302
+          }
+        ]
+      },
+      "expected_count": 20,
+      "actual_count": 20,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.836,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "EX-03",
+      "category": "exists",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 303
+          }
+        ]
+      },
+      "expected_count": 24,
+      "actual_count": 24,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.831,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "EX-04",
+      "category": "exists",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 304
+          }
+        ]
+      },
+      "expected_count": 28,
+      "actual_count": 28,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 1.583,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "EX-05",
+      "category": "exists",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 305
+          }
+        ]
+      },
+      "expected_count": 32,
+      "actual_count": 32,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 1.6,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "EX-06",
+      "category": "exists",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 306
+          }
+        ]
+      },
+      "expected_count": 36,
+      "actual_count": 36,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 1.666,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "EX-07",
+      "category": "exists",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 307
+          }
+        ]
+      },
+      "expected_count": 40,
+      "actual_count": 40,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 1.709,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "EX-08",
+      "category": "exists",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 308
+          }
+        ]
+      },
+      "expected_count": 44,
+      "actual_count": 44,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 1.795,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "EX-09",
+      "category": "exists",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 309
+          }
+        ]
+      },
+      "expected_count": 48,
+      "actual_count": 48,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 1.821,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "EX-10",
+      "category": "exists",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 310
+          }
+        ]
+      },
+      "expected_count": 52,
+      "actual_count": 52,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 2.695,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "EX-11",
+      "category": "exists",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 311
+          }
+        ]
+      },
+      "expected_count": 56,
+      "actual_count": 56,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 2.74,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "EX-12",
+      "category": "exists",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 312
+          }
+        ]
+      },
+      "expected_count": 60,
+      "actual_count": 60,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 2.898,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "EX-13",
+      "category": "exists",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 313
+          }
+        ]
+      },
+      "expected_count": 64,
+      "actual_count": 64,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 3.037,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "EX-14",
+      "category": "exists",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 314
+          }
+        ]
+      },
+      "expected_count": 68,
+      "actual_count": 68,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 2.976,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "EX-15",
+      "category": "exists",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 315
+          }
+        ]
+      },
+      "expected_count": 72,
+      "actual_count": 72,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 2.947,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "EX-16",
+      "category": "exists",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 316
+          }
+        ]
+      },
+      "expected_count": 76,
+      "actual_count": 76,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 3.758,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "EX-17",
+      "category": "exists",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 317
+          }
+        ]
+      },
+      "expected_count": 80,
+      "actual_count": 80,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 3.761,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "EX-18",
+      "category": "exists",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 318
+          }
+        ]
+      },
+      "expected_count": 84,
+      "actual_count": 84,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 3.778,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "EX-19",
+      "category": "exists",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 319
+          }
+        ]
+      },
+      "expected_count": 88,
+      "actual_count": 88,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 3.894,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "AB-00",
+      "category": "absent",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 50,
+            "tag_id": 500
+          }
+        ]
+      },
+      "expected_count": 0,
+      "actual_count": 0,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.439,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "AB-01",
+      "category": "absent",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 50,
+            "tag_id": 501
+          }
+        ]
+      },
+      "expected_count": 0,
+      "actual_count": 0,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.43,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "AB-02",
+      "category": "absent",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 50,
+            "tag_id": 502
+          }
+        ]
+      },
+      "expected_count": 0,
+      "actual_count": 0,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.433,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "AB-03",
+      "category": "absent",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 50,
+            "tag_id": 503
+          }
+        ]
+      },
+      "expected_count": 0,
+      "actual_count": 0,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.426,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "AB-04",
+      "category": "absent",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 50,
+            "tag_id": 504
+          }
+        ]
+      },
+      "expected_count": 0,
+      "actual_count": 0,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.417,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "AB-05",
+      "category": "absent",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 50,
+            "tag_id": 505
+          }
+        ]
+      },
+      "expected_count": 0,
+      "actual_count": 0,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.424,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "AB-06",
+      "category": "absent",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 50,
+            "tag_id": 506
+          }
+        ]
+      },
+      "expected_count": 0,
+      "actual_count": 0,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.412,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "AB-07",
+      "category": "absent",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 50,
+            "tag_id": 507
+          }
+        ]
+      },
+      "expected_count": 0,
+      "actual_count": 0,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.423,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "AB-08",
+      "category": "absent",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 50,
+            "tag_id": 508
+          }
+        ]
+      },
+      "expected_count": 0,
+      "actual_count": 0,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.412,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "AB-09",
+      "category": "absent",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 50,
+            "tag_id": 509
+          }
+        ]
+      },
+      "expected_count": 0,
+      "actual_count": 0,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.415,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "AB-10",
+      "category": "absent",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 50,
+            "tag_id": 510
+          }
+        ]
+      },
+      "expected_count": 0,
+      "actual_count": 0,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.431,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "AB-11",
+      "category": "absent",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 50,
+            "tag_id": 511
+          }
+        ]
+      },
+      "expected_count": 0,
+      "actual_count": 0,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.46,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "AB-12",
+      "category": "absent",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 50,
+            "tag_id": 512
+          }
+        ]
+      },
+      "expected_count": 0,
+      "actual_count": 0,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.422,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "AB-13",
+      "category": "absent",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 50,
+            "tag_id": 513
+          }
+        ]
+      },
+      "expected_count": 0,
+      "actual_count": 0,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.422,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "AB-14",
+      "category": "absent",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 50,
+            "tag_id": 514
+          }
+        ]
+      },
+      "expected_count": 0,
+      "actual_count": 0,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.433,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "AB-15",
+      "category": "absent",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 50,
+            "tag_id": 515
+          }
+        ]
+      },
+      "expected_count": 0,
+      "actual_count": 0,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.451,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "AB-16",
+      "category": "absent",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 50,
+            "tag_id": 516
+          }
+        ]
+      },
+      "expected_count": 0,
+      "actual_count": 0,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.426,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "AB-17",
+      "category": "absent",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 50,
+            "tag_id": 517
+          }
+        ]
+      },
+      "expected_count": 0,
+      "actual_count": 0,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.413,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "AB-18",
+      "category": "absent",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 50,
+            "tag_id": 518
+          }
+        ]
+      },
+      "expected_count": 0,
+      "actual_count": 0,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.432,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "AB-19",
+      "category": "absent",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 50,
+            "tag_id": 519
+          }
+        ]
+      },
+      "expected_count": 0,
+      "actual_count": 0,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.422,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "SG-00",
+      "category": "singleton",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 10,
+            "tag_id": 100
+          }
+        ]
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.59,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "SG-01",
+      "category": "singleton",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 10,
+            "tag_id": 101
+          }
+        ]
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.445,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "SG-02",
+      "category": "singleton",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 10,
+            "tag_id": 102
+          }
+        ]
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.43,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "SG-03",
+      "category": "singleton",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 10,
+            "tag_id": 103
+          }
+        ]
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.435,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "SG-04",
+      "category": "singleton",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 10,
+            "tag_id": 104
+          }
+        ]
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.428,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "SG-05",
+      "category": "singleton",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 10,
+            "tag_id": 105
+          }
+        ]
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.438,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "SG-06",
+      "category": "singleton",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 10,
+            "tag_id": 106
+          }
+        ]
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.425,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "SG-07",
+      "category": "singleton",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 10,
+            "tag_id": 107
+          }
+        ]
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.441,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "SG-08",
+      "category": "singleton",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 10,
+            "tag_id": 108
+          }
+        ]
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.431,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "SG-09",
+      "category": "singleton",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 10,
+            "tag_id": 109
+          }
+        ]
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.443,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "SG-10",
+      "category": "singleton",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 10,
+            "tag_id": 110
+          }
+        ]
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.426,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "SG-11",
+      "category": "singleton",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 10,
+            "tag_id": 111
+          }
+        ]
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.441,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "SG-12",
+      "category": "singleton",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 10,
+            "tag_id": 112
+          }
+        ]
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.433,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "SG-13",
+      "category": "singleton",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 10,
+            "tag_id": 113
+          }
+        ]
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.436,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "SG-14",
+      "category": "singleton",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 10,
+            "tag_id": 114
+          }
+        ]
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.441,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "SG-15",
+      "category": "singleton",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 10,
+            "tag_id": 115
+          }
+        ]
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.427,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "SG-16",
+      "category": "singleton",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 10,
+            "tag_id": 116
+          }
+        ]
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.438,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "SG-17",
+      "category": "singleton",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 10,
+            "tag_id": 117
+          }
+        ]
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.435,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "SG-18",
+      "category": "singleton",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 10,
+            "tag_id": 118
+          }
+        ]
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.438,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "SG-19",
+      "category": "singleton",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 10,
+            "tag_id": 119
+          }
+        ]
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.447,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "FW-00",
+      "category": "few",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 20,
+            "tag_id": 200
+          }
+        ]
+      },
+      "expected_count": 2,
+      "actual_count": 2,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.461,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "FW-01",
+      "category": "few",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 20,
+            "tag_id": 201
+          }
+        ]
+      },
+      "expected_count": 3,
+      "actual_count": 3,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.458,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "FW-02",
+      "category": "few",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 20,
+            "tag_id": 202
+          }
+        ]
+      },
+      "expected_count": 4,
+      "actual_count": 4,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.481,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "FW-03",
+      "category": "few",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 20,
+            "tag_id": 203
+          }
+        ]
+      },
+      "expected_count": 5,
+      "actual_count": 5,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.482,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "FW-04",
+      "category": "few",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 20,
+            "tag_id": 204
+          }
+        ]
+      },
+      "expected_count": 6,
+      "actual_count": 6,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.937,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "FW-05",
+      "category": "few",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 20,
+            "tag_id": 205
+          }
+        ]
+      },
+      "expected_count": 7,
+      "actual_count": 7,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.997,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "FW-06",
+      "category": "few",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 20,
+            "tag_id": 206
+          }
+        ]
+      },
+      "expected_count": 8,
+      "actual_count": 8,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.986,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "FW-07",
+      "category": "few",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 20,
+            "tag_id": 207
+          }
+        ]
+      },
+      "expected_count": 9,
+      "actual_count": 9,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.997,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "FW-08",
+      "category": "few",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 20,
+            "tag_id": 208
+          }
+        ]
+      },
+      "expected_count": 10,
+      "actual_count": 10,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 1.028,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "FW-09",
+      "category": "few",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 20,
+            "tag_id": 209
+          }
+        ]
+      },
+      "expected_count": 2,
+      "actual_count": 2,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.559,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "FW-10",
+      "category": "few",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 20,
+            "tag_id": 210
+          }
+        ]
+      },
+      "expected_count": 3,
+      "actual_count": 3,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.492,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "FW-11",
+      "category": "few",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 20,
+            "tag_id": 211
+          }
+        ]
+      },
+      "expected_count": 4,
+      "actual_count": 4,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.48,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "FW-12",
+      "category": "few",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 20,
+            "tag_id": 212
+          }
+        ]
+      },
+      "expected_count": 5,
+      "actual_count": 5,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.474,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "FW-13",
+      "category": "few",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 20,
+            "tag_id": 213
+          }
+        ]
+      },
+      "expected_count": 6,
+      "actual_count": 6,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.961,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "FW-14",
+      "category": "few",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 20,
+            "tag_id": 214
+          }
+        ]
+      },
+      "expected_count": 7,
+      "actual_count": 7,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.968,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "FW-15",
+      "category": "few",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 20,
+            "tag_id": 215
+          }
+        ]
+      },
+      "expected_count": 8,
+      "actual_count": 8,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 1.002,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "FW-16",
+      "category": "few",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 20,
+            "tag_id": 216
+          }
+        ]
+      },
+      "expected_count": 9,
+      "actual_count": 9,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.993,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "FW-17",
+      "category": "few",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 20,
+            "tag_id": 217
+          }
+        ]
+      },
+      "expected_count": 10,
+      "actual_count": 10,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 1.013,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "FW-18",
+      "category": "few",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 20,
+            "tag_id": 218
+          }
+        ]
+      },
+      "expected_count": 2,
+      "actual_count": 2,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.456,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "FW-19",
+      "category": "few",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 20,
+            "tag_id": 219
+          }
+        ]
+      },
+      "expected_count": 3,
+      "actual_count": 3,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.456,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "MN-00",
+      "category": "many",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 300
+          }
+        ]
+      },
+      "expected_count": 12,
+      "actual_count": 12,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.561,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "MN-01",
+      "category": "many",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 301
+          }
+        ]
+      },
+      "expected_count": 16,
+      "actual_count": 16,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.602,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "MN-02",
+      "category": "many",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 302
+          }
+        ]
+      },
+      "expected_count": 20,
+      "actual_count": 20,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.634,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "MN-03",
+      "category": "many",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 303
+          }
+        ]
+      },
+      "expected_count": 24,
+      "actual_count": 24,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 1.227,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "MN-04",
+      "category": "many",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 304
+          }
+        ]
+      },
+      "expected_count": 28,
+      "actual_count": 28,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 1.404,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "MN-05",
+      "category": "many",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 305
+          }
+        ]
+      },
+      "expected_count": 32,
+      "actual_count": 32,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 1.344,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "MN-06",
+      "category": "many",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 306
+          }
+        ]
+      },
+      "expected_count": 36,
+      "actual_count": 36,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 1.379,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "MN-07",
+      "category": "many",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 307
+          }
+        ]
+      },
+      "expected_count": 40,
+      "actual_count": 40,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 1.463,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "MN-08",
+      "category": "many",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 308
+          }
+        ]
+      },
+      "expected_count": 44,
+      "actual_count": 44,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 2.346,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "MN-09",
+      "category": "many",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 309
+          }
+        ]
+      },
+      "expected_count": 48,
+      "actual_count": 48,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 2.25,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "MN-10",
+      "category": "many",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 310
+          }
+        ]
+      },
+      "expected_count": 52,
+      "actual_count": 52,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 2.323,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "MN-11",
+      "category": "many",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 311
+          }
+        ]
+      },
+      "expected_count": 56,
+      "actual_count": 56,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 2.434,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "MN-12",
+      "category": "many",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 312
+          }
+        ]
+      },
+      "expected_count": 60,
+      "actual_count": 60,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 2.584,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "MN-13",
+      "category": "many",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 313
+          }
+        ]
+      },
+      "expected_count": 64,
+      "actual_count": 64,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 3.334,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "MN-14",
+      "category": "many",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 314
+          }
+        ]
+      },
+      "expected_count": 68,
+      "actual_count": 68,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 3.552,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "MN-15",
+      "category": "many",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 315
+          }
+        ]
+      },
+      "expected_count": 72,
+      "actual_count": 72,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 4.525,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "MN-16",
+      "category": "many",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 316
+          }
+        ]
+      },
+      "expected_count": 76,
+      "actual_count": 76,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 3.949,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "MN-17",
+      "category": "many",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 317
+          }
+        ]
+      },
+      "expected_count": 80,
+      "actual_count": 80,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 3.871,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "MN-18",
+      "category": "many",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 318
+          }
+        ]
+      },
+      "expected_count": 84,
+      "actual_count": 84,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 4.851,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "MN-19",
+      "category": "many",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 30,
+            "tag_id": 319
+          }
+        ]
+      },
+      "expected_count": 88,
+      "actual_count": 88,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 5.171,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "BK-00",
+      "category": "bulk",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 40,
+            "tag_id": 400
+          }
+        ]
+      },
+      "expected_count": 101,
+      "actual_count": 101,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 5.457,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "BK-01",
+      "category": "bulk",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 40,
+            "tag_id": 401
+          }
+        ]
+      },
+      "expected_count": 102,
+      "actual_count": 102,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 5.52,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "BK-02",
+      "category": "bulk",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 40,
+            "tag_id": 402
+          }
+        ]
+      },
+      "expected_count": 103,
+      "actual_count": 103,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 5.378,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "BK-03",
+      "category": "bulk",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 40,
+            "tag_id": 403
+          }
+        ]
+      },
+      "expected_count": 104,
+      "actual_count": 104,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 5.514,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "BK-04",
+      "category": "bulk",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 40,
+            "tag_id": 404
+          }
+        ]
+      },
+      "expected_count": 105,
+      "actual_count": 105,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 5.661,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "BK-05",
+      "category": "bulk",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 40,
+            "tag_id": 405
+          }
+        ]
+      },
+      "expected_count": 106,
+      "actual_count": 106,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 5.477,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "BK-06",
+      "category": "bulk",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 40,
+            "tag_id": 406
+          }
+        ]
+      },
+      "expected_count": 107,
+      "actual_count": 107,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 5.496,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "BK-07",
+      "category": "bulk",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 40,
+            "tag_id": 407
+          }
+        ]
+      },
+      "expected_count": 108,
+      "actual_count": 108,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 5.653,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "BK-08",
+      "category": "bulk",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 40,
+            "tag_id": 408
+          }
+        ]
+      },
+      "expected_count": 109,
+      "actual_count": 109,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 5.297,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "BK-09",
+      "category": "bulk",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 40,
+            "tag_id": 409
+          }
+        ]
+      },
+      "expected_count": 110,
+      "actual_count": 110,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 5.398,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "BK-10",
+      "category": "bulk",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 40,
+            "tag_id": 410
+          }
+        ]
+      },
+      "expected_count": 111,
+      "actual_count": 111,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 5.456,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "BK-11",
+      "category": "bulk",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 40,
+            "tag_id": 411
+          }
+        ]
+      },
+      "expected_count": 112,
+      "actual_count": 112,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 5.774,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "BK-12",
+      "category": "bulk",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 40,
+            "tag_id": 412
+          }
+        ]
+      },
+      "expected_count": 113,
+      "actual_count": 113,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 5.657,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "BK-13",
+      "category": "bulk",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 40,
+            "tag_id": 413
+          }
+        ]
+      },
+      "expected_count": 114,
+      "actual_count": 114,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 6.214,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "BK-14",
+      "category": "bulk",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 40,
+            "tag_id": 414
+          }
+        ]
+      },
+      "expected_count": 115,
+      "actual_count": 115,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 6.085,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "BK-15",
+      "category": "bulk",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 40,
+            "tag_id": 415
+          }
+        ]
+      },
+      "expected_count": 116,
+      "actual_count": 116,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 6.219,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "BK-16",
+      "category": "bulk",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 40,
+            "tag_id": 416
+          }
+        ]
+      },
+      "expected_count": 117,
+      "actual_count": 117,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 6.317,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "BK-17",
+      "category": "bulk",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 40,
+            "tag_id": 417
+          }
+        ]
+      },
+      "expected_count": 118,
+      "actual_count": 118,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 6.237,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "BK-18",
+      "category": "bulk",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 40,
+            "tag_id": 418
+          }
+        ]
+      },
+      "expected_count": 119,
+      "actual_count": 119,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 6.403,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "BK-19",
+      "category": "bulk",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 40,
+            "tag_id": 419
+          }
+        ]
+      },
+      "expected_count": 120,
+      "actual_count": 120,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 6.426,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "CP-00",
+      "category": "compound",
+      "query": {
+        "and": [
+          {
+            "group_id": 30,
+            "tag_id": 300
+          },
+          {
+            "group_id": 60,
+            "tag_id": 605
+          }
+        ]
+      },
+      "expected_count": 4,
+      "actual_count": 4,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.578,
+      "pass": true
+    },
+    {
+      "id": "CP-01",
+      "category": "compound",
+      "query": {
+        "and": [
+          {
+            "group_id": 30,
+            "tag_id": 301
+          },
+          {
+            "group_id": 60,
+            "tag_id": 605
+          }
+        ]
+      },
+      "expected_count": 6,
+      "actual_count": 6,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.573,
+      "pass": true
+    },
+    {
+      "id": "CP-02",
+      "category": "compound",
+      "query": {
+        "and": [
+          {
+            "group_id": 30,
+            "tag_id": 302
+          },
+          {
+            "group_id": 60,
+            "tag_id": 605
+          }
+        ]
+      },
+      "expected_count": 7,
+      "actual_count": 7,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.578,
+      "pass": true
+    },
+    {
+      "id": "CP-03",
+      "category": "compound",
+      "query": {
+        "and": [
+          {
+            "group_id": 30,
+            "tag_id": 303
+          },
+          {
+            "group_id": 60,
+            "tag_id": 605
+          }
+        ]
+      },
+      "expected_count": 8,
+      "actual_count": 8,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.577,
+      "pass": true
+    },
+    {
+      "id": "CP-04",
+      "category": "compound",
+      "query": {
+        "and": [
+          {
+            "group_id": 30,
+            "tag_id": 304
+          },
+          {
+            "group_id": 60,
+            "tag_id": 605
+          }
+        ]
+      },
+      "expected_count": 10,
+      "actual_count": 10,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.601,
+      "pass": true
+    },
+    {
+      "id": "CP-05",
+      "category": "compound",
+      "query": {
+        "and": [
+          {
+            "group_id": 30,
+            "tag_id": 305
+          },
+          {
+            "group_id": 60,
+            "tag_id": 605
+          }
+        ]
+      },
+      "expected_count": 11,
+      "actual_count": 11,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.623,
+      "pass": true
+    },
+    {
+      "id": "CP-06",
+      "category": "compound",
+      "query": {
+        "and": [
+          {
+            "group_id": 30,
+            "tag_id": 306
+          },
+          {
+            "group_id": 60,
+            "tag_id": 605
+          }
+        ]
+      },
+      "expected_count": 12,
+      "actual_count": 12,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.64,
+      "pass": true
+    },
+    {
+      "id": "CP-07",
+      "category": "compound",
+      "query": {
+        "or": [
+          {
+            "group_id": 10,
+            "tag_id": 107
+          },
+          {
+            "group_id": 20,
+            "tag_id": 207
+          }
+        ]
+      },
+      "expected_count": 10,
+      "actual_count": 10,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 1.138,
+      "pass": true
+    },
+    {
+      "id": "CP-08",
+      "category": "compound",
+      "query": {
+        "or": [
+          {
+            "group_id": 10,
+            "tag_id": 108
+          },
+          {
+            "group_id": 20,
+            "tag_id": 208
+          }
+        ]
+      },
+      "expected_count": 11,
+      "actual_count": 11,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 1.745,
+      "pass": true
+    },
+    {
+      "id": "CP-09",
+      "category": "compound",
+      "query": {
+        "or": [
+          {
+            "group_id": 10,
+            "tag_id": 109
+          },
+          {
+            "group_id": 20,
+            "tag_id": 209
+          }
+        ]
+      },
+      "expected_count": 3,
+      "actual_count": 3,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.543,
+      "pass": true
+    },
+    {
+      "id": "CP-10",
+      "category": "compound",
+      "query": {
+        "or": [
+          {
+            "group_id": 10,
+            "tag_id": 110
+          },
+          {
+            "group_id": 20,
+            "tag_id": 210
+          }
+        ]
+      },
+      "expected_count": 4,
+      "actual_count": 4,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.675,
+      "pass": true
+    },
+    {
+      "id": "CP-11",
+      "category": "compound",
+      "query": {
+        "or": [
+          {
+            "group_id": 10,
+            "tag_id": 111
+          },
+          {
+            "group_id": 20,
+            "tag_id": 211
+          }
+        ]
+      },
+      "expected_count": 5,
+      "actual_count": 5,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.578,
+      "pass": true
+    },
+    {
+      "id": "CP-12",
+      "category": "compound",
+      "query": {
+        "or": [
+          {
+            "group_id": 10,
+            "tag_id": 112
+          },
+          {
+            "group_id": 20,
+            "tag_id": 212
+          }
+        ]
+      },
+      "expected_count": 6,
+      "actual_count": 6,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 1.109,
+      "pass": true
+    },
+    {
+      "id": "CP-13",
+      "category": "compound",
+      "query": {
+        "or": [
+          {
+            "group_id": 10,
+            "tag_id": 113
+          },
+          {
+            "group_id": 20,
+            "tag_id": 213
+          }
+        ]
+      },
+      "expected_count": 7,
+      "actual_count": 7,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 1.109,
+      "pass": true
+    },
+    {
+      "id": "CP-14",
+      "category": "compound",
+      "query": {
+        "diff": [
+          {
+            "group_id": 40,
+            "tag_id": 414
+          },
+          {
+            "group_id": 60,
+            "tag_id": 603
+          }
+        ]
+      },
+      "expected_count": 92,
+      "actual_count": 92,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 4.6,
+      "pass": true
+    },
+    {
+      "id": "CP-15",
+      "category": "compound",
+      "query": {
+        "diff": [
+          {
+            "group_id": 40,
+            "tag_id": 415
+          },
+          {
+            "group_id": 60,
+            "tag_id": 603
+          }
+        ]
+      },
+      "expected_count": 92,
+      "actual_count": 92,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 4.606,
+      "pass": true
+    },
+    {
+      "id": "CP-16",
+      "category": "compound",
+      "query": {
+        "diff": [
+          {
+            "group_id": 40,
+            "tag_id": 416
+          },
+          {
+            "group_id": 60,
+            "tag_id": 603
+          }
+        ]
+      },
+      "expected_count": 93,
+      "actual_count": 93,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 4.473,
+      "pass": true
+    },
+    {
+      "id": "CP-17",
+      "category": "compound",
+      "query": {
+        "diff": [
+          {
+            "group_id": 40,
+            "tag_id": 417
+          },
+          {
+            "group_id": 60,
+            "tag_id": 603
+          }
+        ]
+      },
+      "expected_count": 94,
+      "actual_count": 94,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 4.636,
+      "pass": true
+    },
+    {
+      "id": "CP-18",
+      "category": "compound",
+      "query": {
+        "diff": [
+          {
+            "group_id": 40,
+            "tag_id": 418
+          },
+          {
+            "group_id": 60,
+            "tag_id": 603
+          }
+        ]
+      },
+      "expected_count": 95,
+      "actual_count": 95,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 4.641,
+      "pass": true
+    },
+    {
+      "id": "CP-19",
+      "category": "compound",
+      "query": {
+        "diff": [
+          {
+            "group_id": 40,
+            "tag_id": 419
+          },
+          {
+            "group_id": 60,
+            "tag_id": 603
+          }
+        ]
+      },
+      "expected_count": 96,
+      "actual_count": 96,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 4.601,
+      "pass": true
+    },
+    {
+      "id": "LC-00",
+      "category": "post_restart",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 70,
+            "tag_id": 700
+          }
+        ],
+        "after_restart": true
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 8.883,
+      "pass": true,
+      "tiers": [
+        "warm"
+      ]
+    },
+    {
+      "id": "LC-01",
+      "category": "post_restart",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 70,
+            "tag_id": 701
+          }
+        ],
+        "after_restart": true
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.533,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "LC-02",
+      "category": "post_restart",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 70,
+            "tag_id": 702
+          }
+        ],
+        "after_restart": true
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.465,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "LC-03",
+      "category": "post_restart",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 70,
+            "tag_id": 703
+          }
+        ],
+        "after_restart": true
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.454,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "LC-04",
+      "category": "post_restart",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 70,
+            "tag_id": 704
+          }
+        ],
+        "after_restart": true
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.465,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "LC-05",
+      "category": "post_restart",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 70,
+            "tag_id": 705
+          }
+        ],
+        "after_restart": true
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.448,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "LC-06",
+      "category": "post_restart",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 70,
+            "tag_id": 706
+          }
+        ],
+        "after_restart": true
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.461,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "LC-07",
+      "category": "post_restart",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 70,
+            "tag_id": 707
+          }
+        ],
+        "after_restart": true
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.458,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "LC-08",
+      "category": "post_restart",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 70,
+            "tag_id": 708
+          }
+        ],
+        "after_restart": true
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.445,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "LC-09",
+      "category": "post_restart",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 70,
+            "tag_id": 709
+          }
+        ],
+        "after_restart": true
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.454,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "LC-10",
+      "category": "post_restart",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 70,
+            "tag_id": 710
+          }
+        ],
+        "after_restart": true
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.442,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "LC-11",
+      "category": "post_restart",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 70,
+            "tag_id": 711
+          }
+        ],
+        "after_restart": true
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.436,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "LC-12",
+      "category": "post_restart",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 70,
+            "tag_id": 712
+          }
+        ],
+        "after_restart": true
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.438,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "LC-13",
+      "category": "post_restart",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 70,
+            "tag_id": 713
+          }
+        ],
+        "after_restart": true
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.434,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "LC-14",
+      "category": "post_restart",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 70,
+            "tag_id": 714
+          }
+        ],
+        "after_restart": true
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.435,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "LC-15",
+      "category": "post_restart",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 70,
+            "tag_id": 715
+          }
+        ],
+        "after_restart": true
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.434,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "LC-16",
+      "category": "post_restart",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 70,
+            "tag_id": 716
+          }
+        ],
+        "after_restart": true
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.451,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "LC-17",
+      "category": "post_restart",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 70,
+            "tag_id": 717
+          }
+        ],
+        "after_restart": true
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.446,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "LC-18",
+      "category": "post_restart",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 70,
+            "tag_id": 718
+          }
+        ],
+        "after_restart": true
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.44,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    },
+    {
+      "id": "LC-19",
+      "category": "post_restart",
+      "query": {
+        "include_all": [
+          {
+            "group_id": 70,
+            "tag_id": 719
+          }
+        ],
+        "after_restart": true
+      },
+      "expected_count": 1,
+      "actual_count": 1,
+      "false_positive": 0,
+      "false_negative": 0,
+      "duplicates": 0,
+      "invalid_refs": 0,
+      "latency_ms": 0.432,
+      "pass": true,
+      "tiers": [
+        "hot"
+      ]
+    }
+  ]
+}
