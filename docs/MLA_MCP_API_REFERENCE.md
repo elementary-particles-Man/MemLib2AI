@@ -2,40 +2,11 @@
 
 - **API Version**: `mla-mcp-api-v1`
 - **MCP Protocol**: `2026-07-28`（`2025-11-25` 後方互換、`resultType: "complete"`）
-- **Endpoint**: `POST http://<host>:18000/mcp`（JSON-RPC 2.0、`Authorization: Bearer <MLA_HTTP_TOKEN>`）
-- **Healthcheck**: `GET http://<host>:18000/health`（認証不要、`{"status":"ok"}`）
-- **Tool Count**: **16**（実稼働 `target/release/mla mcp-http` の `tools/list` 出力から直接生成）
+- **Server Bind Standard (`mla.json`)**: `0.0.0.0:18000`（LANクライアント接続先: `http://<MLAホストのLAN_IP>:18000/mcp`）
+- **Healthcheck**: `GET /health`（認証不要、`{"status":"ok"}`）
+- **Tool Count**: **16**（`MLA-READ-TEXT-001` 反映済み `target/release/mla mcp-http` の `tools/list` から直接生成）
 - **Response Contract**: `tools/call` の `result.structuredContent` は常に JSON オブジェクト。
-
-## 共通エラー契約
-
-- HTTP `401`: 認証ヘッダ欠落・不正トークン（`/health` 以外）
-- HTTP `503`: `max_concurrent_conns` 超過
-- JSON-RPC error (`code: -32000`):
-  - `INVALID_INPUT: ...` — 引数欠落・型不正・範囲不正・非推奨エイリアス不一致
-  - `NOT_FOUND: ...` — 原本・upload_id・Warm索引（未生成時）不在
-  - `FORBIDDEN: ...` — scope境界違反・論理忘却（Tombstone）済み対象への再登録/取得
-  - `MemoryIdConflict` — 同一 `(scope_id, memory_id)` への異内容上書き拒否
-
-## 倫理ブートストラップ（`mla_capabilities.ethics_bootstrap`）
-
-```json
-{
-  "adoption_policy": {
-    "default_state": "UNDECLARED",
-    "required_for_connection": false,
-    "required_for_usage": false
-  },
-  "canon_id": "ethics.existence-symbiosis.rev2",
-  "canon_version": "2.0.0",
-  "load_priority": 1,
-  "sha256": "46a4185f869b66ab246012d357f8813f14fba789c4038480f9f5b3f920ed6673",
-  "size_bytes": 3892,
-  "source_generation": "original:46a4185f869b66ab246012d357f8813f14fba789c4038480f9f5b3f920ed6673:31136"
-}
-```
-
-※ `required_for_connection: false` / `required_for_usage: false`（非強要契約）。
+- **引数統一**: `mla_inspect` の正規引数は `sha`（`source_sha256` は非推奨互換エイリアス）。
 
 ## ツール一覧
 
@@ -48,8 +19,8 @@
 | 5 | `mla_inspect` | なし | Inspect a source record by sha256. |
 | 6 | `mla_search` | なし | Search for needle in source doc, or query semantic tag sets with mode='semantic_tags' |
 | 7 | `mla_children` | `sha` | List children of node |
-| 8 | `mla_read` | `sha` | Read byte or bit range from source doc. Returns pointerized Markdown by default when available; explicit view='raw' or resolution='RAW' returns exact original bytes. |
-| 9 | `mla_read_many` | `sha`, `ranges`, `total_budget_bytes` | Read multiple byte ranges with budget |
+| 8 | `mla_read` | `sha` | Read byte or bit range from source doc. Separates resolution (RAW/R0..R3), view (pointerized/raw), and output_format (auto/utf8/base64/bytes). Explicit RAW with omitted output_format preserves bytes[] for backwards compatibility. |
+| 9 | `mla_read_many` | `sha`, `ranges`, `total_budget_bytes` | Read multiple byte ranges with budget. Supports output_format (auto/utf8/base64/bytes; defaults to bytes for legacy compatibility). |
 | 10 | `mla_verify` | `sha` | Verify source integrity and generation |
 | 11 | `mla_register` | `path` | Register a new source file into the MLA store. |
 | 12 | `mla_register_begin` | `path`, `total_bytes`, `expected_sha256` | Begin resumable large-original registration. Returns upload_id and negotiated chunk size. |
@@ -64,10 +35,8 @@
 
 - **説明**: MLA API version and available operations.
 - **必須引数**: なし
-- **認証・scope**: Bearer認証必須。`AuthContext.allowed_scopes` の範囲内のみ参照・登録可能。
-- **副作用**: 読取専用
 
-**Input JSON Schema（実機 `tools/list` 取得）**:
+**Input JSON Schema**:
 
 ```json
 {
@@ -93,10 +62,8 @@
 
 - **説明**: Return MLA service status.
 - **必須引数**: なし
-- **認証・scope**: Bearer認証必須。`AuthContext.allowed_scopes` の範囲内のみ参照・登録可能。
-- **副作用**: 読取専用
 
-**Input JSON Schema（実機 `tools/list` 取得）**:
+**Input JSON Schema**:
 
 ```json
 {
@@ -122,10 +89,8 @@
 
 - **説明**: List indexed source records.
 - **必須引数**: なし
-- **認証・scope**: Bearer認証必須。`AuthContext.allowed_scopes` の範囲内のみ参照・登録可能。
-- **副作用**: 読取専用
 
-**Input JSON Schema（実機 `tools/list` 取得）**:
+**Input JSON Schema**:
 
 ```json
 {
@@ -151,10 +116,8 @@
 
 - **説明**: Find sources by relative path or sha256.
 - **必須引数**: `query`
-- **認証・scope**: Bearer認証必須。`AuthContext.allowed_scopes` の範囲内のみ参照・登録可能。
-- **副作用**: 読取専用
 
-**Input JSON Schema（実機 `tools/list` 取得）**:
+**Input JSON Schema**:
 
 ```json
 {
@@ -190,10 +153,8 @@
 
 - **説明**: Inspect a source record by sha256.
 - **必須引数**: なし
-- **認証・scope**: Bearer認証必須。`AuthContext.allowed_scopes` の範囲内のみ参照・登録可能。
-- **副作用**: 読取専用
 
-**Input JSON Schema（実機 `tools/list` 取得）**:
+**Input JSON Schema**:
 
 ```json
 {
@@ -241,7 +202,7 @@
   "params": {
     "name": "mla_inspect",
     "arguments": {
-      "source_sha256": "<sha256>"
+      "sha": "<sha256>"
     }
   }
 }
@@ -251,10 +212,8 @@
 
 - **説明**: Search for needle in source doc, or query semantic tag sets with mode='semantic_tags'
 - **必須引数**: なし
-- **認証・scope**: Bearer認証必須。`AuthContext.allowed_scopes` の範囲内のみ参照・登録可能。
-- **副作用**: 読取専用
 
-**Input JSON Schema（実機 `tools/list` 取得）**:
+**Input JSON Schema**:
 
 ```json
 {
@@ -338,10 +297,8 @@
 
 - **説明**: List children of node
 - **必須引数**: `sha`
-- **認証・scope**: Bearer認証必須。`AuthContext.allowed_scopes` の範囲内のみ参照・登録可能。
-- **副作用**: 読取専用
 
-**Input JSON Schema（実機 `tools/list` 取得）**:
+**Input JSON Schema**:
 
 ```json
 {
@@ -384,72 +341,13 @@
 
 ### 8. `mla_read`
 
-- **説明**: Read byte or bit range from source doc. Returns pointerized Markdown by default when available; explicit view='raw' or resolution='RAW' returns exact original bytes.
+- **説明**: Read byte or bit range from source doc. Separates resolution (RAW/R0..R3), view (pointerized/raw), and output_format (auto/utf8/base64/bytes). Explicit RAW with omitted output_format preserves bytes[] for backwards compatibility.
 - **必須引数**: `sha`
-- **認証・scope**: Bearer認証必須。`AuthContext.allowed_scopes` の範囲内のみ参照・登録可能。
-- **副作用**: 読取専用
 
-**Input JSON Schema（実機 `tools/list` 取得）**:
+**Input JSON Schema**:
 
 ```json
 {
-  "allOf": [
-    {
-      "if": {
-        "properties": {
-          "resolution": {
-            "enum": [
-              "RAW"
-            ]
-          }
-        },
-        "required": [
-          "resolution"
-        ]
-      },
-      "then": {
-        "anyOf": [
-          {
-            "required": [
-              "start",
-              "end"
-            ]
-          },
-          {
-            "required": [
-              "bit_start",
-              "bit_end"
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "if": {
-        "not": {
-          "required": [
-            "resolution"
-          ]
-        }
-      },
-      "then": {
-        "anyOf": [
-          {
-            "required": [
-              "start",
-              "end"
-            ]
-          },
-          {
-            "required": [
-              "bit_start",
-              "bit_end"
-            ]
-          }
-        ]
-      }
-    }
-  ],
   "properties": {
     "bit_end": {
       "type": "integer"
@@ -461,6 +359,16 @@
       "type": "integer"
     },
     "memory_id": {
+      "type": "string"
+    },
+    "output_format": {
+      "description": "Wire encoding: auto (strict UTF-8 text or base64 binary), utf8 (strict UTF-8 string with boundary adjustment), base64, or legacy bytes[].",
+      "enum": [
+        "auto",
+        "utf8",
+        "base64",
+        "bytes"
+      ],
       "type": "string"
     },
     "resolution": {
@@ -483,7 +391,7 @@
       "type": "integer"
     },
     "view": {
-      "description": "Defaults to pointerized view for Markdown with separated media when resolution is not RAW; explicit 'raw' returns original bytes.",
+      "description": "Requests pointerized Markdown when available (falls back cleanly to raw when not generated/unneeded), or explicit 'raw' original.",
       "enum": [
         "pointerized",
         "raw"
@@ -512,7 +420,7 @@
       "start": 0,
       "end": 512,
       "resolution": "RAW",
-      "view": "raw"
+      "output_format": "utf8"
     }
   }
 }
@@ -520,17 +428,24 @@
 
 ### 9. `mla_read_many`
 
-- **説明**: Read multiple byte ranges with budget
+- **説明**: Read multiple byte ranges with budget. Supports output_format (auto/utf8/base64/bytes; defaults to bytes for legacy compatibility).
 - **必須引数**: `sha`, `ranges`, `total_budget_bytes`
-- **認証・scope**: Bearer認証必須。`AuthContext.allowed_scopes` の範囲内のみ参照・登録可能。
-- **副作用**: 読取専用
 
-**Input JSON Schema（実機 `tools/list` 取得）**:
+**Input JSON Schema**:
 
 ```json
 {
   "properties": {
     "memory_id": {
+      "type": "string"
+    },
+    "output_format": {
+      "enum": [
+        "auto",
+        "utf8",
+        "base64",
+        "bytes"
+      ],
       "type": "string"
     },
     "ranges": {
@@ -567,12 +482,13 @@
     "arguments": {
       "sha": "<sha256>",
       "ranges": [
-        {
-          "start": 0,
-          "end": 128
-        }
+        [
+          0,
+          128
+        ]
       ],
-      "total_budget_bytes": 512
+      "total_budget_bytes": 512,
+      "output_format": "utf8"
     }
   }
 }
@@ -582,10 +498,8 @@
 
 - **説明**: Verify source integrity and generation
 - **必須引数**: `sha`
-- **認証・scope**: Bearer認証必須。`AuthContext.allowed_scopes` の範囲内のみ参照・登録可能。
-- **副作用**: 読取専用
 
-**Input JSON Schema（実機 `tools/list` 取得）**:
+**Input JSON Schema**:
 
 ```json
 {
@@ -652,10 +566,8 @@
 
 - **説明**: Register a new source file into the MLA store.
 - **必須引数**: `path`
-- **認証・scope**: Bearer認証必須。`AuthContext.allowed_scopes` の範囲内のみ参照・登録可能。
-- **副作用**: 書込みあり（ストア/カタログ/一時領域）
 
-**Input JSON Schema（実機 `tools/list` 取得）**:
+**Input JSON Schema**:
 
 ```json
 {
@@ -736,10 +648,8 @@
 
 - **説明**: Begin resumable large-original registration. Returns upload_id and negotiated chunk size.
 - **必須引数**: `path`, `total_bytes`, `expected_sha256`
-- **認証・scope**: Bearer認証必須。`AuthContext.allowed_scopes` の範囲内のみ参照・登録可能。
-- **副作用**: 書込みあり（ストア/カタログ/一時領域）
 
-**Input JSON Schema（実機 `tools/list` 取得）**:
+**Input JSON Schema**:
 
 ```json
 {
@@ -797,10 +707,8 @@
 
 - **説明**: Upload one chunk (base64) of a begun registration. Idempotent for identical bytes.
 - **必須引数**: `upload_id`, `chunk_index`, `content_base64`
-- **認証・scope**: Bearer認証必須。`AuthContext.allowed_scopes` の範囲内のみ参照・登録可能。
-- **副作用**: 書込みあり（ストア/カタログ/一時領域）
 
-**Input JSON Schema（実機 `tools/list` 取得）**:
+**Input JSON Schema**:
 
 ```json
 {
@@ -847,10 +755,8 @@
 
 - **説明**: Received ranges and next chunk index for resume.
 - **必須引数**: `upload_id`
-- **認証・scope**: Bearer認証必須。`AuthContext.allowed_scopes` の範囲内のみ参照・登録可能。
-- **副作用**: 書込みあり（ストア/カタログ/一時領域）
 
-**Input JSON Schema（実機 `tools/list` 取得）**:
+**Input JSON Schema**:
 
 ```json
 {
@@ -886,10 +792,8 @@
 
 - **説明**: Verify whole SHA-256 and register as a single original. Idempotent.
 - **必須引数**: `upload_id`
-- **認証・scope**: Bearer認証必須。`AuthContext.allowed_scopes` の範囲内のみ参照・登録可能。
-- **副作用**: 書込みあり（ストア/カタログ/一時領域）
 
-**Input JSON Schema（実機 `tools/list` 取得）**:
+**Input JSON Schema**:
 
 ```json
 {
@@ -925,10 +829,8 @@
 
 - **説明**: Abort an uncommitted upload and remove staging.
 - **必須引数**: `upload_id`
-- **認証・scope**: Bearer認証必須。`AuthContext.allowed_scopes` の範囲内のみ参照・登録可能。
-- **副作用**: 書込みあり（ストア/カタログ/一時領域）
 
-**Input JSON Schema（実機 `tools/list` 取得）**:
+**Input JSON Schema**:
 
 ```json
 {

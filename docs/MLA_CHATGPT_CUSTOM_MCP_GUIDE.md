@@ -47,8 +47,8 @@
 |---:|---|---|
 | 1 | `mla_capabilities` | `api_version == "mla-mcp-api-v1"`、16 ツール、`ethics_bootstrap`（非強要: `required_for_connection: false`, `required_for_usage: false`） |
 | 2 | `mla_status` | `source_count` が返ること（2026-12-30 実測: **399 件**） |
-| 3 | `mla_inspect` | **引数名は `source_sha256`**。`size_bytes` と `source_generation` を取得 |
-| 4 | `mla_read` | **引数名は `sha`**。原本取得時は `resolution: "RAW"`, `view: "raw"`, `start: 0`, `end: size_bytes` |
+| 3 | `mla_inspect` | 正規引数は **`sha`**（`source_sha256` は互換エイリアス）。`size_bytes` と `source_generation` を取得 |
+| 4 | `mla_read` | **引数名は `sha`**。テキスト原本取得時は `resolution: "RAW"`, `output_format: "utf8"`（または `"auto"`）、`start: 0`, `end: size_bytes` |
 | 5 | `mla_verify` | **引数名は `sha`**, `expected_generation` → `verified: true` |
 
 ### 最初の継承対象（推奨・非強要）

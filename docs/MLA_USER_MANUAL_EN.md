@@ -192,10 +192,14 @@ The canon is retrieved, verified (RAW/SHA-256), and presented for understanding 
 
 ## Chapter 12: Reading Originals & Verification
 
-- `mla_read`: `sha`, `start`/`end` (or `bit_start`/`bit_end`), `resolution` (`R0`..`R3`/`RAW`), `view` (default `pointerized` / `raw`).
-- `mla_read_many`: fetches multiple ranges; `status: "partial"` means unread ranges remain.
-- `mla_verify`: compares `sha` and `expected_generation` (or `source_generation`), returning `verified: true/false`.
-- Stop and report on `verified: false` or generation mismatch.
+- `mla_read`: Separates `resolution` (`RAW` / `R0`..`R3`), `view` (`pointerized` / `raw`), and `output_format` (`auto` / `utf8` / `base64` / `bytes`).
+  - `output_format: "utf8"` (or `"auto"` for valid UTF-8 without NUL) returns `content_utf8` with deterministic UTF-8 character boundary adjustment (`requested_start`, `requested_end`, `start`, `end`, `next_start`, `partial`). Invalid UTF-8 returns explicit `INVALID_INPUT`.
+  - Omitted `output_format` with explicit `RAW` preserves legacy `bytes[]` compatibility.
+  - `view: "pointerized"` falls back cleanly to raw when no derived artifact exists, reporting `requested_view`, `effective_view`, and `fallback_reason`.
+- `mla_read_many`: Fetches multiple ranges with `output_format` support; `status: "partial"` means unread ranges remain.
+- `mla_inspect`: Canonical argument is `sha` (`source_sha256` is a deprecated compatibility alias).
+- `mla_verify`: Compares `sha` and `expected_generation` (or `source_generation`), returning `verified: true/false`.
+- `receipt`: Includes `sha`, `source_generation`, `byte_len`, and `payload_sha256`. Stop and report on `verified: false` or generation mismatch.
 
 ## Chapter 13: Logical Forgetting
 

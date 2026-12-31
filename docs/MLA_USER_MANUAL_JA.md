@@ -192,10 +192,14 @@ AI 利用開始時に原典の取得・RAW/SHA-256 照合・提示を行い理�
 
 ## 第12章：原本取得と整合性検証
 
-- `mla_read`: `sha`, `start`/`end`（または `bit_start`/`bit_end`）, `resolution`（`R0`..`R3`/`RAW`）, `view`（既定 `pointerized` / `raw`）。
-- `mla_read_many`: 複数範囲を一括取得。`status: "partial"` の場合は未取得範囲あり。
+- `mla_read`: `resolution`（`RAW` / `R0`..`R3`）、`view`（`pointerized` / `raw`）、`output_format`（`auto` / `utf8` / `base64` / `bytes`）を分離。
+  - `output_format: "utf8"`（または `"auto"` のテキスト判定時）は `content_utf8` を返却し、文字境界分断を `requested_start`/`requested_end`/`start`/`end`/`next_start`/`partial` で調整・明示する（不正UTF-8は明示エラー）。
+  - `output_format` 未指定の明示 `RAW` は後方互換のため `bytes` 配列を返却。
+  - `view: "pointerized"` で派生表現が未生成の場合は原本へフォールバックし、`requested_view` / `effective_view` / `fallback_reason` を明示する。
+- `mla_read_many`: 複数範囲を一括取得（`output_format` 対応）。`status: "partial"` の場合は未取得範囲あり。
+- `mla_inspect`: 正規引数は `sha`（`source_sha256` は互換エイリアス）。
 - `mla_verify`: `sha` と `expected_generation`（または `source_generation`）を照合し、`verified: true/false` を返却。
-- `verified: false` や Generation 不一致時は処理を停止し、原因を確認・報告する。
+- `receipt`: `sha`, `source_generation`, `byte_len`, `payload_sha256` を返却。`verified: false` や Generation 不一致時は処理を停止し、原因を確認・報告する。
 
 ## 第13章：忘却と記憶管理
 

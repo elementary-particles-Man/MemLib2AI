@@ -28,9 +28,10 @@
    - `mla_read` は `start`/`end` によるバイト範囲取得（または `bit_start`/`bit_end`）。
    - `end < size_bytes` の場合は部分取得であり、**全文読了と主張してはならない**。
    - `mla_read_many` の `status == "partial"` も未取得範囲が残っていることを意味する。
-2. **原本と派生表現の区別**:
-   - `mla_read` 既定ビューは `pointerized`（Markdown内の埋め込みバイナリがポインタ化された表現）。
-   - 原本バイト列・SHA-256 検証が必要な場合は `resolution: "RAW"`, `view: "raw"` を明示指定する。
+2. **原本と派生表現・転送形式の分離**:
+   - `resolution`（`RAW` / `R0`..`R3`）、`view`（`pointerized` / `raw`）、`output_format`（`auto` / `utf8` / `base64` / `bytes`）を区別する。
+   - テキスト原本の可読取得では `resolution: "RAW"`, `output_format: "utf8"`（または `"auto"`）を推奨する。`output_format` 未指定の明示 `RAW` は後方互換のため `bytes` 配列を返す。
+   - `view: "pointerized"` は派生表現が未生成の場合、原本へフォールバックし `requested_view` / `effective_view` / `fallback_reason` を明示する。
 3. **検索結果の完全取得**:
    - `mla_search(mode="semantic_tags")` は `next_cursor` が `null` になるまでページネーションを継続する。
    - 1ページ目だけを全件結果として扱わない。
@@ -57,8 +58,8 @@
 
 ## 5. 引数名の注意点（頻出ミス防止）
 
-- `mla_inspect` のみ **`source_sha256`** を使用。
-- `mla_search` / `mla_children` / `mla_read` / `mla_read_many` / `mla_verify` は **`sha`** を使用。
+- `mla_inspect` の正規引数は **`sha`**（`source_sha256` は非推奨の互換エイリアス）。
+- `mla_search` / `mla_children` / `mla_read` / `mla_read_many` / `mla_verify` も **`sha`** を使用。
 - `mla_register` は **`path`** が正（`source_name` は非推奨互換エイリアス）。
 
 ---

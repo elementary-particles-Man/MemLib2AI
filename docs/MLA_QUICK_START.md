@@ -70,6 +70,8 @@ def rpc(method, params=None, req_id=1):
 
 print("tools:", len(rpc("tools/list")["result"]["tools"]))  # 16
 print("status:", rpc("tools/call", {"name": "mla_status", "arguments": {}})["result"]["structuredContent"])
+# テキスト読み出し例: output_format="utf8" (auto / base64 / bytes も選択可)
+# rpc("tools/call", {"name": "mla_read", "arguments": {"sha": "<sha>", "start": 0, "end": 512, "resolution": "RAW", "output_format": "utf8"}})
 ```
 
 ## 6. 次の資料

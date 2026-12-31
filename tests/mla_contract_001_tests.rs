@@ -46,12 +46,12 @@ fn contract_001_schemas_match_runtime() {
     assert!(s["properties"]["include_any"].is_object());
     assert!(s["properties"]["exclude"].is_object());
 
-    // read: sha + conditional RAW range (explicit RAW and omitted default)
+    // read: sha + resolution/view/output_format separation (MLA-READ-TEXT-001)
     let s = schema("mla_read");
     assert_eq!(s["required"], json!(["sha"]));
-    assert!(s["allOf"][0]["if"]["properties"]["resolution"]["enum"].as_array().unwrap().contains(&json!("RAW")));
-    assert!(s["allOf"][0]["then"]["anyOf"][0]["required"].as_array().unwrap().contains(&json!("start")));
-    assert!(s["allOf"][1]["if"]["not"]["required"].as_array().unwrap().contains(&json!("resolution")));
+    assert_eq!(s["properties"]["output_format"]["enum"], json!(["auto", "utf8", "base64", "bytes"]));
+    assert_eq!(s["properties"]["view"]["enum"], json!(["pointerized", "raw"]));
+    assert_eq!(schema("mla_read_many")["properties"]["output_format"]["enum"], json!(["auto", "utf8", "base64", "bytes"]));
 
     // register: path + anyOf content (runtime requires one)
     let s = schema("mla_register");
